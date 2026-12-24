@@ -7,8 +7,7 @@
   "summary": {
     "PASS": 228,
     "FAIL": 0,
-    "XFAIL": 0,
-    "INERT": 1
+    "XFAIL": 0
   },
   "vulnerable": [],
   "deferred": [],
@@ -20,13 +19,20 @@
   "warnings": [],
   "image": {
     "ref": "luxardolabs/luxtokens:2026.12.25",
-    "inert": true,
-    "inert_reason": "luxardolabs/luxtokens:2026.12.25: not in the registry, so nothing was released at this VERSION. A deploy that pins `:sha-\u2026` is not visible from the mount; name it in `[image] refs`",
+    "inert": false,
+    "inert_reason": "",
     "error": "",
-    "not_released": [
-      "luxardolabs/luxtokens:2026.12.25"
+    "not_released": [],
+    "os": [
+      {
+        "image": "luxardolabs/luxtokens:2026.12.25",
+        "declared": "luxardolabs/luxtokens:{version}",
+        "title": "luxtokens",
+        "family": "debian",
+        "name": "13.8",
+        "eosl": false
+      }
     ],
-    "os": [],
     "vulnerable": [],
     "deferred": []
   },
@@ -35,6 +41,6 @@
     "expired": [],
     "unjudged": []
   },
-  "commit": "1d9d79cdb41f28db46fb4837e17d0e9068eaf867",
-  "generated_at": "2026-12-24T06:07:07Z"
+  "commit": "fcaa6f35fe832f47f782c10e02422dc6043bd4d3",
+  "generated_at": "2026-12-24T07:29:13Z"
 }
