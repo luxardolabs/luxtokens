@@ -110,6 +110,8 @@ make screens                 # with dev's last 7 days of usage and one display
 make screens DAYS=0          # with no data and no display (empty states)
 ```
 
+`make docs-pictures` draws the pictures of the web pages for the guides, on usage made up by `scripts/screens/demo.py` rather than anyone's own: six pages, Today in every theme pack, and Today on a phone, into `docs/images/web`. Look at them before they are committed.
+
 - It builds this checkout's image and runs it in a throwaway stack of its own (a database on tmpfs, an internal network, every name `luxtokens-screens-<pid>`), copies dev's last DAYS days into it read-only (over ssh to the dev host, as `make dev-sync` reads prod) and moves them forward to end now, so Today is live. The pinned Playwright image (`SCREENS_BROWSER`) takes the shots. Everything it started is removed when it exits.
 - The screenshots (what the window shows, and `-full` for the whole page) and `report.json` land in `.screens/` (`SCREENS_OUT`), which git ignores.
 
