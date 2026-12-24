@@ -1,0 +1,53 @@
+// The docs' pictures of the web pages (`make docs-pictures`): each page in the default theme, Today
+// in every theme pack, and Today on a phone, drawn from the throwaway stack's made-up month.
+//
+//   node pictures.js <out dir> <password file>
+const { chromium } = require("/usr/lib/node_modules/playwright");
+const { BASE, answerFromApp, signInOrChange } = require("./app.js");
+
+const OUT = process.argv[2];
+const PAGES = {
+  today: "/",
+  trends: "/trends?range=30d",
+  "trends-tokens": "/trends?range=30d&measure=tokens",
+  breakdowns: "/breakdowns?by=repo&then=model",
+  report: "/report",
+  insights: "/insights",
+};
+const PACKS = [
+  "ember", "fjord", "solar", "velvet", "forest", "ocean", "sakura", "mono", "terminal", "contrast",
+  "synthwave", "aurora", "sunset", "neon", "candy",
+];
+const WINDOW = { width: 1280, height: 860 };
+const PHONE = { width: 402, height: 874 };
+
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: WINDOW, deviceScaleFactor: 2 });
+  await answerFromApp(context);
+  const page = await context.newPage();
+  await signInOrChange(page);
+  const shoot = async (name, path, display, full) => {
+    await page.evaluate((s) => localStorage.setItem("luxtokens.display", JSON.stringify(s)), display);
+    const response = await page.goto(BASE + path, { waitUntil: "networkidle", timeout: 60000 });
+    if (response.status() !== 200) throw new Error(`${path} answered ${response.status()}`);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
+  };
+  const dark = { theme: "ember", mode: "dark", motion: "reduced" };
+  for (const [name, path] of Object.entries(PAGES)) {
+    await shoot(name, path, dark, false);
+    await shoot(`${name}-full`, path, dark, true);
+  }
+  for (const theme of PACKS) {
+    for (const mode of ["dark", "light"]) {
+      await shoot(`theme-${theme}-${mode}`, "/", { theme, mode, motion: "reduced" }, false);
+    }
+  }
+  await page.setViewportSize(PHONE);
+  await shoot("today-phone", "/", dark, false);
+  await browser.close();
+})().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});

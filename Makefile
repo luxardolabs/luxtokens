@@ -3034,6 +3034,14 @@ screens: ## Render every web page at 402 px (WebKit), 620 and 1280 px and fail o
 	  DB_IMAGE=$(call sq,$(DBV_PG_IMAGE)) BROWSER_IMAGE=$(call sq,$(SCREENS_BROWSER)) \
 	  bash scripts/screens/run.sh
 
+# The web pages' pictures in the README and the guides: the same throwaway stack on a made-up month
+# (scripts/screens/demo.py), never anyone's usage. Look at them before they are committed.
+PICTURES_OUT ?= docs/images/web
+docs-pictures: ## Draw the docs' pictures of the web pages on made-up usage, into PICTURES_OUT
+	@PICTURES=1 SCREENS_OUT=$(call sq,$(PICTURES_OUT)) DAYS=0 \
+	  DB_IMAGE=$(call sq,$(DBV_PG_IMAGE)) BROWSER_IMAGE=$(call sq,$(SCREENS_BROWSER)) \
+	  bash scripts/screens/run.sh
+
 # The dev stack runs on the fleet dev host (`Host devhost` in each coding machine's ssh config).
 # The app is its own front: it joins dev-edge at 172.30.0.35 and the dev edge terminates TLS for
 # the dev name and proxies plain HTTP to it; nothing publishes a host port (docs/HOSTING.md).

@@ -5,13 +5,17 @@
 # days of usage, copied read-only and moved forward to end now, so Today has live figures. Nothing
 # is left behind: the containers, the network, the image and the secrets go when it exits.
 #
+# With PICTURES=1 (`make docs-pictures`) the stack holds a made-up month instead (demo.py), so no
+# picture shows anyone's usage, and pictures.js takes the docs' pictures of it.
+#
 # Environment (the Makefile sets each): SCREENS_OUT (where the screenshots go), DAYS (0: no data),
 # DEV_HOST, DB_IMAGE (the TimescaleDB image the stack runs), BROWSER_IMAGE (the pinned Playwright).
 set -euo pipefail
 
 out=${SCREENS_OUT:?}
 days=${DAYS:?}
-dev_host=${DEV_HOST:?}
+pictures=${PICTURES:-}
+[ -n "$pictures" ] || dev_host=${DEV_HOST:?}
 db_image=${DB_IMAGE:?}
 browser_image=${BROWSER_IMAGE:?}
 case "$days" in ''|*[!0-9]*) echo "REFUSING: DAYS must be a whole number of days, 0 to 29"; exit 2 ;; esac
@@ -51,6 +55,11 @@ with open(f"{d}/env", "w") as f:
         "INITIAL_ADMIN_USERNAME=owner\n"
         f"INITIAL_ADMIN_PASSWORD={admin}\n"
     )
+if os.environ.get("PICTURES"):
+    with open(f"{d}/env") as f:
+        kept = [x for x in f if not x.startswith(("INFLUX__", "METRIC_HOSTS"))]
+    with open(f"{d}/env", "w") as f:
+        f.writelines(kept)
 with open(f"{d}/db", "w") as f:
     f.write(f"POSTGRES_DB=luxtokens\nPOSTGRES_USER=luxtokens\nPOSTGRES_PASSWORD={db}\n")
 with open(f"{d}/password", "w") as f:
@@ -75,7 +84,11 @@ if [ "$days" -gt 0 ]; then
   app_run "luxtokens:$run" python - < "$here/display.py"
 fi
 
-if [ "$days" -gt 0 ]; then
+if [ -n "$pictures" ]; then
+  app_run "luxtokens:$run" python - < "$here/demo.py"
+  docker exec "$run-db" psql -X -q -v ON_ERROR_STOP=1 -U luxtokens -d luxtokens \
+    -c "CALL refresh_continuous_aggregate('claude_event_daily', now() - interval '29 days', now() + interval '1 day')"
+elif [ "$days" -gt 0 ]; then
   echo "copying dev's last $days days of usage (read-only on dev)"
   for table in claude_metric claude_event; do
     app_run "luxtokens:$run" python -m app.scripts.dev_sync export-sql --table "$table" --days "$days" < /dev/null \
@@ -93,7 +106,9 @@ done
 docker exec "$run-app" python -I -S /app/scripts/healthcheck.py http /health/live >/dev/null
 
 mkdir -p "$out"
-echo "rendering every page at 402 px (WebKit, default and widest text), 620 and 1280 px (Chromium) into $out"
+script=screens.js
+[ -z "$pictures" ] || script=pictures.js
+echo "rendering the pages into $out ($script)"
 docker run --rm --network "container:$run-app" --ipc host --memory 2g --cpus 2 \
   -v "$here:/screens:ro" -v "$secrets/password:/password:ro" -v "$(cd "$out" && pwd):/out" \
-  "$browser_image" node /screens/screens.js /out /password
+  "$browser_image" node "/screens/$script" /out /password
