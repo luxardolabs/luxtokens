@@ -1,0 +1,262 @@
+{# The dashboard's components. Every block of the panel is composed from these. #}
+
+{# size: "fit" takes the height its rows need, shrinking only when the window cannot hold them;
+   "fill" takes whatever height is left. Both clip the rows that do not fit. #}
+{# `move`: a key that lets the reader move the section up or down its page's column (one marked
+   `data-section-order`: Today, Trends, Insights), in this browser (app/static/js/section-order.js);
+   empty, it stays where the page puts it. #}
+{# `keep_rows`: a `fit` section keeps its first that many list rows in view however tight the
+   window, and the sections around it give way first (static/js/whole-rows.js). #}
+{% macro section(title, aside="", size="", id="", move="", keep_rows=0) %}
+<section class="section{{ ' ' ~ size if size else '' }}"{% if id %} id="{{ id }}"{% endif %}{% if move %} data-section="{{ move }}"{% endif %}{% if keep_rows %} data-keep-rows="{{ keep_rows | int }}"{% endif %}>
+  <header class="block-head"><h2>{{ title }}</h2>{% if aside or move %}<span class="head-end">{% if aside %}<span class="aside">{{ aside }}</span>{% endif %}{% if move %}<span class="section-move"><button type="button" data-section-up aria-label="Move {{ title }} up" title="Move up">↑</button><button type="button" data-section-down aria-label="Move {{ title }} down" title="Move down">↓</button></span>{% endif %}</span>{% endif %}</header>
+  {{ caller() }}
+</section>
+{% endmacro %}
+
+{# A page's heading row (luxcapital's page_header): its title, and an aside on the right. #}
+{# The top of every page (docs/DESIGN.md §6): its title, the subtitle under it saying what the
+   page is for or what it is about, and on the right a live status (`status`, in `status_class`)
+   and the page's own actions, given as the call block:
+     {% call page_header("office", "a display") %}{{ button("Edit", href=…) }}{% endcall %} #}
+{% macro page_header(title, subtitle="", status="", status_class="live ok") %}
+<header class="top page-top">
+  <div class="page-top-text">
+    <h1>{{ title }}</h1>
+    {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
+  </div>
+  {% if status or caller is defined %}
+  <div class="page-top-actions">
+    {% if status %}<span class="{{ status_class }}">{{ status }}</span>{% endif %}
+    {% if caller is defined %}{{ caller() }}{% endif %}
+  </div>
+  {% endif %}
+</header>
+{% endmacro %}
+
+{% macro stat(label, value) %}
+<div class="stat">
+  <span class="stat-label">{{ label }}</span>
+  <span class="stat-value">{{ value }}</span>
+</div>
+{% endmacro %}
+
+{# color: a model family's color index (the `m-N` tokens); none draws the bar in the accent.
+   url: the label is a link to it. #}
+{% macro bar_row(label, usd, percent, color=none, url=none) %}
+<li class="bar-row">
+  {% if url %}<a class="bar-label{{ ' model m-' ~ color if color else '' }}" href="{{ url }}" title="{{ label }}">{{ label }}</a>{% else %}<span class="bar-label{{ ' model m-' ~ color if color else '' }}" title="{{ label }}">{{ label }}</span>{% endif %}
+  <span class="bar-track"><span class="bar-fill{{ ' m-' ~ color if color else '' }}" style="--w: {{ percent or 0 }}%"></span></span>
+  <span class="num">{{ usd | usd }}</span>
+  <span class="num dim">{{ percent | pct0 }}</span>
+</li>
+{% endmacro %}
+
+{# A whole divided into its parts (chart_view_service.donut): a ring of length 100 from twelve
+   o'clock, clockwise, a slice per part in its rank's colour, `total` and `caption` in the middle;
+   with no slices, the bare track. #}
+{% macro donut_chart(ring, total, caption, label) %}
+<div class="donut-wrap">
+  <svg class="donut" viewBox="0 0 100 100" role="img" aria-label="{{ label }}">
+    {% if not ring.slices %}<circle class="donut-track" cx="50" cy="50" r="40" />{% endif %}
+    {% for s in ring.slices %}<circle class="donut-slice m-{{ s.rank }}" cx="50" cy="50" r="40" pathLength="100" stroke-dasharray="{{ '%.3f' | format(s.length) }} {{ '%.3f' | format(100 - s.length) }}" stroke-dashoffset="{{ '%.3f' | format(-s.start) }}" transform="rotate(-90 50 50)" />{% endfor %}
+  </svg>
+  <div class="donut-mid"><span class="donut-total num">{{ total | usd }}</span><span class="dim">{{ caption }}</span></div>
+</div>
+{% endmacro %}
+
+{# One row of a donut's ranked list: its slice's swatch, name, spend and share. #}
+{% macro slice_row(label, usd, percent, color) %}
+<li class="slice-row">
+  <span class="slice-swatch m-{{ color }}"></span>
+  <span class="bar-label" title="{{ label }}">{{ label }}</span>
+  <span class="num">{{ usd | usd }}</span>
+  <span class="num dim">{{ percent | pct0 }}</span>
+</li>
+{% endmacro %}
+
+{% macro toggle(label, url, selected) %}
+<button type="button" class="{{ 'on' if selected else '' }}" hx-get="{{ url }}" hx-target="#panel" hx-swap="outerHTML">{{ label }}</button>
+{% endmacro %}
+
+{# Shows or hides the charts of the host named `name` (each `.host` carries `data-host`);
+   app/static/js/host-toggles.js handles the click and remembers the choice in this browser. #}
+{% macro host_toggle(name) %}
+<button type="button" class="on" data-host-toggle="{{ name }}" aria-pressed="true" title="Show or hide {{ name }}">{{ name }}</button>
+{% endmacro %}
+
+{# Opens `url` in a window of its own (no tabs or toolbar); app/static/js/popout.js handles the click. #}
+{% macro popout(url) %}
+<button type="button" class="popout" data-popout="{{ url }}" title="Open in its own window" aria-label="Open in its own window">⧉</button>
+{% endmacro %}
+
+{% macro empty(text) %}
+<p class="empty">{{ text }}</p>
+{% endmacro %}
+
+{# One choice in the display settings menu: sets `name` to `value` (app/static/js/display.js). #}
+{% macro display_option(name, value, label) %}
+<button type="button" data-display="{{ name }}" data-value="{{ value }}" aria-pressed="false">{{ label }}</button>
+{% endmacro %}
+
+{# A text-only action button in the accent color. `action` names the data-* attribute the
+   page's script listens for (`display-shuffle` renders `data-display-shuffle`). #}
+{% macro text_button(label, action) %}
+<button type="button" class="text-button" data-{{ action }}>{{ label }}</button>
+{% endmacro %}
+
+{# A theme pack's button in the settings menu. It carries the pack's own data-theme, so it draws
+   itself in that pack's colors (app/static/css/themes.css); display.js keeps its scheme current. #}
+{% macro theme_swatch(value, label) %}
+<button type="button" class="swatch" data-display="theme" data-value="{{ value }}" data-theme="{{ value }}" data-scheme="dark" aria-pressed="false" title="{{ label }} theme">
+  <span class="swatch-dots" aria-hidden="true"><i class="dot d-1"></i><i class="dot d-2"></i><i class="dot d-3"></i><i class="dot d-4"></i><i class="dot d-5"></i></span>
+  <span class="swatch-name">{{ label }}</span>
+</button>
+{% endmacro %}
+
+{% macro gear_icon() %}
+<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.7 2.9-2 1.7a7 7 0 0 1 0 1.6l2 1.7-1.7 2.9-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-3.4l-.5-2.6a6.6 6.6 0 0 1-1.7-.9l-2.5.9-1.7-2.9 2-1.7a7 7 0 0 1 0-1.6l-2-1.7 1.7-2.9 2.5.9c.5-.4 1.1-.7 1.7-.9zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>
+{% endmacro %}
+
+{# The app's mark: four bars, drawn in the theme's chart colors. #}
+{% macro brand_mark() %}
+<svg class="brand-mark" viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect x="10" y="34" width="9" height="20" rx="2" class="mark-1"/><rect x="22" y="22" width="9" height="32" rx="2" class="mark-1"/><rect x="34" y="30" width="9" height="24" rx="2" class="mark-2"/><rect x="46" y="12" width="9" height="42" rx="2" class="mark-1"/></svg>
+{% endmacro %}
+
+{# One choice among several as a link (a LinkOption): a range, a measure, a filter value. #}
+{% macro link_option(option) %}
+<a class="{{ 'on' if option.selected else '' }}" href="{{ option.url }}"{% if option.selected %} aria-current="true"{% endif %}>{{ option.label }}</a>
+{% endmacro %}
+
+{# An active filter (a FilterChip): its dimension and value, and a link that removes it. #}
+{% macro filter_chip(chip) %}
+<a class="chip" href="{{ chip.remove_url }}" title="Remove this filter"><span class="dim">{{ chip.dimension }}</span> {{ chip.value }} <span aria-hidden="true">×</span></a>
+{% endmacro %}
+
+{# A figure in its unit: "usd" as dollars, anything else as a compact count. #}
+{% macro amount(value, unit) %}{% if unit == "usd" %}{{ value | usd }}{% elif unit == "bytes" %}{{ value | filesize }}{% elif unit == "percent" %}{{ value | pct }}{% else %}{{ value | compact }}{% endif %}{% endmacro %}
+
+{# A figure for the period against the previous period (a StatCard). #}
+{% macro stat_card(card) %}
+<div class="card metric-{{ card.metric }}">
+  <span class="stat-label">{{ card.label }}</span>
+  <span class="card-value"{% if card.value is not none %} data-count="{{ card.value }}" data-unit="{{ card.unit }}"{% endif %}>{{ amount(card.value, card.unit) }}</span>
+  <span class="card-change {{ card.trend }}">{% if card.note %}<span class="dim">{{ card.note }}</span>{% else %}{{ card.change | change_pct }} <span class="dim">from {{ amount(card.previous, card.unit) }}</span>{% endif %}</span>
+</div>
+{% endmacro %}
+
+{# A stacked bar chart (a BarChart): the bars in an SVG, gridline labels and dates in HTML
+   around it, a legend, and the same figures as a table behind "table". Each bar and part
+   carries its figure as a tooltip. #}
+{% macro bar_chart(chart) %}
+<figure class="bar-chart">
+  {% if chart.empty %}
+  <p class="empty">Nothing in this range.</p>
+  {% else %}
+  <div class="plot">
+    <div class="ticks" aria-hidden="true">{% for t in chart.ticks %}<span class="tick" style="--y: {{ t.percent }}%">{{ amount(t.value, chart.unit) }}</span>{% endfor %}</div>
+    <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" preserveAspectRatio="none" role="img" aria-label="one bar per day; the table below holds the figures">
+      {% for t in chart.ticks %}<line class="grid" x1="0" x2="{{ chart.width }}" y1="{{ t.y }}" y2="{{ t.y }}"/>{% endfor %}
+      {% for c in chart.columns %}<g class="col{{ ' partial' if c.partial else '' }}" style="--i: {{ loop.index0 }}"><title>{{ c.label }}: {{ amount(c.total, chart.unit) }}</title><rect class="hit" x="{{ c.x }}" y="0" width="{{ c.width }}" height="{{ chart.height }}"/>{% for s in c.segments %}<rect class="fill {{ s.color }}" x="{{ c.x }}" y="{{ s.y }}" width="{{ c.width }}" height="{{ s.height }}"><title>{{ s.label }}: {{ amount(s.value, chart.unit) }}</title></rect>{% endfor %}</g>{% endfor %}
+      {% if chart.line_points %}<polyline class="avg" pathLength="1" points="{{ chart.line_points }}"/>{% endif %}
+    </svg>
+  </div>
+  <div class="x-labels" aria-hidden="true">{% for label in chart.x_labels %}<span>{{ label }}</span>{% endfor %}</div>
+  {% endif %}
+  <figcaption class="legend chart-legend">{% for k in chart.keys %}<span class="key {{ k.color }}">{{ k.label }}</span>{% endfor %}{% if chart.line_label %}<span class="key line">{{ chart.line_label }}</span>{% endif %}</figcaption>
+  <details class="chart-table">
+    <summary>table</summary>
+    <ul class="rows chart-rows" style="--series: {{ chart.table_heads | length }}">
+      <li class="row head"><span>day</span><span class="num">total</span>{% for h in chart.table_heads %}<span class="num">{{ h }}</span>{% endfor %}</li>
+      {% for r in chart.table %}<li class="row"><span class="dim">{{ r.label }}</span><span class="num">{{ amount(r.total, chart.unit) }}</span>{% for v in r.values %}<span class="num dim">{{ amount(v, chart.unit) }}</span>{% endfor %}</li>{% endfor %}
+    </ul>
+  </details>
+</figure>
+{% endmacro %}
+
+{# The agents' context over time (a ContextChart): a line per agent in its model's color (a
+   subagent's thinner and dashed), a dot where a compaction left its session, the 85% warning
+   level when the scale reaches it, and gridlines labelled on the right. Each line and dot names
+   itself on hover. size "compact" is Today's short strip. #}
+{% macro context_chart(chart, label, size="") %}
+<figure class="context-chart{{ ' ' ~ size if size else '' }}">
+  {% if not chart.lines %}
+  <p class="empty">No agent made a request in this span.</p>
+  {% else %}
+  <div class="plot">
+    <div class="ticks" aria-hidden="true">{% for g in chart.grid %}<span class="tick" style="--y: {{ g.percent }}%">{{ g.value | compact }}</span>{% endfor %}</div>
+    <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" preserveAspectRatio="none" role="img" aria-label="{{ label }}">
+      {% for g in chart.grid %}<line class="grid" x1="0" x2="{{ chart.width }}" y1="{{ g.y }}" y2="{{ g.y }}"/>{% endfor %}
+      {% if chart.warn %}<line class="warn" x1="0" x2="{{ chart.width }}" y1="{{ chart.warn.y }}" y2="{{ chart.warn.y }}"><title>85% of the context window</title></line>{% endif %}
+      {% for l in chart.lines %}<path class="agent m-{{ l.color }}{{ '' if l.main else ' sub' }}" d="{{ l.path }}"><title>{{ l.host_short }} · {{ l.repo }} · {{ l.label }} · peak {{ l.peak | compact }}</title></path>{% endfor %}
+      {% for m in chart.marks %}<path class="mark" d="M{{ m.x }},{{ m.y }} l0,0"><title>compaction ({{ m.trigger }}): {{ m.before | compact }} → {{ m.after | compact }}</title></path>{% endfor %}
+    </svg>
+  </div>
+  {% endif %}
+</figure>
+{% endmacro %}
+
+{# A heatmap (a Heatmap): shaded squares with their labels, each square's figure as its
+   tooltip; a square with a URL opens it. Shades are l0 (nothing) to l4 (the most); l-1 is a
+   day before the data starts. #}
+{% macro heatmap(map) %}
+<figure class="heatmap{{ ' full' if map.full else '' }}{{ ' calendar' if map.calendar else '' }}">
+  {% if map.empty %}
+  <p class="empty">Nothing in this range.</p>
+  {% else %}
+  <div class="heat-scroll">
+  <svg viewBox="0 0 {{ map.width }} {{ map.height }}" style="--w: {{ map.width }}" role="img" aria-label="a heatmap; each square's figure is its tooltip">
+    {% for l in map.row_labels %}<text class="heat-label" x="{{ l.x }}" y="{{ l.y }}" text-anchor="end">{{ l.text }}</text>{% endfor %}
+    {% for l in map.col_labels %}{% if l.text12 %}<text class="heat-label clock-12" x="{{ l.x }}" y="{{ l.y }}">{{ l.text12 }}</text><text class="heat-label clock-24" x="{{ l.x }}" y="{{ l.y }}">{{ l.text }}</text>{% else %}<text class="heat-label" x="{{ l.x }}" y="{{ l.y }}">{{ l.text }}</text>{% endif %}{% endfor %}
+    {% for c in map.cells %}{% if c.url %}<a href="{{ c.url }}">{% endif %}<rect class="cell l{{ c.level }}{% if c.level > 0 %} s{{ c.stop }}{% endif %}" style="--i: {{ loop.index0 }}; --t: {{ c.t }}%" x="{{ c.x }}" y="{{ c.y }}" width="{{ c.width or c.size }}" height="{{ c.size }}" rx="2"><title>{{ c.label12 or c.label }}: {{ amount(c.value, map.unit) }}</title></rect>{% if c.url %}</a>{% endif %}{% endfor %}
+  </svg>
+  </div>
+  <figcaption class="heat-legend"><span>none</span><i class="cell-key l0"></i><span>less</span><i class="heat-ramp"></i><span>more</span></figcaption>
+  {% endif %}
+</figure>
+{% endmacro %}
+
+{# A fixed comparison (a PulseRow): its label, its days, and each figure with its change. #}
+{% macro pulse_row(row) %}
+<div class="pulse-row">
+  <div class="pulse-head"><span class="stat-label">{{ row.label }}</span><span class="pulse-span">{{ row.span }}</span></div>
+  <div class="pulse-figures">{% for f in row.figures %}<span class="pulse-figure metric-{{ f.metric }}"><span class="dim">{{ f.label }}</span> <strong{% if f.value is not none %} data-count="{{ f.value }}" data-unit="{{ f.unit }}"{% endif %}>{{ amount(f.value, f.unit) }}</strong> <span class="card-change {{ f.trend }}">{% if f.note %}–{% else %}{{ f.change | change_pct }}{% endif %}</span></span>{% endfor %}</div>
+</div>
+{% endmacro %}
+
+{# A date field of a GET form, between two days: the field template's outlined box with its label
+   in the border (macros/forms.html), in the theme's colours. #}
+{% macro date_input(name, label, value, earliest, latest) %}
+{% from "macros/forms.html" import input %}
+<div class="date-field">{{ input(name, label, type="date", value=value, min=earliest, max=latest) }}</div>
+{% endmacro %}
+
+{% macro submit_button(label) %}
+<button type="submit" class="submit">{{ label }}</button>
+{% endmacro %}
+
+{# A time of day in the display zone `tz`, drawn both ways: the reader's clock setting
+   (display.js, `data-clock`) shows one, 12-hour by default (input.css). #}
+{% macro clock_time(at, tz) %}<span class="clock-12">{{ at | localtime(tz) | time('%-I:%M %p') }}</span><span class="clock-24">{{ at | localtime(tz) | time('24h') }}</span>{% endmacro %}
+
+{# What is past a threshold (AlertRow): a mark in its tone (amber: look at it; red: failing),
+   what it is and its figures, the ranked lines of one that lists several things (the hooks), what
+   to do, when it last happened, and a link to where Insights shows it. `with_day`: the day before the time (a range longer than today); `unknown_when`:
+   what stands for the time when only the span is known; `link`: the link's words. #}
+{# Each alert can be snoozed in this browser until its figures change (`mark`):
+   app/static/js/snooze.js hides it, and the line under the list shows them again. #}
+{% macro alert_list(alerts, tz, unknown_when, link, with_day=false) %}
+<ul class="alert-list" aria-label="Past a threshold">
+  {% for a in alerts %}
+  <li class="alert {{ a.tone }}{{ '' if a.advice else ' terse' }}" data-alert-key="{{ a.key }}" data-alert-mark="{{ a.mark }}">
+    <span class="alert-mark" aria-hidden="true"></span>
+    <p class="alert-what"><span class="alert-title">{{ a.title }}</span> <span class="alert-detail">{{ a.detail }}</span></p>
+    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if with_day %}{{ a.last | localtime(tz) | time('%a') }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a><button type="button" class="alert-snooze" data-alert-snooze title="Hide it until its numbers change">snooze</button></span>
+    {% if a.items %}<ol class="alert-items">{% for item in a.items %}<li>{{ item }}</li>{% endfor %}</ol>{% endif %}
+    {% if a.advice %}<p class="alert-advice">{{ a.advice }}</p>{% elif a.said %}<p class="alert-advice" data-alert-repeat hidden>{{ a.said }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<p class="alert-snoozed" data-alert-snoozed hidden><button type="button" data-alert-unsnooze>show <span data-alert-snoozed-count>0</span> snoozed</button></p>
+{% endmacro %}
+

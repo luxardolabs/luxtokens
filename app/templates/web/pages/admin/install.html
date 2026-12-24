@@ -1,0 +1,111 @@
+{# The USB page (luxwx's flash page, on the admin's cards): everything done over one USB cable
+   from this browser. Install flashes the offered build's factory image and a block naming this
+   server, then the display takes its WiFi over the same cable (asked at once after an Install,
+   by Connect to Wi-Fi after an Update, which writes without a whole-chip erase:
+   static/js/install-no-erase.js); its foot changes the WiFi of a
+   display already installed. Logs streams the display's log over the cable without flashing or
+   restarting it (static/js/usb-logs.js, ESPHome Web's way). Beside Install, the build it puts on.
+   ESP Web Tools draws its own pop-up, in the theme's colors (input.css, ewt-install-dialog). #}
+{% extends "layouts/base.html" %}
+{% from "macros/cards.html" import section_card %}
+{% from "macros/buttons.html" import button %}
+{% from "macros/badges.html" import info_box %}
+{% from "macros/ui.html" import page_header %}
+{% block title %}USB{% endblock %}
+
+{% macro step(number, title, text) %}
+<li class="flex items-start gap-3">
+    <span class="install-step-number">{{ number }}</span>
+    <span>
+        <span class="block text-sm font-medium text-fg">{{ title }}</span>
+        <span class="block text-xs text-fg-subtle mt-0.5">{{ text }}</span>
+    </span>
+</li>
+{% endmacro %}
+
+{% macro installer(label, icon_name, variant="primary") %}
+<esp-web-install-button manifest="{{ manifest_url }}" data-own-firmware="{{ own_firmware_name }}">
+    {{ button(label, variant=variant, icon_left=icon_name, extra_attrs='slot="activate"') }}
+    <div slot="unsupported">{% call info_box(none, "exclamation-triangle", "danger") %}This browser cannot talk to a USB device. Open this page in Chrome or Edge on a computer.{% endcall %}</div>
+    <div slot="not-allowed">{% call info_box(none, "exclamation-triangle", "danger") %}USB needs this page opened at its secure (https) address.{% endcall %}</div>
+</esp-web-install-button>
+{% endmacro %}
+
+{% block content %}
+<div class="page gap-4">
+
+{{ page_header("usb", "plug a display into this computer: install its firmware, watch its log, or change its WiFi") }}
+
+{% if not release %}
+<p role="alert" class="note warn">No firmware with a USB image is in the server's firmware folder. <a href="{{ firmware_page_url }}">Firmware</a> lists what it holds.</p>
+{% elif not origin_usable %}
+<p role="alert" class="note warn">A display only takes an https address, and this page was opened at {{ origin }}. Open it at this server's https address to install.</p>
+{% else %}
+{% call info_box(none, "information-circle", "neutral") %}USB needs Chrome or Edge on a computer, on this page's https address. A display already installed updates itself over WiFi: <a href="{{ firmware_page_url }}">Firmware</a> lists the builds.{% endcall %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+    <div class="lg:col-span-2">
+    {% call(part) section_card("Install", "Put this server's firmware on a display", "arrow-down-tray") %}
+        {% if part == 'body' %}
+        <div class="p-4 flex flex-col gap-4">
+            <ol class="m-0 p-0 list-none grid gap-3 sm:grid-cols-2">
+                {{ step(1, "Plug it in", "A USB-C cable from this computer to the display.") }}
+                {{ step(2, "Install firmware, pick its port", "The browser lists what is plugged in: pick the display (it shows as USB JTAG/serial).") }}
+                {{ step(3, "Choose Install (Update on a display running it) and wait", "A minute or two; keep it plugged in. The pop-up then asks for your WiFi; after an Update, choose Connect to Wi-Fi in it.") }}
+                {{ step(4, "Claim it", "It registers with this server and shows a claim code: scan it, or type it on the Claim tab. A display claimed on this server before skips this.") }}
+            </ol>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <p class="m-0 text-xs text-fg-subtle flex-1 min-w-[14rem]">For a new display, or one an update over WiFi could not reach. Installing erases its WiFi; a display running other firmware is erased whole. A display claimed on this server before takes its key back and shows usage, with its name and screens; a new one is <a href="{{ claim_url }}">claimed</a> once.</p>
+                {{ installer("Install firmware", "arrow-down-tray") }}
+            </div>
+        </div>
+        <div class="action-rows install-note">
+            <div class="action-row">
+                <div class="action-text">
+                    <p class="action-title">Change its WiFi</p>
+                    <p class="action-note">For a display already installed: Connect, then choose Change Wi-Fi. It restarts.</p>
+                </div>
+                {{ installer("Connect", "wifi", "secondary") }}
+            </div>
+        </div>
+        {% endif %}
+    {% endcall %}
+    </div>
+
+    {% call(part) section_card("Firmware", "What Install puts on it", "cpu-chip") %}
+        {% if part == 'body' %}
+        <dl class="install-facts p-4">
+            <dt>Build</dt><dd class="mono">{{ release.version }}</dd>
+            <dt>Model</dt><dd>{{ release.hardware_model.value | upper }}</dd>
+            <dt>Size</dt><dd>{{ factory_size }}</dd>
+            <dt>Built</dt><dd>{{ release.built_at | timeago }}</dd>
+            <dt>Server</dt><dd class="mono">{{ origin }}</dd>
+        </dl>
+        {% endif %}
+    {% endcall %}
+</div>
+
+{% call(part) section_card("Logs", "Watch a display's messages, without reinstalling or restarting it", "command-line") %}
+    {% if part == 'body' %}
+    <div class="p-4 flex flex-col gap-3" data-usb-logs>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="m-0 text-sm text-fg-subtle flex-1 min-w-[14rem]">Plug the display in, press <strong>Watch logs</strong> and pick the display: its messages appear here while it runs. <strong>Restart display</strong> restarts it so its start is shown; <strong>Download</strong> saves the lines shown.</p>
+            {{ button("Watch logs", variant="secondary", icon_left="command-line", extra_attrs="data-usb-logs-start") }}
+        </div>
+        <p class="m-0 text-sm text-fg-subtle" data-usb-logs-unsupported hidden>This browser cannot talk to a USB device. Open this page in Chrome or Edge on a computer.</p>
+        <div class="flex flex-wrap justify-end gap-2" data-usb-logs-controls hidden>
+            {{ button("Restart display", variant="secondary", size="sm", icon_left="arrow-path", extra_attrs="data-usb-logs-reset") }}
+            {{ button("Download", variant="secondary", size="sm", icon_left="arrow-down-tray", extra_attrs="data-usb-logs-download") }}
+            {{ button("Stop", variant="secondary", size="sm", icon_left="stop", extra_attrs="data-usb-logs-stop") }}
+        </div>
+        <div class="usb-logs" role="log" aria-live="off" data-usb-logs-screen hidden></div>
+    </div>
+    <script type="module" src="/static/js/usb-logs.js?v={{ static_version }}"></script>
+    {% endif %}
+{% endcall %}
+
+<script type="module" src="/static/js/install-no-erase.js?v={{ static_version }}"></script>
+<script type="module" src="/static/js/vendor/esp-web-tools/install-button.js?v={{ static_version }}"></script>
+{% endif %}
+</div>
+{% endblock %}

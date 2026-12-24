@@ -1,0 +1,44 @@
+# active_screen == 5 — FIRMWARE_UPDATE: do_ota is writing a new firmware (GET /config offered one);
+# the display restarts into it when the write and its MD5 check succeed. do_ota draws the page
+# before the download and moves the bar and its "1.2 of 2.3 MB" as the firmware comes in. The card
+# is status_message.yaml's, with the bar under the message.
+id: page_firmware
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: firmware, title: "UPDATING FIRMWARE", subtitle: "" } }
+  - obj:
+      align: TOP_LEFT
+      x: 12
+      y: 60
+      width: 1256
+      height: 696
+      pad_all: 24
+      styles: [cell_grouped, th_card]
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        flex_align_main: CENTER
+        flex_align_cross: CENTER
+        flex_align_track: CENTER
+        pad_row: 24
+      widgets:
+        - label: { text: "\U000F0450", text_font: font_onb_mdi_xl, styles: th_accent_text }
+        - label: { text: "Updating firmware", text_font: font_onb_card, styles: th_text }
+        - label: { text: "Please don't unplug it. It restarts when the update is in.", text_font: font_label, styles: th_dim }
+        - bar:
+            id: firmware_bar
+            width: 900
+            height: 16
+            min_value: 0
+            max_value: 1000
+            value: 0
+            radius: 8
+            styles: th_rule
+            indicator:
+              radius: 8
+              styles: th_accent
+        - label: { id: firmware_progress_lbl, text: "", text_font: font_label, styles: th_dim }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

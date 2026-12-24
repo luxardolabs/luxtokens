@@ -1,0 +1,69 @@
+{# A playlist (luxwx's playlist editor, as a page): its name and default show time, then its
+   screens as rows in the order the display shows them. A row is dragged or moved up and down,
+   removed, or added back (static/js/playlist-editor.js); the form posts the rows in order. #}
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "macros/cards.html" import section_card %}
+{% from "macros/forms.html" import input, checkbox %}
+{% from "macros/buttons.html" import button, arm_button %}
+{% from "macros/playlists.html" import screen_row, screen_picker %}
+{% block title %}{{ "New playlist" if is_new else name }}{% endblock %}
+{% block scripts %}<script src="/static/js/playlist-editor.js?v={{ static_version }}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="page">
+{{ page_header("new playlist" if is_new else name, "a playlist: the screens a display shows, in order") }}
+{% if notice %}<p role="status" class="notice">{{ notice }}</p>{% endif %}
+{% if action_error %}<p role="alert" class="notice warn">{{ action_error }}</p>{% endif %}
+{% for e in errors %}<p role="alert" class="notice warn">{{ e }}</p>{% endfor %}
+
+<form method="post" action="{{ form_url }}" class="flex flex-col gap-4" data-playlist>
+    {% call(part) section_card("Playlist", "What it is called, and how long a screen stays by default", "list-bullet") %}
+        {% if part == 'body' %}
+        <div class="p-4 flex flex-wrap items-start gap-4">
+            <div class="flex-1 min-w-[14rem] max-w-md">{{ input("name", "Name", value=name, required=true, maxlength=name_max, placeholder="Desk") }}</div>
+            <div class="w-56">{{ input("rotate_seconds", "Default show time (s)", type="number", value=rotate_seconds, min=0, max=3600, step=1, help="For a screen with no time of its own; 0: until you swipe.") }}</div>
+            <div class="pt-7" title="A thin line along the display's bottom edge fills over each screen's show time">{{ checkbox("show_countdown", "Countdown line", checked=show_countdown) }}</div>
+        </div>
+        {% endif %}
+    {% endcall %}
+
+    {% call(part) section_card("Screens", "In the order the display shows them: drag, or use the arrows", "squares-2x2") %}
+        {% if part == 'body' %}
+        <div class="p-4 flex flex-col gap-2">
+            <div class="flex flex-col gap-1" data-screens>
+                {% for row in rows %}{{ screen_row(row, show_default=show_default) }}{% endfor %}
+            </div>
+            <p class="text-sm text-neutral-400 m-0" data-screens-empty{% if rows %} hidden{% endif %}>No screens yet: add one below.</p>
+            <div hidden data-spare>
+                {% for row in spare %}{{ screen_row(row, enabled=false, show_default=show_default) }}{% endfor %}
+            </div>
+            <div class="pt-3 border-t border-solid border-neutral-700/50">{{ screen_picker(spare) }}</div>
+        </div>
+        {% endif %}
+    {% endcall %}
+
+    <div class="flex items-center justify-end gap-3">
+        {{ button('Cancel', variant='secondary', href=playlists_url) }}
+        {{ button('Create playlist' if is_new else 'Save playlist', type='submit', icon_left='check') }}
+    </div>
+</form>
+
+{% if delete_url %}
+{# Its actions (docs/DESIGN.md §9): a delete cannot be undone, so press again to confirm (§8). #}
+{% call(part) section_card("Actions", "Delete this playlist", "bolt") %}
+    {% if part == 'body' %}
+    <div class="action-rows">
+        <form method="post" action="{{ delete_url }}" class="action-row">
+            <div class="action-text">
+                <p class="action-title">Delete</p>
+                <p class="action-note">Removes the playlist. A playlist a display shows is kept: pick another for the display first.</p>
+            </div>
+            {{ arm_button("Delete playlist", icon_left="trash", tone="danger") }}
+        </form>
+    </div>
+    {% endif %}
+{% endcall %}
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,2609 @@
+# Base package for LuxWX D1001 (Seeed reTerminal D1001, ESP32-P4 + ESP32-C6 hosted).
+#
+# This file is the LCD-native sibling of common/base-esp32s3.yaml. It provides
+# the same onboarding state machine, captive portal, registration/claim/config/
+# telemetry/OTA HTTP flows, error reporting, and reset gestures — adapted for
+# D1001 hardware (LCD always-on; one BOOT button; RGB status LED; battery ADC
+# gated through the PCA9535 IO expander) and the LCD-always-on power policy.
+#
+# Hardware references (verified from Seeed BSP esp32_p4_re_terminal_d1001.h):
+#   GPIO 3      BSP_BUTTON_IN          single physical button (BOOT/IN)
+#   GPIO 4      BSP_BAT_VSYS_PG        VSYS_PG input: low on USB, high on battery (telemetry vsys_pg)
+#   GPIO 14     BSP_LCD_BACKLIGHT      LCD backlight PWM (LEDC)
+#   GPIO 15     BSP_BAT_CHARGE_STATE   charge state input
+#   GPIO 17     BSP_USB_INSERT_DET     USB plug detect (also ADC1_CH1)
+#   GPIO 18     BSP_BAT_READ           battery ADC (ADC1_CH2), gated by EXP_6
+#   GPIO 22/36/23  BSP_LED_R / G / B   RGB status LED (active-low)
+#   GPIO 19     BSP_6DF_INT            LSM6DS3TR IMU interrupt
+#   GPIO 34     BSP_RTC_INT            PCF8563 RTC interrupt
+#   PCA9535/XL9535 IO expander @ i2c_misc 0x20, expander pins:
+#     EXP_0   LCD_PWR_EN
+#     EXP_2   LCD_RST         driven by the mipi_dsi SEEED-RETERMINAL-D1001 model (reset_pin) at panel init
+#     EXP_6   BAT_READ_EN     must be high to read battery ADC
+#     EXP_7   LCD_BACKLIGHT_EN
+#     EXP_8   PWR_HOLD        must be high or device shuts down on battery
+#     EXP_12  LCD_TOUCH_RST
+#
+# What lives where:
+#   eink-d1001.yaml — board-specific: esp32: block, framework + sdkconfig,
+#     esp32_hosted: SDIO config, i2c buses, xl9535 hub, mipi_dsi display, LVGL
+#     pages, fetch_and_render script (LVGL render trigger). Also declares all
+#     PCA9535 GPIO outputs (lcd_pwr_en, lcd_backlight_en, lcd_touch_rst,
+#     bat_read_en, pwr_hold) since they reference xl9535_hub which lives in
+#     that file.
+#   common/base-d1001.yaml (this file) — shared firmware: state machine,
+#     captive portal, HTTP, OTA, sensors, brightness number, RGB LED, button.
+#   common/base-host.yaml — host SDL simulator. Separate file, do not touch.
+#
+# OTA strategy: standard ESPHome `ota: platform: esphome` for in-band Home
+# Assistant pushes during dev, plus our custom do_ota script that pulls
+# signed firmware from the LuxWX backend in the OPERATIONAL loop. The custom
+# path uses esp_https_ota directly so it inherits the IDF's app-rollback
+# protection (set via `enable_ota_rollback: true` in the eink-d1001.yaml
+# esp32: block).
+#
+# Power policy:
+#   D1001 is always-on. No deep_sleep block. The state machine still honours
+#   `sleep_minutes` / `night_sleep_minutes` from the /config response, but
+#   on D1001 these become refresh intervals (delay between OPERATIONAL
+#   re-entries) rather than sleep durations. Backend can dial the cadence
+#   per-tenant; LCDs typically want a faster cadence than e-paper.
+#
+# Captive portal note: ESPHome's captive_portal on esp32_hosted (P4 + C6)
+# is not authoritatively documented to work. We're using the same component
+# as E1002; the C6 driver should expose softap to LWIP transparently. If the
+# DNS hijack fails on first hardware test, fall back is documenting the
+# 192.168.4.1 manual-entry URL on the setup screen.
+
+# ---------------------------------------------------------------------------
+# esphome — includes + on_boot priority chain. The esp32: block lives in
+# eink-d1001.yaml (board, framework, sdkconfig, partitions).
+# ---------------------------------------------------------------------------
+esphome:
+  name: ${devicename}
+  name_add_mac_suffix: true
+  comment: luxtokens D1001 desk display
+  # LVGL's chart widget (lv_charts.h), which no YAML widget asks ESPHome to build in.
+  build_flags:
+    - -DLV_USE_CHART=1
+    # LVGL's snapshot (picture.h draws each bar chart once into a picture: ADR-003).
+    - -DLV_USE_SNAPSHOT=1
+  includes:
+    - common/ota_includes.h
+    # Error status line + footer glyphs, shared with the host simulator.
+    - common/d1001/status_line.h
+    - common/d1001/net_failure.h
+    - common/d1001/usage_client.h
+    - common/d1001/usage_worker.h
+    - common/d1001/usage_format.h
+    - common/d1001/theme_styles.h
+    - common/d1001/spark_chart.h
+    - common/d1001/area_levels.h
+    - common/d1001/picture.h
+    - common/d1001/area_render.h
+    - common/d1001/area_chart.h
+    - common/d1001/context_render.h
+    - common/d1001/context_chart.h
+    - common/d1001/donut_render.h
+    - common/d1001/donut_chart.h
+    - common/d1001/sessions_view.h
+    - common/d1001/requests_view.h
+    - common/d1001/band_rows.h
+    - common/d1001/columns.h
+    - common/d1001/motion_queue.h
+    - common/d1001/page_frames.h
+    - common/d1001/paint_timing.h
+    - common/d1001/crash_report.h
+    - common/d1001/motion.h
+    - common/d1001/chrome.h
+    - common/d1001/today_view.h
+    - common/d1001/breakdown_view.h
+    - common/d1001/host_view.h
+    - common/d1001/trends_view.h
+    - common/d1001/config_version.h
+    - common/d1001/claim_link.h
+    - common/d1001/ota_confirm.h
+    - common/d1001/big_cards.h
+    - common/d1001/answers.h
+    - common/d1001/rotation.h
+    - common/d1001/settings_panel.h
+    - common/d1001/wake.h
+    - common/d1001/clock_view.h
+    - common/d1001/insights_view.h
+    - common/d1001/flip_card.h
+    - common/d1001/table_widgets.h
+    - common/d1001/lv_charts.h
+    - components/luxwx_captive_portal/portal_input.h
+  on_boot:
+    # The last crash (crash_report.h): the crash handler's record replayed into the log once the
+    # logger's on_message is listening, its lines kept for telemetry.
+    - priority: 900
+      then:
+        - lambda: |-
+            #ifdef USE_ESP32_CRASH_HANDLER
+            luxtokens_ui::crash_report().capturing = true;
+            if (esphome::esp32::crash_handler_has_data()) esphome::esp32::crash_handler_log();
+            luxtokens_ui::crash_report().capturing = false;
+            ESP_LOGI("crash", "last crash: %u lines kept for telemetry", (unsigned) luxtokens_ui::crash_report().lines.size());
+            #endif
+    # Priority 800: detect OTA rollback early (before WiFi). Identical logic
+    # to E1002 — tracks pending-validate vs rollback so the next OPERATIONAL
+    # cycle either marks the app valid or reports the rollback in telemetry.
+    - priority: 800
+      then:
+        - lambda: |-
+            const esp_partition_t *running = esp_ota_get_running_partition();
+            esp_ota_img_states_t state;
+            if (esp_ota_get_state_partition(running, &state) == ESP_OK) {
+              switch (luxtokens_ui::boot_after_update(state == ESP_OTA_IMG_PENDING_VERIFY,
+                                                      state == ESP_OTA_IMG_NEW)) {
+                case luxtokens_ui::BootAfter::Pending:
+                  id(ota_success_pending) = true;
+                  id(wake_reason) = "ota_pending";
+                  // Restarted on purpose before it is confirmed, by the 10-minute limit, the button,
+                  // the WiFi panel or the portal, it is taken once more (ota_confirm.h
+                  // ota_try_again). A crash runs no shutdown handler.
+                  esp_register_shutdown_handler([]() {
+                    std::string trying = luxwx_nvs::read_string("ota_trying");
+                    if (!id(ota_success_pending) ||
+                        !luxtokens_ui::ota_try_again(trying, luxwx_nvs::read_string("ota_retried")))
+                      return;
+                    luxwx_nvs::write_string("ota_retried", trying);
+                    luxwx_nvs::write_string("ota_trying", "");
+                  });
+                  ESP_LOGI("ota", "Post-OTA boot: pending validation on %s", running->label);
+                  break;
+                case luxtokens_ui::BootAfter::Unguarded:
+                  // This bootloader cannot roll back (ota_confirm.h boot_after_update): the update is
+                  // kept and reported now, as the cycle would have confirmed it.
+                  esp_ota_mark_app_valid_cancel_rollback();
+                  luxwx_nvs::write_string("ota_trying", "");
+                  id(ota_report_updated) = true;
+                  id(wake_reason) = "ota_success";
+                  ESP_LOGW("ota", "Updated on %s, but this bootloader cannot roll back an update: "
+                                  "flash over USB once to replace it", running->label);
+                  break;
+                case luxtokens_ui::BootAfter::Normal:
+                  break;
+              }
+            }
+            const esp_partition_t *last_invalid =
+              esp_ota_get_last_invalid_partition();
+            if (last_invalid != nullptr) {
+              uint8_t rb = luxwx_nvs::read_u8("ota_rollback");
+              if (rb == 0) {
+                id(wake_reason) = "ota_rollback";
+                // The build rolled back from is refused when offered again (do_ota, ota_confirm.h
+                // ota_offer_refused), until the server offers another; none when it is to be taken
+                // once more. Marked handled last, so a power cut here only does it again.
+                luxwx_nvs::write_string("ota_refused", luxwx_nvs::read_string("ota_trying"));
+                luxwx_nvs::write_u8("ota_rollback", 1);
+                ESP_LOGW("ota", "OTA rollback detected from %s",
+                         last_invalid->label);
+              }
+            } else {
+              luxwx_nvs::write_u8("ota_rollback", 0);
+            }
+    # Priority 700: the setup access point's PIN, made on the first boot and kept from then on. The
+    # P4 has no radio of its own to feed esp_random(), so the bootloader's random source is on while
+    # the digits are drawn: before the battery ADC sets itself up (600), which it must not run beside.
+    - priority: 700
+      then:
+        - lambda: |-
+            // 8 digits, WPA2 compatible. Never logged: whoever holds it can join the access point.
+            std::string pin = luxwx_nvs::read_string("ap_pin");
+            if (pin.empty()) {
+              bootloader_random_enable();
+              for (int i = 0; i < 8; i++) pin += (char) ('0' + (esp_random() % 10));
+              bootloader_random_disable();
+              luxwx_nvs::write_string("ap_pin", pin);
+              ESP_LOGI("sm", "Setup PIN made");
+            }
+    # Priority 600: D1001 power-rail bring-up.
+    #   PWR_HOLD (EXP_8) — keep the device on once running on battery.
+    #   BAT_READ_EN (EXP_6) — gate the battery ADC mux.
+    # The PCA9535 outputs themselves are declared in eink-d1001.yaml because
+    # they reference xl9535_hub which lives there. We just turn them on here.
+    - priority: 600
+      then:
+        - output.turn_on: pwr_hold
+        - output.turn_on: bat_read_en
+        - delay: 100ms
+    # Priority 300, before WiFi's setup (250): with no saved network that setup starts the setup
+    # access point at once, so its PIN is set here.
+    - priority: 300
+      then:
+        - lambda: |-
+            std::string pin = luxwx_nvs::read_string("ap_pin");
+            id(ap_pin) = pin;
+            auto ap = wifi::global_wifi_component->get_ap();
+            ap.set_password(pin);
+            wifi::global_wifi_component->set_ap(ap);
+    # Priority -10: state machine entry — runs after WiFi has had a chance
+    # to connect (or fail) on the C6 hosted radio.
+    - priority: -10
+      then:
+        - script.execute: state_machine
+
+# ---------------------------------------------------------------------------
+# External components — same NVS + captive portal as E1002. luxwx_epaper_spi
+# is intentionally excluded (D1001 uses mipi_dsi).
+# ---------------------------------------------------------------------------
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [luxwx_nvs, luxwx_captive_portal, captive_portal]
+
+luxwx_nvs:
+luxwx_captive_portal:
+
+# NOTE: ESPHome's `qr_code:` component is intentionally NOT used on D1001.
+# That component pulls in the standalone qr-code-generator-library, which
+# defines the same `qrcodegen_*` C symbols as LVGL's bundled qrcodegen.c.
+# Linking both produces multiple-definition errors. Since LVGL is the only
+# render path on D1001, we use the native `qrcode:` LVGL widget directly
+# (lv_qrcode_update() in the render lambda), and skip the qr_code component.
+# E1002 keeps using qr_code: because its e-paper render path doesn't pull
+# in LVGL.
+
+# ---------------------------------------------------------------------------
+# Time — SNTP on the C6 hosted radio. Used for TLS validity, telemetry
+# timestamps, and day/night refresh interval calculation.
+# ---------------------------------------------------------------------------
+time:
+  - platform: sntp
+    id: ntp
+    servers:
+      - 0.pool.ntp.org
+      - 1.pool.ntp.org
+      - 2.pool.ntp.org
+
+logger:
+  level: DEBUG
+  logs:
+    # improv_serial logs the WiFi password it receives at DEBUG; the password is never logged.
+    improv_serial: INFO
+    # wifi logs the access point's password, the setup PIN, below INFO as it starts it.
+    wifi: INFO
+  # The crash handler's lines, kept while the boot replays them (crash_report.h).
+  on_message:
+    level: ERROR
+    then:
+      - lambda: luxtokens_ui::crash_report().keep(tag, message);
+
+# Improv over the USB serial port: right after the browser installer (the server's install page,
+# ESP Web Tools) flashes the display, it asks for the WiFi network and sends it here. The captive
+# portal stays the way to set WiFi without a computer.
+improv_serial:
+
+# ---------------------------------------------------------------------------
+# WiFi — AP fallback for first-boot provisioning. Identical to E1002.
+# Captive portal hijacks DNS so any browser request lands on /wifisave.
+# The password below is never used: on_boot (priority 300) sets the display's own PIN before WiFi's
+# setup starts the access point.
+# ---------------------------------------------------------------------------
+wifi:
+  ap:
+    ssid: "luxtokens-Setup"
+    password: "00000000"
+  # NONE on D1001 (NOT `light` like E1001/E1002). Reason: D1001's WiFi
+  # radio is on the ESP32-C6 hosted over SDIO, not integrated into the
+  # P4 like the S3. With `power_save_mode: light`, the C6 sleeps the
+  # radio between AP DTIM beacons; the P4 has to wake it over SDIO for
+  # every outgoing packet. Incoming replies (DNS responses, TCP
+  # SYN-ACKs) can race the sleep cycle and get dropped, which surfaces
+  # in the log as `getaddrinfo() returns EAI_AGAIN` or
+  # `esp-tls: select() timeout`. The device is USB-powered always-on
+  # so there's nothing to gain from radio sleep.
+  power_save_mode: none
+
+# ---------------------------------------------------------------------------
+# Globals
+#
+# Layout matches base-esp32s3.yaml line-for-line where the global has the
+# same semantic — same names, same types, same defaults — so the screen
+# renderers and HTTP scripts can be moved verbatim. D1001-specific extras
+# are at the bottom (sim_* fixture stand-ins kept for the host sim parity,
+# though they're unused on the device once real sensors are wired).
+# ---------------------------------------------------------------------------
+globals:
+  # --- State machine ----------------------------------------------------
+  # device_state values:
+  #   0 = CHECK_NVS
+  #   1 = PROVISION (no creds)
+  #   2 = CLAIMING (registered, awaiting tenant claim)
+  #   3 = OPERATIONAL
+  #   5 = WIFI_SETUP (3+ failures, scan + setup screen)
+  - id: device_state
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  # Parallel array of SSIDs matching the wifi modal's roller order.
+  # Populated by wifi_modal_scan_and_populate; the Connect handler reads
+  # the user's pick by index instead of parsing the formatted display
+  # string (which includes RSSI and auth type after the SSID).
+  - id: wifi_modal_scan_ssids
+    type: std::vector<std::string>
+    restore_value: no
+
+  # State for the wifi-modal connection test. Connect button kicks off
+  # wifi_modal_test_connection script; the script runs a non-blocking
+  # while loop that checks IP every 500ms (ESPHome `delay:` yields, so
+  # no watchdog kill — vTaskDelay in a single lambda DID kill the
+  # device 2026-05-09).
+  - id: wifi_test_attempt
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: wifi_test_connected
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: wifi_test_old_ssid
+    type: std::string
+    restore_value: no
+  - id: wifi_test_new_ssid
+    type: std::string
+    restore_value: no
+  - id: wifi_test_new_psk
+    type: std::string
+    restore_value: no
+
+  # Single-button reset hold tracking (D1001 has only GPIO 3).
+  - id: boot_btn_held
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: boot_btn_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: wifi_reset_done
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  # active_screen — same numbering as E1002 so the backend's screen names
+  # and the LVGL page-load logic share one vocabulary.
+  #   0  = weather (operational: fc01/ov01/in01/cc01 via current_screen_type)
+  #   1  = setup (provision, captive portal active)
+  #   3  = claim (awaiting tenant)
+  #   5  = firmware_update (OTA in progress)
+  #   6  = resetting
+  #   7  = reconnecting (401 recovery)
+  #   9  = wifi_auth_fail
+  #   10 = wifi_not_found
+  #   11 = low_battery
+  #   12 = header (the web page's Today header at web density)
+  #   13 = sessions (ACTIVE NOW, with a session's detail on a tap)
+  #   14 = requests (LAST REQUESTS, with a request's detail on a tap)
+  #   15 = today_a (TODAY: cache and latency side by side)
+  #   16 = today_b (TODAY: tools and code side by side, the hooks line)
+  #   17 = breakdown (TODAY BY: a dimension's bars, a bar's detail on a tap)
+  #   18 = hosts (HOSTS: CPU and memory per host, the span, sort and show/hide buttons)
+  #   19 = trends (TRENDS: the range, the cards, the chart and its buttons)
+  #   20 = when (TRENDS: the hour-of-the-week heatmap, filling the screen)
+  #   21 = spark (a big card: the last 6 h's chart filling the screen, the rate and the total)
+  #   22 = now (a big card: sessions active, today, the rate, the fullest context)
+  #   23 = month (a big card: the month so far, its run rate, the last 30 days' bars)
+  #   24 = days (TRENDS: the calendar, in two bands of weeks, filling the screen)
+  - id: active_screen
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+  - id: current_screen_type
+    type: std::string
+    restore_value: no
+    initial_value: '"fc01"'
+
+  # Onboarding context
+  - id: claim_code
+    type: std::string
+    restore_value: no
+  - id: display_name
+    type: std::string
+    restore_value: no
+  # The luxtokens server every request goes to (no trailing slash): flash's server_url, which the
+  # captive portal shows and changes, else the built-in ${api_base} (written there on first boot).
+  - id: api_base
+    type: std::string
+    restore_value: no
+  # From GET /config (docs/API.md): the page ids in order, each page's seconds and the palette
+  # (CSS variable name → "#rrggbb") as the JSON the server sent, and the message shown when the
+  # device is not active.
+  - id: pages_csv
+    type: std::string
+    restore_value: no
+  - id: page_seconds_json
+    type: std::string
+    restore_value: no
+  # GET /config's page_show_seconds: the pages given their own show time, as the server sent it.
+  - id: page_show_json
+    type: std::string
+    restore_value: no
+  # GET /config's rotate_seconds (0: a page stays until a swipe; rotation.h holds it in bounds).
+  - id: rotate_seconds
+    type: double
+    restore_value: no
+    initial_value: '0'
+  # GET /config's show_countdown: the countdown line along the bottom (chrome.h); absent is on.
+  - id: show_countdown
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+  - id: palette_json
+    type: std::string
+    restore_value: no
+  - id: status_message
+    type: std::string
+    restore_value: no
+  # When the claim poll began (state_claiming), millis().
+  - id: claim_poll_start
+    type: uint32_t
+    initial_value: "0"
+  # The refused build already reported since boot (do_ota): said once, not each cycle.
+  - id: ota_refusal_told
+    type: std::string
+    restore_value: no
+  # The claiming loop got a new claim code from the server: the CLAIM page repaints it.
+  - id: claim_code_changed
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # GET /config said "disabled": the server's message shows, no usage is read.
+  - id: device_disabled
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # OVERVIEW (fetch_overview): GET /api/v1/usage/overview's figures; NaN is unknown.
+  - id: usage_today
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_week
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_month
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_rate
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_read_at
+    type: std::string
+    restore_value: no
+  - id: usage_stale
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: usage_share_src
+    type: std::string[4]
+    restore_value: no
+  - id: usage_share_usd
+    type: double[4]
+    restore_value: no
+  - id: usage_spark_models
+    type: std::vector<std::string>
+    restore_value: no
+  - id: usage_spark_usd
+    type: std::vector<std::vector<double>>
+    restore_value: no
+  - id: usage_spark_buckets
+    type: int
+    restore_value: no
+    initial_value: '0'
+  # Today's tokens (input, output, cache read, cache creation) and activity (lines added, lines
+  # removed, commits, sessions started), for HEADER's footer; NaN is unknown.
+  - id: usage_tokens
+    type: std::vector<double>
+    restore_value: no
+    initial_value: '{NAN, NAN, NAN, NAN}'
+  - id: usage_activity
+    type: std::vector<double>
+    restore_value: no
+    initial_value: '{NAN, NAN, NAN, NAN}'
+  - id: station_name
+    type: std::string
+    restore_value: no
+  - id: ap_ssid
+    type: std::string
+    restore_value: no
+  - id: ap_pin
+    type: std::string
+    restore_value: no
+  - id: saved_ssid
+    type: std::string
+    restore_value: no
+
+  # Telemetry / errors
+  - id: error_buffer
+    type: std::string
+    restore_value: no
+  - id: wake_reason
+    type: std::string
+    restore_value: no
+    initial_value: '"timer"'
+
+  # Operational refresh timing
+  - id: operational_start_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: computed_refresh_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '900000'  # 15 min default
+
+  # stay_awake from /config — when true, no idle delay between refreshes
+  - id: stay_awake
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  - id: display_update_started
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  # Render dirty flag — flipped by render_screen, consumed by LVGL on_idle
+  # in eink-d1001.yaml to repaint when active_screen / data changes.
+  - id: render_dirty
+    type: bool
+    restore_value: no
+    initial_value: 'true'
+
+  - id: hourly_pixel_height
+    type: int[24]
+    restore_value: no
+
+  # --- OTA control ---
+  - id: firmware_url
+    type: std::string
+    restore_value: no
+  - id: firmware_md5
+    type: std::string
+    restore_value: no
+  # The build the last /config offered (its firmware_version), kept by do_ota as the one it tries.
+  - id: firmware_offer_version
+    type: std::string
+    restore_value: no
+  # Whether this config cycle reached the server: /config answered (200 or 304) and the overview read
+  # answered 200 (ota_confirm.h ota_confirm_now: only such a cycle confirms a pending update).
+  - id: cycle_config_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: cycle_overview_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: ota_success_pending
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # The WiFi radio's firmware is behind the one this image carries (d1001.yaml update:
+  # radio_firmware): the config cycle writes it once the image is settled (ota_confirm.h
+  # radio_update_now). Tried once per boot.
+  - id: radio_update_due
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # An update just validated: telemetry reports firmware_updated: true until the server takes it
+  # (docs/API.md).
+  - id: ota_report_updated
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+  # --- Host-sim parity (kept so the same screen-renderer headers compile;
+  # the device's real sensors override these values in state_operational) ---
+  - id: sim_wifi_rssi
+    type: float
+    restore_value: no
+    initial_value: '-54.0f'
+  - id: sim_battery_voltage
+    type: float
+    restore_value: no
+    initial_value: '3.92f'
+  - id: sim_temperature_c
+    type: float
+    restore_value: no
+    initial_value: '22.5f'
+  - id: sim_humidity
+    type: float
+    restore_value: no
+    initial_value: '47.0f'
+
+# ---------------------------------------------------------------------------
+# Buttons — D1001 has ONE physical button (GPIO 3, BOOT/IN). We use it for:
+#   * short press in OPERATIONAL: trigger fetch_and_render (manual refresh)
+#   * long press 2s: WiFi reset (clears nvs.net80211, keeps claim state)
+#   * long press 8s: factory reset (luxwx_nvs::erase_all + kept_erase_all + esp_wifi_restore)
+# Status LED (RGB below) gives feedback during the escalating hold.
+# ---------------------------------------------------------------------------
+binary_sensor:
+  # GPIO3 BOOT button — config matches Seeed D1001 BSP exactly:
+  #   `bsp_btn_init()` in components/esp32_p4_re_terminal_d1001/src/...c
+  #     gpio_num     = BSP_BUTTON_IN  (GPIO3)
+  #     active_level = 1              → HIGH = pressed (active-high)
+  #     disable_pull = true           → no internal pull, board has external
+  # BSP timings: SHORT_PRESS = 100ms, LONG_PRESS = 3000ms.
+  #
+  # We do NOT set `inverted: true` — the binary sensor's "true" should
+  # mean "pin is high" which on this board means "button pressed."
+  # We do NOT set `mode: INPUT_PULLUP` — board provides the resistor.
+  - platform: gpio
+    pin:
+      number: GPIO3
+      mode: INPUT
+    id: btn_boot
+    name: "${devicename} Boot Button"
+    internal: true
+    on_press:
+      then:
+        - lambda: |-
+            id(boot_btn_held) = true;
+            id(boot_btn_start_ms) = millis();
+            id(wifi_reset_done) = false;
+            ESP_LOGI("buttons", "BOOT pressed");
+        - script.execute: monitor_reset_hold
+    on_release:
+      then:
+        - lambda: |-
+            uint32_t held_ms = millis() - id(boot_btn_start_ms);
+            id(boot_btn_held) = false;
+            ESP_LOGI("buttons", "BOOT released (held %ums)", (unsigned) held_ms);
+        - if:
+            condition:
+              lambda: |-
+                // Short press in OPERATIONAL = manual refresh.
+                // BSP defines "short press" as < 100ms but we accept up to
+                // 1s here so a deliberate click feels responsive without
+                // tripping the reset gesture.
+                uint32_t held_ms = millis() - id(boot_btn_start_ms);
+                return held_ms < 1000 && id(device_state) == 3;
+            then:
+              # Short press = full operational cycle: config + telemetry +
+              # OTA + weather + render. Same code path as the 15-min idle
+              # wake, just triggered on demand. state_operational is mode:
+              # single so a press while one is already running is a no-op.
+              - logger.log: "Short press → state_operational (full refresh)"
+              - script.execute: state_operational
+        - light.turn_off: status_led
+
+  # USB plug detect — drives the "is on AC" telemetry field. GPIO 17
+  # doubles as ADC1_CH1 in the BSP; we only need digital high/low.
+  - platform: gpio
+    pin:
+      number: GPIO17
+      mode: INPUT
+    id: usb_present
+    name: "${devicename} USB Present"
+    device_class: plug
+
+  # Charge state from the charger IC, pulled up and active-low as Seeed's BSP
+  # reads it (bsp_battery_charge_status_read; "low: charging, high: charge
+  # done"): on while charging, off at full or with no battery.
+  - platform: gpio
+    pin:
+      number: GPIO15
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    id: charge_state
+    name: "${devicename} Charging"
+    device_class: battery_charging
+
+  # The charger's VSYS_PG, pulled up as Seeed's BSP configures it
+  # (bsp_battery_manage_start). Measured on a display: low on USB, high on
+  # battery, so it is on_ac's inverse and no sign of a low voltage. The BSP
+  # never reads it; telemetry sends its level as read, as vsys_pg. The charger's
+  # CHARGE_EN (BSP EXP_10, ESPHome xl9535 number 12) is left undeclared on
+  # purpose: nothing would drive it, and a wrong boot level would stop charging.
+  - platform: gpio
+    pin:
+      number: GPIO4
+      mode:
+        input: true
+        pullup: true
+    id: vsys_pg
+    name: "${devicename} VSYS Power Good"
+    device_class: power
+
+# ---------------------------------------------------------------------------
+# Status LED — RGB on GPIO 22 (R) / 36 (G) / 23 (B), active-low (verified
+# from Seeed BSP). LEDC PWM with `inverted: true` so 100% duty = LED on.
+# Effects mirror the E1002 monochromatic naming so render scripts can
+# reuse `effect: slow_blink` / `fast_blink` without translation.
+# ---------------------------------------------------------------------------
+output:
+  - platform: ledc
+    pin:
+      number: GPIO22
+      inverted: true
+    id: status_led_r_out
+    frequency: 1000Hz
+  - platform: ledc
+    pin:
+      number: GPIO36
+      inverted: true
+    id: status_led_g_out
+    frequency: 1000Hz
+  - platform: ledc
+    pin:
+      number: GPIO23
+      inverted: true
+    id: status_led_b_out
+    frequency: 1000Hz
+
+light:
+  - platform: rgb
+    id: status_led
+    name: "${devicename} Status LED"
+    red: status_led_r_out
+    green: status_led_g_out
+    blue: status_led_b_out
+    default_transition_length: 0s
+    effects:
+      - strobe:
+          name: slow_blink
+          colors:
+            - state: true
+              brightness: 100%
+              red: 0%
+              green: 0%
+              blue: 100%
+              duration: 500ms
+            - state: false
+              duration: 500ms
+      - strobe:
+          name: fast_blink
+          colors:
+            - state: true
+              brightness: 100%
+              red: 100%
+              green: 0%
+              blue: 0%
+              duration: 125ms
+            - state: false
+              duration: 125ms
+
+# ---------------------------------------------------------------------------
+# Sensors
+# ---------------------------------------------------------------------------
+sensor:
+  - platform: wifi_signal
+    name: '${devicename} WiFi Signal'
+    id: '${devicename}_WiFi_Signal'
+    update_interval: 60s
+
+  # Battery voltage — ADC1_CH2 on GPIO 18. The mux is gated by the
+  # PCA9535 EXP_6 (BAT_READ_EN) which we hold high at on_boot priority 600.
+  # Reads a divided voltage; multiply by 2.0 to recover Vbat (matches
+  # the BSP's bsp_battery_voltage_read divider).
+  - platform: adc
+    pin: GPIO18
+    name: '${devicename} Battery Voltage'
+    id: '${devicename}_battery_voltage'
+    update_interval: 60s
+    attenuation: 12db
+    filters:
+      - multiply: 2.0
+
+# ---------------------------------------------------------------------------
+# Brightness — single number (0–100%) bound to the LCD backlight light
+# id (which lives in eink-d1001.yaml). Persisted in NVS as "brightness"
+# so user settings survive reboots and OTA.
+# ---------------------------------------------------------------------------
+number:
+  - platform: template
+    name: "${devicename} Brightness"
+    id: brightness_number
+    optimistic: true
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 60
+    restore_value: false
+    unit_of_measurement: "%"
+    on_value:
+      then:
+        - lambda: |-
+            float pct = x / 100.0f;
+            auto call = id(backlight).turn_on();
+            call.set_brightness(pct);
+            call.set_transition_length(200);
+            call.perform();
+            luxwx_nvs::write_u8("brightness", (uint8_t)x);
+
+# ---------------------------------------------------------------------------
+# Intervals — D1001 has no deep_sleep. The state_operational loop runs once,
+# then state_idle delays for computed_refresh_ms, then re-enters
+# state_operational. No watchdog cap (LCD always-on; don't reset it).
+# A single 60s interval just polls sensors so telemetry is current; the
+# real refresh cadence is driven by the state_idle delay.
+# ---------------------------------------------------------------------------
+interval:
+  # The usage reads the usage task has finished, handed to their fetch scripts on the loop, which
+  # parse and paint them (usage_worker.h).
+  - interval: 16ms
+    then:
+      - lambda: luxtokens_net::usage_deliver();
+  # An update still pending verification 10 minutes after it booted (its first config, telemetry and
+  # usage cycle never finished: no WiFi, no server) is restarted while still pending, so the
+  # bootloader boots the previous image (ota_confirm.h).
+  - interval: 30s
+    then:
+      - lambda: |-
+          if (!luxtokens_ui::ota_confirm_overdue(id(ota_success_pending), millis())) return;
+          ESP_LOGE("ota", "Update not confirmed %u min after boot: restarting to roll it back",
+                   (unsigned) (luxtokens_ui::OTA_CONFIRM_LIMIT_MS / 60000));
+          esp_restart();
+  # The display may get WiFi without a reboot: on SETUP (PROVISION, state 1) the browser installer's
+  # improv sends it at any time after the flash, and on a WiFi failure page (state 5) the network
+  # comes back, as after a power cut when the router starts slower than the display. Once on WiFi
+  # the state machine runs again. On SETUP with no server it says so on the status pill instead,
+  # since the setup screen's WiFi network is gone once the display joins one (ESPHome stops its AP).
+  - interval: 5s
+    then:
+      - lambda: |-
+          static bool told = false;
+          bool failed = id(device_state) == 5;
+          if ((id(device_state) != 1 && !failed) || !wifi::global_wifi_component->is_connected()) return;
+          if (failed || !id(api_base).empty()) {
+            ESP_LOGI("sm", "On WiFi while on %s: running the state machine again", failed ? "a WiFi failure page" : "SETUP");
+            id(state_machine).execute();
+          } else if (!told) {
+            told = true;
+            id(log_error).execute("no_server",
+                                  "On WiFi with no server: install from your luxtokens server's "
+                                  "install page, or hold the button 8 s to set up again");
+          }
+  - interval: 60s
+    then:
+      # Heartbeat log so we see the device is alive even if the network is
+      # quiet between refresh cycles. No real work here.
+      - lambda: |-
+          static uint32_t hb = 0;
+          ESP_LOGD("hb", "tick %u state=%d", (unsigned) ++hb, id(device_state));
+
+  # Chrome tick: every second, refresh_chrome (common/d1001/refresh_chrome.yaml)
+  # rewrites the visible page's WiFi/battery glyphs, clock and error status
+  # pill. It writes a handful of labels and skips the pill when nothing
+  # changed, so it costs nothing next to a page's paint.
+  - interval: 1s
+    then:
+      - script.execute: refresh_chrome
+      # The usage pages' rotation and the brightness schedule (common/d1001/rotation_tick.yaml).
+      - script.execute: rotation_tick
+
+# ---------------------------------------------------------------------------
+# Scripts — state machine + HTTP + reset gestures
+# ---------------------------------------------------------------------------
+script:
+  # =========================================================================
+  # STATE MACHINE — main entry point (runs on_boot priority -10)
+  # =========================================================================
+  - id: state_machine
+    mode: single
+    then:
+      - lambda: |-
+          ESP_LOGI("sm", "luxtokens D1001 %s (build %s, hw %s)",
+                   "${fw_version}", "${fw_build}", "${hw_model}");
+          ESP_LOGI("sm", "State machine starting — waiting for WiFi...");
+          luxwx_nvs::init();
+
+          // Restore brightness from NVS so first paint matches the user's setting.
+          uint8_t saved_b = luxwx_nvs::read_u8("brightness");
+          if (saved_b == 0) saved_b = 60;
+          if (saved_b > 100) saved_b = 100;
+          // Push it through the number so the on_value handler also runs and
+          // the LVGL "settings" page (when built) sees the correct value.
+          auto bcall = id(brightness_number).make_call();
+          bcall.set_value((float)saved_b);
+          bcall.perform();
+          // This runs again when WiFi comes back: the schedule's level goes back on at the next tick.
+          luxtokens_ui::wake().relight = true;
+
+          // Keep scan results across reads so the modal can read the
+          // boot-time scan cache. Default is to discard after the wifi
+          // component uses them for connection — no good for our modal
+          // which reads them on open.
+          wifi::global_wifi_component->set_keep_scan_results(true);
+
+          // A display with no server yet takes the one the install page wrote (the lxcfg
+          // partition, portal_input.h lxcfg_server) as if chosen in the portal. A display whose
+          // partition table predates lxcfg (updated over the air) has no such partition.
+          if (luxwx_nvs::read_string("server_url").empty()) {
+            const esp_partition_t *cfg = esp_partition_find_first(
+                ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t) 0x40, "lxcfg");
+            if (cfg != nullptr) {
+              std::vector<uint8_t> block(cfg->size < 4096 ? cfg->size : 4096);
+              if (esp_partition_read(cfg, 0, block.data(), block.size()) == ESP_OK) {
+                std::string installed = luxtokens_portal::lxcfg_server(block.data(), block.size());
+                auto step = luxtokens_portal::install_step("", installed);
+                if (step.forget_identity) {
+                  luxwx_nvs::write_string("device_id", "");
+                  luxwx_nvs::write_string("api_key", "");
+                  luxwx_nvs::write_string("claim_code", "");
+                  luxwx_nvs::write_u8("claimed", 0);
+                }
+                if (step.take) {
+                  luxwx_nvs::write_string("server_url", installed);
+                  luxwx_nvs::write_string("server_builtin", "${api_base}");
+                  luxwx_nvs::write_u8("server_set", 1);
+                  ESP_LOGI("sm", "Server from the install page: %s", installed.c_str());
+                }
+              }
+            }
+          }
+          // The address held in valid_server_url's form (a ":443" dropped); one it refuses is left.
+          {
+            std::string held = luxwx_nvs::read_string("server_url"), form = held;
+            if (luxtokens_portal::valid_server_url(form) && form != held) luxwx_nvs::write_string("server_url", form);
+          }
+          // The server (portal_input.h, boot_server): the one chosen in the captive portal or the
+          // install page, else this image's built-in, written to flash so the portal shows what
+          // the display uses. The published build's built-in is empty: such a display asks.
+          auto boot = luxtokens_portal::boot_server(
+              luxwx_nvs::read_string("server_url"), luxwx_nvs::read_string("server_builtin"),
+              luxwx_nvs::read_u8("server_set") == 1, "${api_base}", id(ota_success_pending));
+          // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
+          // recall): a display moved back to a server it was claimed on shows usage again with
+          // no new claim, whether it moved by a USB install (which blanks NVS) or by a firmware
+          // built for another server.
+          luxwx_nvs::Live live;
+          luxwx_nvs::Kept kept;
+          if (boot.forget_identity) {
+            luxtokens_portal::switch_server(live, kept, luxwx_nvs::read_string("server_url"), boot.server);
+            ESP_LOGW("sm", "Server changed with the firmware");
+          }
+          if (boot.write) {
+            luxwx_nvs::write_string("server_url", boot.server);
+            luxwx_nvs::write_string("server_builtin", "${api_base}");
+          }
+          id(api_base) = boot.server;
+          ESP_LOGI("sm", "Server: %s", boot.server.c_str());
+          if (luxtokens_portal::recall(live, kept, boot.server)) {
+            ESP_LOGI("sm", "Took back this display's key for %s", boot.server.c_str());
+          }
+          luxtokens_portal::remember(live, kept, boot.server);
+
+          // AP SSID is derived from MAC suffix (matches what captive_portal's
+          // override_ap_ssid_() does). state_provision sets this too, but
+          // screens 9/10 (WIFI_AUTH_FAIL / WIFI_NOT_FOUND) can be reached
+          // WITHOUT going through state_provision — wifi failed AFTER the
+          // device had saved creds. Set it here at boot so render_screen
+          // always has a populated id(ap_ssid) regardless of state path.
+          {
+            uint8_t ap_mac[6];
+            esp_read_mac(ap_mac, ESP_MAC_BASE);
+            char ap_ssid_buf[16];
+            snprintf(ap_ssid_buf, sizeof(ap_ssid_buf),
+                     "luxtokens-%02X%02X", ap_mac[4], ap_mac[5]);
+            id(ap_ssid) = std::string(ap_ssid_buf);
+          }
+
+          // The saved STA SSID (portal_input.h saved_network): a network counts only
+          // while ESPHome's own saved settings hold a password (has_sta); the C6
+          // radio's remembered name alone does not. Its name is luxwx_nvs's
+          // "saved_ssid" when the portal wrote it ("provisioned"), else the radio's:
+          // esp_wifi_get_config(WIFI_IF_STA) can read back empty at boot priority -10,
+          // before ESPHome's wifi component pushes its preferences into IDF (~3 s later).
+          {
+            wifi_config_t sta_conf;
+            std::string radio_ssid;
+            if (esp_wifi_get_config(WIFI_IF_STA, &sta_conf) == ESP_OK && sta_conf.sta.ssid[0] != '\0') {
+              radio_ssid = luxtokens_portal::field_text(sta_conf.sta.ssid, sizeof(sta_conf.sta.ssid));
+            }
+            id(saved_ssid) = luxtokens_portal::saved_network(
+                wifi::global_wifi_component->has_sta(), luxwx_nvs::read_u8("provisioned") == 1,
+                luxwx_nvs::read_string("saved_ssid"), radio_ssid);
+            ESP_LOGI("sm", "Saved STA SSID: '%s'", id(saved_ssid).c_str());
+          }
+
+          // Clear OTA failure state if firmware build changed (USB flash)
+          std::string last_build = luxwx_nvs::read_string("fw_build");
+          if (last_build != "${fw_build}") {
+            ESP_LOGI("sm", "Build changed (%s → ${fw_build}), clearing OTA state",
+                     last_build.empty() ? "none" : last_build.c_str());
+            luxwx_nvs::write_string("fw_build", "${fw_build}");
+            luxwx_nvs::write_u8("ota_fails", 0);
+            luxwx_nvs::write_u32("ota_pause_ts", 0);
+          }
+
+          // Compute the AP SSID up front so it's available for both the
+          // immediate render below AND the captive portal AP config.
+          uint8_t mac[6];
+          esp_read_mac(mac, ESP_MAC_BASE);
+          char suffix[5];
+          snprintf(suffix, sizeof(suffix), "%02X%02X", mac[4], mac[5]);
+          id(ap_ssid) = "luxtokens-" + std::string(suffix);
+      # Render an initial page IMMEDIATELY so the LCD doesn't sit blank
+      # for up to 90 seconds while the WiFi wait runs. If we have saved
+      # credentials, show the RECONNECTING page (with saved SSID); if
+      # not, show the SETUP page (with AP SSID + PIN + QR). After the
+      # wait completes, the dispatch lambda below fires render_screen
+      # again with the actual final state.
+      - if:
+          condition:
+            lambda: 'return id(saved_ssid).empty();'
+          then:
+            # No saved credentials — show SETUP page (active_screen == 1)
+            - lambda: 'id(active_screen) = 1;'
+          else:
+            # Saved credentials present — show RECONNECTING page (active_screen == 7)
+            - lambda: 'id(active_screen) = 7;'
+      - script.execute: render_screen
+      # First WiFi-connect window — generous on hosted radios. The C6's
+      # initial scan often returns 0 networks even when the saved SSID is
+      # broadcasting (we've seen ~40s end-to-end before connection
+      # completes via the RETRY_HIDDEN fallback). 30s catches the common
+      # case; the extended-wait branch below covers the slow case so a
+      # device with valid saved credentials never falls into PROVISION
+      # just because the radio took its time.
+      - wait_until:
+          condition:
+            wifi.connected:
+          timeout: 30s
+      # Saved credentials but no connection yet: give the radio another 60s
+      # before giving up (portal_input.h extend_wifi_wait). The SSID is read
+      # again via esp_wifi_get_config now, after ESPHome's wifi component has
+      # pushed its preferences into IDF's wifi_config_t, so the credentials
+      # the portal just saved count; the C6 radio's remembered name counts only
+      # while ESPHome's own settings hold a password (has_sta), so a
+      # USB-flashed display goes to SETUP after 30 s, not 90.
+      - if:
+          condition:
+            lambda: |-
+              wifi_config_t cfg;
+              std::string radio_ssid;
+              if (esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK && cfg.sta.ssid[0] != '\0')
+                radio_ssid = luxtokens_portal::field_text(cfg.sta.ssid, sizeof(cfg.sta.ssid));
+              return luxtokens_portal::extend_wifi_wait(wifi::global_wifi_component->is_connected(),
+                                                        wifi::global_wifi_component->has_sta(), radio_ssid);
+          then:
+            - logger.log:
+                level: WARN
+                format: "WiFi not yet connected but creds present — extending wait 60s"
+            - wait_until:
+                condition:
+                  wifi.connected:
+                timeout: 60s
+      - lambda: |-
+          bool wifi_ok = wifi::global_wifi_component->is_connected();
+          ESP_LOGI("sm", "WiFi wait complete — connected=%d", wifi_ok);
+
+          // Re-read saved SSID — by now ESPHome has pushed its
+          // preferences into IDF's wifi_config_t so we see the
+          // actual connecting SSID rather than any stale NVS value.
+          // ALSO mirror it back to luxwx_nvs.saved_ssid: that's the
+          // single source of truth the state machine + screens use,
+          // and it can drift if save_wifi_sta wrote one value while
+          // luxwx_nvs.write_string wrote another. ESPHome's pref_ wins.
+          wifi_config_t sta_conf;
+          if (wifi::global_wifi_component->has_sta()
+              && esp_wifi_get_config(WIFI_IF_STA, &sta_conf) == ESP_OK
+              && sta_conf.sta.ssid[0] != '\0') {
+            std::string esphome_ssid = luxtokens_portal::field_text(sta_conf.sta.ssid, sizeof(sta_conf.sta.ssid));
+            if (esphome_ssid != id(saved_ssid)) {
+              ESP_LOGW("sm",
+                       "saved_ssid drift: luxwx_nvs='%s' ESPHome='%s' "
+                       "— mirroring ESPHome to luxwx_nvs",
+                       id(saved_ssid).c_str(), esphome_ssid.c_str());
+              luxwx_nvs::write_string("saved_ssid", esphome_ssid);
+            }
+            id(saved_ssid) = esphome_ssid;
+          }
+          bool has_creds = !id(saved_ssid).empty();
+
+          std::string device_id = luxwx_nvs::read_string("device_id");
+          uint8_t claimed = luxwx_nvs::read_u8("claimed");
+
+          ESP_LOGI("sm", "wifi_ok=%d, has_creds=%d, ssid='%s', device_id='%s', claimed=%d",
+                   wifi_ok, has_creds, id(saved_ssid).c_str(), device_id.c_str(), claimed);
+
+          if (wifi_ok) {
+            uint8_t prev_fails = luxwx_nvs::read_u8("wifi_fails");
+            if (prev_fails > 0) {
+              luxwx_nvs::write_u8("wifi_fails", 0);
+              ESP_LOGI("sm", "WiFi reconnected after %d failures, counter reset",
+                       prev_fails);
+            }
+
+            if (id(api_base).empty()) {
+              // On WiFi (set in the browser installer) but no server: the portal asks for one.
+              id(device_state) = 1;  // PROVISION
+              ESP_LOGI("sm", "State → PROVISION (no server: enter it in the portal)");
+            } else if (device_id.empty()) {
+              id(device_state) = 2;  // CLAIMING (will register first)
+              ESP_LOGI("sm", "State → CLAIMING (no device_id, will register)");
+            } else if (claimed == 0) {
+              id(device_state) = 2;  // CLAIMING
+              ESP_LOGI("sm", "State → CLAIMING (registered, not claimed)");
+            } else {
+              id(device_state) = 3;  // OPERATIONAL
+              ESP_LOGI("sm", "State → OPERATIONAL");
+            }
+          } else if (!has_creds && device_id.empty()) {
+            id(device_state) = 1;  // PROVISION (truly fresh device)
+            ESP_LOGI("sm", "State → PROVISION (no WiFi, no saved creds, fresh device)");
+          } else if (has_creds) {
+            // We have saved credentials but the radio still hasn't
+            // connected after 90s. Don't kick the user back to the
+            // captive portal — show the WIFI_AUTH_FAIL screen so they
+            // can long-press BOOT to re-onboard if it's truly broken.
+            // In the more common case the network is slow or away: the
+            // 5 s interval runs this again once the display is on it.
+            id(device_state) = 5;  // WIFI_SETUP / scan + diagnose
+            ESP_LOGW("sm", "State → WIFI_SETUP (creds saved but not connecting after 90s)");
+          } else {
+            uint8_t fails = luxwx_nvs::read_u8("wifi_fails");
+            fails++;
+            luxwx_nvs::write_u8("wifi_fails", fails);
+            ESP_LOGW("sm", "WiFi failed, consecutive count: %d", fails);
+
+            if (fails < 3) {
+              // D1001 difference: no silent deep-sleep retry. Just show
+              // "reconnecting" message and try again after refresh interval.
+              id(device_state) = 3;  // OPERATIONAL (with stale data)
+              id(active_screen) = 7; // RECONNECTING
+              ESP_LOGI("sm", "State → OPERATIONAL with stale data (attempt %d/3)", fails);
+            } else {
+              id(device_state) = 5;  // WIFI_SETUP (scan + show setup screen)
+              ESP_LOGW("sm", "State → WIFI_SETUP (3+ failures, will scan)");
+            }
+          }
+      - if:
+          condition:
+            lambda: 'return id(device_state) == 1;'
+          then:
+            - script.execute: state_provision
+      # OPERATIONAL before CLAIMING: a claim sets state 3 and starts the cycle itself.
+      - if:
+          condition:
+            lambda: 'return id(device_state) == 3;'
+          then:
+            - script.execute: state_operational
+      - if:
+          condition:
+            lambda: 'return id(device_state) == 2;'
+          then:
+            - script.execute: state_claiming
+      - if:
+          condition:
+            lambda: 'return id(device_state) == 5;'
+          then:
+            - script.execute: state_wifi_setup
+
+  # =========================================================================
+  # PROVISION — WiFi not configured, captive portal active. The captive
+  # portal stays up until the user submits credentials (which triggers an
+  # ESPHome reconnect; on success the next boot lands in CLAIMING).
+  # =========================================================================
+  - id: state_provision
+    mode: single
+    then:
+      - logger.log: "PROVISION: Captive portal active, waiting for WiFi credentials"
+      - lambda: |-
+          // id(ap_ssid) and id(ap_pin) are populated at boot priority -100
+          // (see on_boot lambda above) so they're ready regardless of which
+          // state path landed us here. We just push the PIN into the AP
+          // config so WPA2 actually uses it.
+          std::string pin = id(ap_pin);
+          wifi_config_t ap_conf;
+          if (esp_wifi_get_config(WIFI_IF_AP, &ap_conf) == ESP_OK) {
+            strncpy((char*)ap_conf.ap.password, pin.c_str(),
+                    sizeof(ap_conf.ap.password));
+            ap_conf.ap.authmode = WIFI_AUTH_WPA2_PSK;
+            esp_wifi_set_config(WIFI_IF_AP, &ap_conf);
+            ESP_LOGI("sm", "Setup PIN set on the access point");
+          }
+          id(active_screen) = 1;  // SETUP
+      - script.execute: render_screen
+      - light.turn_on:
+          id: status_led
+          effect: slow_blink
+          red: 0%
+          green: 0%
+          blue: 100%
+
+  # =========================================================================
+  # WIFI_SETUP — 3+ consecutive WiFi failures. Scans for the saved SSID,
+  # picks WIFI_AUTH_FAIL vs WIFI_NOT_FOUND screen, brings up the captive
+  # portal so the user can re-enter credentials.
+  # =========================================================================
+  - id: state_wifi_setup
+    mode: single
+    then:
+      - lambda: |-
+          ESP_LOGW("sm", "WIFI_SETUP: 3+ failures, scanning for saved network...");
+
+          uint8_t mac[6];
+          // ESP_MAC_BASE: efuse-backed, available in AP-only mode on hosted-WiFi.
+          esp_read_mac(mac, ESP_MAC_BASE);
+          char suffix[5];
+          snprintf(suffix, sizeof(suffix), "%02X%02X", mac[4], mac[5]);
+          std::string ssid = "luxtokens-" + std::string(suffix);
+          id(ap_ssid) = ssid;
+
+          std::string pin = id(ap_pin);
+          // LVGL setup_qr_lvgl widget is bound from globals in the render
+          // lambda — no qr_code: component to set on D1001.
+
+          wifi_config_t ap_conf;
+          if (esp_wifi_get_config(WIFI_IF_AP, &ap_conf) == ESP_OK) {
+            strncpy((char*)ap_conf.ap.password, pin.c_str(),
+                    sizeof(ap_conf.ap.password));
+            ap_conf.ap.authmode = WIFI_AUTH_WPA2_PSK;
+            esp_wifi_set_config(WIFI_IF_AP, &ap_conf);
+          }
+
+          bool ssid_found = false;
+          std::string target = id(saved_ssid);
+          if (!target.empty()) {
+            wifi_scan_config_t scan_config = {};
+            scan_config.show_hidden = false;
+            scan_config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+            scan_config.scan_time.active.min = 100;
+            scan_config.scan_time.active.max = 300;
+
+            esp_err_t err = esp_wifi_scan_start(&scan_config, true);
+            if (err == ESP_OK) {
+              uint16_t ap_count = 0;
+              esp_wifi_scan_get_ap_num(&ap_count);
+              if (ap_count > 0) {
+                std::vector<wifi_ap_record_t> records(ap_count);
+                esp_wifi_scan_get_ap_records(&ap_count, records.data());
+                for (uint16_t i = 0; i < ap_count; i++) {
+                  if (target == (const char*)records[i].ssid) {
+                    ssid_found = true;
+                    ESP_LOGI("sm", "Saved SSID '%s' found in scan (RSSI: %d)",
+                             target.c_str(), records[i].rssi);
+                    break;
+                  }
+                }
+              }
+              if (!ssid_found) {
+                ESP_LOGW("sm", "Saved SSID '%s' NOT found in scan (%d APs)",
+                         target.c_str(), ap_count);
+              }
+            } else {
+              ESP_LOGW("sm", "WiFi scan failed: %s", esp_err_to_name(err));
+            }
+          }
+
+          if (ssid_found) {
+            id(active_screen) = 9;   // WIFI_AUTH_FAIL
+            ESP_LOGW("sm", "Screen → WIFI_AUTH_FAIL");
+          } else {
+            id(active_screen) = 10;  // WIFI_NOT_FOUND
+            ESP_LOGW("sm", "Screen → WIFI_NOT_FOUND");
+          }
+      - script.execute: render_screen
+      - light.turn_on:
+          id: status_led
+          effect: fast_blink
+
+  # =========================================================================
+  # CLAIMING — registered (or needs registration), polling for tenant claim.
+  # Same flow as E1002 but no deep_sleep on timeout; we just delay and retry.
+  # =========================================================================
+  - id: state_claiming
+    # restart, not single: it retries by executing itself, which single refuses as already running
+    # (make cycle-check).
+    mode: restart
+    then:
+      - logger.log: "CLAIMING: Starting claim flow"
+      - light.turn_on:
+          id: status_led
+          effect: slow_blink
+          red: 100%
+          green: 50%
+          blue: 0%
+      - wait_until:
+          condition:
+            lambda: 'return id(ntp).now().is_valid();'
+          timeout: 10s
+      - lambda: |-
+          if (!id(ntp).now().is_valid()) {
+            ESP_LOGW("sm", "NTP sync timed out — proceeding with system clock");
+          } else {
+            ESP_LOGI("sm", "NTP synced — clock is valid");
+          }
+      # Step 1: Register if no device_id
+      - if:
+          condition:
+            lambda: 'return luxwx_nvs::read_string("device_id").empty();'
+          then:
+            - logger.log: "CLAIMING: No device_id — need to register"
+            - script.execute: do_register
+            - script.wait: do_register
+            - if:
+                condition:
+                  lambda: 'return luxwx_nvs::read_string("device_id").empty();'
+                then:
+                  - logger.log:
+                      level: ERROR
+                      format: "Registration failed — retrying in 60s"
+                  - delay: 60s
+                  - script.execute: state_claiming
+                  - script.stop: state_claiming
+      # Step 2: Show claim screen
+      - logger.log: "CLAIMING: Showing claim screen, starting poll loop"
+      - lambda: |-
+          std::string code = luxwx_nvs::read_string("claim_code");
+          id(claim_code) = code;
+          // LVGL claim_qr_lvgl widget is updated from id(claim_code) by the
+          // render lambda. No qr_code: component to set on D1001.
+          id(active_screen) = 3;  // CLAIM
+      - script.execute: render_screen
+      # Step 3: GET /config every 15 s for up to 30 min. The loop runs between polls (delay), never
+      # from inside a lambda: App.loop() there drops a timer that is due.
+      - lambda: 'id(claim_poll_start) = millis();'
+      - while:
+          condition:
+            lambda: 'return luxwx_nvs::read_u8("claimed") != 1 && millis() - id(claim_poll_start) < 1800000;'
+          then:
+            - lambda: |-
+                std::string device_id = luxwx_nvs::read_string("device_id");
+                std::string api_key = luxwx_nvs::read_string("api_key");
+                ESP_LOGI("sm", "CLAIMING: Polling config (elapsed: %lus)...",
+                         (unsigned long) ((millis() - id(claim_poll_start)) / 1000));
+
+                std::string url = id(api_base) + "/api/v1/devices/" + device_id + "/config";
+                std::vector<esphome::http_request::Header> hdrs;
+                hdrs.push_back({"Authorization", ("Bearer " + api_key).c_str()});
+                auto resp = id(http_client).get(url, hdrs);
+
+                if (resp != nullptr && resp->status_code == 200) {
+                  size_t len = resp->content_length;
+                  if (len > 0 && len < 8192) {
+                    std::string body;
+                    body.resize(len);
+                    size_t pos = 0;
+                    while (pos < len) {
+                      int n = resp->read((uint8_t*)(body.data() + pos), len - pos);
+                      if (n <= 0) break;
+                      pos += n;
+                    }
+                    resp->end();
+
+                    json::parse_json(body, [](JsonObject env) -> bool {
+                      JsonObject root = env["data"];
+                      if (root.isNull()) return false;
+                      std::string st = root["status"] | "";
+                      if (st == "active") {
+                        luxwx_nvs::write_u8("claimed", 1);
+                        luxwx_nvs::Live live;
+                        luxwx_nvs::Kept kept;
+                        luxtokens_portal::remember(live, kept, id(api_base));
+                        std::string name = root["name"] | "";
+                        if (!name.empty()) luxwx_nvs::write_string("display_name", name);
+                        ESP_LOGI("sm", "CLAIMING: Claimed as '%s'", name.c_str());
+                      } else if (st == "unclaimed") {
+                        std::string code = root["claim_code"] | "";
+                        if (!code.empty() && code != id(claim_code)) {
+                          luxwx_nvs::write_string("claim_code", code);
+                          id(claim_code) = code;
+                          id(claim_code_changed) = true;
+                        }
+                      }
+                      std::string server_time = root["server_time_utc"].as<std::string>();
+                      if (!server_time.empty()) {
+                        struct tm tm = {};
+                        if (strptime(server_time.c_str(), "%Y-%m-%dT%H:%M:%S", &tm) != nullptr) {
+                          tm.tm_isdst = 0;
+                          time_t epoch = (time_t)luxtokens_ui::utc_epoch(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+                          struct timeval tv = { .tv_sec = epoch, .tv_usec = 0 };
+                          settimeofday(&tv, nullptr);
+                        }
+                      }
+                      return true;
+                    });
+
+                    if (luxwx_nvs::read_u8("claimed") == 1) return;
+                    if (id(claim_code_changed)) {
+                      id(claim_code_changed) = false;
+                      id(render_screen).execute();
+                    }
+                  } else {
+                    // No usable length (chunked, or too long to be a config): close it, or each
+                    // poll leaks a connection.
+                    resp->end();
+                  }
+                } else if (resp != nullptr && resp->status_code == 401) {
+                  resp->end();
+                  ESP_LOGW("sm", "CLAIMING: 401 — re-registering");
+                  luxwx_nvs::Kept kept;
+                  luxtokens_portal::forget(kept, id(api_base));
+                  luxwx_nvs::write_string("device_id", "");
+                  luxwx_nvs::write_string("api_key", "");
+                  esp_restart();
+                } else {
+                  if (resp) resp->end();
+                  ESP_LOGW("sm", "CLAIMING: Config poll failed");
+                }
+            - if:
+                condition:
+                  lambda: 'return luxwx_nvs::read_u8("claimed") != 1;'
+                then:
+                  - delay: 15s
+      - light.turn_off: status_led
+      - if:
+          condition:
+            lambda: 'return luxwx_nvs::read_u8("claimed") == 1;'
+          then:
+            - logger.log: "CLAIMING: Claimed! Transitioning to OPERATIONAL"
+            - lambda: |-
+                id(device_state) = 3;
+                id(display_name) = luxwx_nvs::read_string("display_name");
+                id(station_name) = luxwx_nvs::read_string("station_name");
+            # state_operational hands over here from its own last actions when an admin unclaims the
+            # display, and takes no second start while it runs: wait for it to end.
+            - script.wait: state_operational
+            - script.execute: state_operational
+          else:
+            # 30 min timeout — wait then retry. No deep_sleep on D1001.
+            - logger.log: "CLAIMING: Timed out after 30 min, retrying in 5 min"
+            - delay: 5min
+            - script.execute: state_claiming
+
+  # =========================================================================
+  # OPERATIONAL — fetch config / push telemetry / OTA / fetch weather /
+  # render. On D1001 this is followed by state_idle (delay) instead of
+  # deep_sleep, then state_operational re-runs.
+  # =========================================================================
+  - id: state_operational
+    mode: single
+    then:
+      - logger.log: "OPERATIONAL: Starting refresh cycle"
+      - light.turn_on:
+          id: status_led
+          brightness: 30%
+          red: 0%
+          green: 100%
+          blue: 0%
+      - lambda: |-
+          id(operational_start_ms) = millis();
+          id(cycle_config_ok) = false;
+          id(cycle_overview_ok) = false;
+          // Leave the onboarding and status pages for the usage pages on entry to OPERATIONAL;
+          // a usage page the rotation shows stays (this runs every config cycle). The 401 path
+          // (render_reconnecting) sets its own screen and reboots, so RECONNECTING needs no
+          // keeping here.
+          if (!luxtokens_ui::is_usage_screen(id(active_screen))) id(active_screen) = 12;
+          // error_buffer is not emptied here: telemetry sends it and empties it, so an error raised
+          // after telemetry in the last cycle (an update refused) is reported in this one.
+      # Switch the LCD off the previous page (CLAIM / RECONNECTING / etc) the
+      # moment we enter OPERATIONAL — fetch_and_render does its own repaint
+      # later, but until that finishes the user would otherwise stare at the
+      # last onboarding page through the entire config/telemetry/OTA cycle.
+      - script.execute: render_screen
+      - wait_until:
+          condition:
+            lambda: 'return id(ntp).now().is_valid();'
+          timeout: 10s
+      # Low-battery short-circuit. D1001 is line-powered most of the time,
+      # but on battery the 2500mAh pack can hit the threshold. Skip
+      # config/OTA/weather to conserve, render screen 11, telemetry-only.
+      - if:
+          condition:
+            lambda: |-
+              if (!id(${devicename}_battery_voltage).has_state()) return false;
+              if (id(usb_present).state) return false;  // ignore on USB power
+              float v = id(${devicename}_battery_voltage).state;
+              uint32_t thresh_mv = luxwx_nvs::read_u32("batt_low_mv");
+              // 3420 mV ≈ 7% SoC on D1001's cell (per Seeed BSP table).
+              // Equivalent SoC point on e-ink (E10xx) is 3350 mV — different
+              // cell, different curve. /config's battery_critical_mv sets
+              // batt_low_mv per model.
+              if (thresh_mv == 0) thresh_mv = 3420;
+              return v * 1000.0f < (float)thresh_mv;
+          then:
+            - script.execute: state_low_battery
+            - script.stop: state_operational
+      # Step 1: GET /config
+      - script.execute: do_fetch_config
+      - script.wait: do_fetch_config
+      # Its request runs on the usage task (usage_worker.h): the answer is in once the task is idle.
+      - wait_until:
+          condition:
+            lambda: return luxtokens_net::usage_idle();
+          timeout: 15s
+      - if:
+          condition:
+            lambda: 'return luxwx_nvs::read_u8("claimed") == 0;'
+          then:
+            # Unclaimed by an admin: claim again, with the key it holds (no new registration).
+            - script.execute: state_claiming
+            - script.stop: state_operational
+      - if:
+          condition:
+            lambda: 'return id(device_disabled);'
+          then:
+            # Disabled by an admin: the server's message in the pill; no usage read until active.
+            - lambda: |-
+                std::string why = id(status_message).empty() ? "turned off by an admin" : id(status_message);
+                id(log_error).execute("device_disabled", why);
+            - script.execute: state_idle
+            - script.stop: state_operational
+      - lambda: 'luxwx_status::resolve("device_disabled");'
+      # Step 2: POST /telemetry
+      - script.execute: do_post_telemetry
+      - script.wait: do_post_telemetry
+      # Its request runs on the usage task (usage_worker.h): the answer is in once the task is idle.
+      - wait_until:
+          condition:
+            lambda: return luxtokens_net::usage_idle();
+          timeout: 15s
+      # Step 3: OTA if this cycle's config offers one. An offer from an earlier answer is not tried
+      # while /config fails: the server that would send it is the one not answering.
+      - if:
+          condition:
+            lambda: 'return id(cycle_config_ok) && !id(firmware_url).empty();'
+          then:
+            - script.execute: do_ota
+            - script.wait: do_ota
+      # Step 3b: the WiFi radio's firmware, when it is behind the one this image carries and the image
+      # is settled (ota_confirm.h radio_update_now). The write holds the loop until both chips restart,
+      # so the update page is drawn first; a failed write leaves the radio as it was until next boot.
+      - if:
+          condition:
+            lambda: |-
+              bool low = !id(usb_present).state && id(${devicename}_battery_voltage).has_state() &&
+                         id(${devicename}_battery_voltage).state < 3.5f;
+              return luxtokens_ui::radio_update_now(id(radio_update_due), id(ota_success_pending),
+                                                    id(ota_report_updated), low);
+          then:
+            - lambda: |-
+                id(radio_update_due) = false;
+                ESP_LOGI("radio", "Writing the WiFi radio's firmware %s",
+                         id(radio_firmware).update_info.latest_version.c_str());
+                id(active_screen) = 5;  // FIRMWARE UPDATE
+            - script.execute: render_screen
+            - delay: 250ms
+            - lambda: |-
+                lv_bar_set_value(id(firmware_bar), 0, LV_ANIM_OFF);
+                std::string what = "WiFi radio " + id(radio_firmware).update_info.latest_version;
+                lv_label_set_text(id(firmware_progress_lbl), what.c_str());
+                lv_refr_now(nullptr);
+            - update.perform: radio_firmware
+            # ESPHome's write returns before its restart: written, the entity has no update left and
+            # restarts both chips a second later, so the cycle waits here for it. Not written (ESPHome
+            # logged why), the footer says so under "update" and step 4 brings the pages back.
+            - if:
+                condition:
+                  lambda: 'return id(radio_firmware).state == update::UPDATE_STATE_NO_UPDATE;'
+                then:
+                  - delay: 30s
+                else:
+                  - lambda: |-
+                      id(log_error).execute("ota_radio_failed", "WiFi radio not written");
+                      id(active_screen) = 12;
+      # Step 4: read the overview, then start the pages' rotation (rotation.h), or rebuild it
+      # from this config keeping the page shown. Each page reads its own route as it shows.
+      - script.execute: fetch_overview
+      # The read runs on the usage task (usage_worker.h): its answer, which sets cycle_overview_ok
+      # for the update's confirmation below, is in once the task is idle. A read waits one timeout
+      # at most (usage_client.h).
+      - wait_until:
+          condition:
+            lambda: return luxtokens_net::usage_idle();
+          timeout: 15s
+      - script.execute: rotation_start
+      # Step 4b: Mark an updated app valid at the end of its first cycle that reached the server
+      # (ota_confirm.h ota_confirm_now); one that never does is rolled back by the 10-minute limit.
+      - if:
+          condition:
+            lambda: 'return luxtokens_ui::ota_confirm_now(id(ota_success_pending), id(cycle_config_ok), id(cycle_overview_ok));'
+          then:
+            - lambda: |-
+                esp_ota_mark_app_valid_cancel_rollback();
+                luxwx_nvs::write_string("ota_trying", "");
+                luxwx_nvs::write_string("ota_retried", "");
+                id(ota_success_pending) = false;
+                id(ota_report_updated) = true;
+                id(wake_reason) = "ota_success";
+                ESP_LOGI("ota", "OTA validated — marked app valid, rollback cancelled");
+      # Step 5: Idle for config_seconds, then run the cycle again.
+      - script.execute: state_idle
+
+  # =========================================================================
+  # STATE_IDLE — the LCD stays lit and the pages keep turning (each page reads its
+  # usage route at its own page_seconds); only the config/telemetry/OTA cycle waits,
+  # config_seconds from GET /config (300 until the first config arrives).
+  # =========================================================================
+  # A usage answer named settings other than the display's (config_version.h): read /config now,
+  # as the config cycle does, rather than at the end of config_seconds. A cycle already running
+  # (its own overview read can be the one that saw the change) is let finish, then the cycle runs
+  # again; the low-battery wait is left alone.
+  - id: config_refresh
+    mode: single
+    then:
+      - script.wait: state_operational
+      - if:
+          condition:
+            lambda: 'return !id(state_low_battery).is_running();'
+          then:
+            - logger.log: "Settings changed on the server: reading /config now"
+            - script.stop: state_idle
+            - script.execute: state_operational
+
+  - id: state_idle
+    # restart, not single: state_operational, run from its last action, executes it again while
+    # it is still running; restart also starts the wait afresh after a cycle a press began
+    # (make cycle-check).
+    mode: restart
+    then:
+      - lambda: |-
+          uint32_t config_s = luxwx_nvs::read_u32("config_s");
+          if (config_s < 10) config_s = 300;
+          id(computed_refresh_ms) = config_s * 1000UL;
+          ESP_LOGI("idle", "next config cycle in %lu s", (unsigned long)config_s);
+      - light.turn_off: status_led
+      - delay: !lambda 'return id(computed_refresh_ms);'
+      - script.execute: state_operational
+
+  # =========================================================================
+  # STATE: LOW BATTERY — render screen 11, fire one telemetry POST,
+  # then wait to be plugged in, or 6 hours before a retry. Voltage
+  # constraint trumps refresh-rate policy; we don't risk a network burst.
+  # =========================================================================
+  - id: state_low_battery
+    # restart, not single: state_operational, run from its last action, hands back to it while
+    # it is still running (make cycle-check).
+    mode: restart
+    then:
+      # A beep once, as the display enters low battery; not again on each retry, whose
+      # wake_reason is already low_battery.
+      - if:
+          condition:
+            lambda: 'return id(wake_reason) != "low_battery";'
+          then:
+            - script.execute:
+                id: play_chime
+                tune: "luxtokens_low:d=8,o=5,b=120:g,p,e,p,c"
+      - lambda: |-
+          id(wake_reason) = "low_battery";
+          id(active_screen) = 11;
+          float v = id(${devicename}_battery_voltage).state;
+          ESP_LOGW("batt", "Battery %.2fV below threshold — low-power mode", v);
+      - script.execute: render_screen
+      - script.execute: do_post_telemetry
+      - script.wait: do_post_telemetry
+      # Its request runs on the usage task (usage_worker.h): the answer is in once the task is idle.
+      - wait_until:
+          condition:
+            lambda: return luxtokens_net::usage_idle();
+          timeout: 15s
+      - wait_until:
+          condition:
+            lambda: 'return id(usb_present).state;'
+          timeout: 6h
+      - script.execute: state_operational
+
+  # =========================================================================
+  # LOG ERROR — every error the firmware logs goes through here: appended
+  # to the error buffer (sent with the next telemetry POST) and recorded in
+  # the on-screen status line + history (common/d1001/status_line.h, drawn
+  # by refresh_chrome). Call it from a lambda as
+  # `id(log_error).execute("<code>", "<detail>")`.
+  # =========================================================================
+  - id: log_error
+    mode: queued
+    parameters:
+      code: string
+      detail: string
+    then:
+      - lambda: |-
+          std::string entry = "{\"code\":\"" + luxtokens_ui::json_escape(code) + "\",\"detail\":\"" +
+                              luxtokens_ui::json_escape(detail) + "\"";
+          auto time = id(ntp).now();
+          std::string when;
+          if (time.is_valid()) {
+            char ts[64];  // room for any int in each field, as the compiler counts them
+            snprintf(ts, sizeof(ts), "%04d-%02d-%02dT%02d:%02d:%02dZ",
+                     time.year, time.month, time.day_of_month,
+                     time.hour, time.minute, time.second);
+            entry += ",\"at\":\"" + std::string(ts) + "\"";
+            uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+            int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+            ESPTime local = ESPTime::from_epoch_utc(time.timestamp + tz_off * 60);
+            when = local.strftime("%b %d ") + luxtokens_ui::clock_text(local.hour, local.minute);
+          }
+          entry += "},";
+          id(error_buffer) += entry;
+          // Telemetry empties the buffer; while the server is unreachable it would grow every
+          // cycle. Keep the newest entries within 2 KB, dropping whole entries from the front.
+          while (id(error_buffer).size() > 2048) {
+            size_t end = id(error_buffer).find("},");
+            if (end == std::string::npos) { id(error_buffer).clear(); break; }
+            id(error_buffer).erase(0, end + 2);
+          }
+          luxwx_status::record(code, detail, when);
+          ESP_LOGW("error", "%s: %s", code.c_str(), detail.c_str());
+
+  # =========================================================================
+  # REGISTER DEVICE — POST /register (unauthenticated, 3x backoff)
+  # =========================================================================
+  - id: do_register
+    mode: single
+    then:
+      - lambda: |-
+          // ESP_MAC_BASE reads the factory MAC from efuse and always
+          // succeeds. ESP_MAC_WIFI_STA fails on hosted-WiFi (logs
+          // "mac type is incorrect (not found)") and leaves mac[] as
+          // uninitialised stack memory — which is what produced the
+          // garbage MACs (00:00:00:00:XX:XX, 4C:62:F1:4F:00:00) that
+          // the backend then registered as separate devices.
+          uint8_t mac[6] = {0};
+          if (esp_read_mac(mac, ESP_MAC_BASE) != ESP_OK) {
+            ESP_LOGE("http", "esp_read_mac failed — refusing to register with zero MAC");
+            return;
+          }
+          char mac_str[18];
+          snprintf(mac_str, sizeof(mac_str), "%02X:%02X:%02X:%02X:%02X:%02X",
+                   mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+          ESP_LOGI("http", "Registering with MAC: %s", mac_str);
+
+          std::string url = id(api_base) + "/api/v1/devices/register";
+          std::string body = "{\"mac_address\":\"" + std::string(mac_str) +
+                             "\",\"firmware_version\":\"${fw_build}" +
+                             "\",\"hardware_model\":\"d1001\"}";
+          ESP_LOGI("http", "POST %s", url.c_str());
+
+          std::vector<esphome::http_request::Header> headers;
+          headers.push_back({"Content-Type", "application/json"});
+
+          int delays[] = {5000, 15000, 45000};
+          bool success = false;
+          // Why the last attempt failed, for the error report and the
+          // status line ("HTTP 422" needs action, a 5xx is retried).
+          std::string last_failure = "connection error";
+
+          for (int attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) {
+              ESP_LOGI("http", "Register retry %d, waiting %dms...", attempt, delays[attempt-1]);
+              int wait_ms = delays[attempt-1];
+              while (wait_ms > 0) {
+                delay(1000);
+                App.feed_wdt();
+                wait_ms -= 1000;
+              }
+              App.loop();
+            }
+
+            auto response = id(http_client).post(url, body, headers);
+            if (response == nullptr) {
+              ESP_LOGE("http", "Register: connection failed (attempt %d)", attempt+1);
+              last_failure = luxwx_net::failure_detail(url);
+              continue;
+            }
+            last_failure = "HTTP " + std::to_string(response->status_code);
+            if (response->status_code == 200 || response->status_code == 201) {
+              size_t len = response->content_length;
+              if (len > 0 && len < 4096) {
+                std::string resp_body;
+                resp_body.resize(len);
+                size_t pos = 0;
+                while (pos < len) {
+                  int n = response->read((uint8_t*)(resp_body.data() + pos), len - pos);
+                  if (n <= 0) break;
+                  pos += n;
+                }
+                response->end();
+
+                json::parse_json(resp_body, [](JsonObject env) -> bool {
+                  JsonObject root = env["data"];
+                  if (root.isNull()) return false;
+                  std::string eid = root["device_id"] | "";
+                  std::string key = root["api_key"] | "";
+                  std::string code = root["claim_code"] | "";
+                  if (!eid.empty()) luxwx_nvs::write_string("device_id", eid);
+                  if (!key.empty()) luxwx_nvs::write_string("api_key", key);
+                  if (!code.empty()) luxwx_nvs::write_string("claim_code", code);
+                  luxwx_nvs::Live live;
+                  luxwx_nvs::Kept kept;
+                  luxtokens_portal::remember(live, kept, id(api_base));
+                  ESP_LOGI("http", "Register: device_id=%s, claim=%s",
+                           eid.c_str(), code.c_str());
+                  return true;
+                });
+                success = true;
+                break;
+              }
+            }
+            response->end();
+          }
+          if (success) {
+            luxwx_status::resolve("register_failed");
+          } else {
+            id(log_error).execute("register_failed", last_failure);
+          }
+
+  # =========================================================================
+  # FETCH CONFIG — GET /config (returns claim status, station, theme, OTA)
+  # =========================================================================
+  - id: do_fetch_config
+    mode: single
+    then:
+      - lambda: |-
+          std::string device_id = luxwx_nvs::read_string("device_id");
+          std::string api_key = luxwx_nvs::read_string("api_key");
+          if (device_id.empty() || api_key.empty()) {
+            ESP_LOGW("http", "Config: no credentials, skipping");
+            return;
+          }
+
+          std::string fw_ver = "${fw_build}";
+          {
+            size_t p = 0;
+            while ((p = fw_ver.find('+', p)) != std::string::npos) {
+              fw_ver.replace(p, 1, "%2B");
+              p += 3;
+            }
+          }
+          std::string url = id(api_base) + "/api/v1/devices/" + device_id + "/config?firmware_version=" + fw_ver;
+          ESP_LOGI("http", "GET %s", url.c_str());
+
+          // On the usage task (usage_worker.h): the answer is handled here, on the loop, when it is in.
+          luxtokens_net::usage_request("GET", url, api_key, "", 8192, [](const luxtokens_net::UsageResult &res) {
+            if (!res.ok()) {
+              id(log_error).execute("config_fetch_failed", res.failure);
+              ESP_LOGE("http", "Config: no answer (%s)", res.failure.c_str());
+              return;
+            }
+            int status = res.status;
+            ESP_LOGI("http", "Config: HTTP %d", status);
+
+            if (status == 401) {
+              // docs/API.md: 401 means the key is gone (the device was deleted or its key
+              // regenerated). Forget the id and key and register again.
+              ESP_LOGW("http", "Config: 401 — key revoked, registering again");
+              luxwx_nvs::Kept kept;
+              luxtokens_portal::forget(kept, id(api_base));
+              luxwx_nvs::write_string("device_id", "");
+              luxwx_nvs::write_string("api_key", "");
+              luxwx_nvs::write_u8("claimed", 0);
+              esp_restart();
+              return;
+            }
+
+            if (status == 304) {
+              ESP_LOGI("http", "Config: 304 Not Modified");
+              luxwx_status::resolve("config_fetch_failed");
+              id(cycle_config_ok) = true;
+              return;
+            }
+
+            if (status != 200) {
+              id(log_error).execute("config_fetch_failed", "HTTP " + std::to_string(status));
+              return;
+            }
+            if (res.body.empty()) {
+              ESP_LOGE("http", "Config: no length, or past 8192 bytes");
+              id(log_error).execute("config_fetch_failed", "unreadable answer");
+              return;
+            }
+            const std::string &body = res.body;
+            bool taken = json::parse_json(body, [](JsonObject env) -> bool {
+              JsonObject root = env["data"];
+              if (root.isNull()) return false;
+              auto safe_str = [&](const char* key) -> std::string {
+                if (root[key].isNull()) return "";
+                return root[key].as<std::string>();
+              };
+
+              std::string status_str = safe_str("status");
+              ESP_LOGI("http", "Config status: %s", status_str.c_str());
+              // The settings this answer names (config_version.h): a usage answer naming another
+              // reads /config again at once (config_refresh).
+              luxtokens_ui::hold_config_version(safe_str("config_version"));
+              id(status_message) = safe_str("message");
+
+              // portal_input.h, config_status: an unknown status changes nothing.
+              switch (luxtokens_portal::config_status(status_str)) {
+                case luxtokens_portal::ConfigStatus::Active: {
+                  luxwx_nvs::write_u8("claimed", 1);
+                  id(device_disabled) = false;
+                  luxwx_nvs::Live live;
+                  luxwx_nvs::Kept kept;
+                  luxtokens_portal::remember(live, kept, id(api_base));
+                  break;
+                }
+                case luxtokens_portal::ConfigStatus::Unclaimed: {
+                  luxwx_nvs::write_u8("claimed", 0);
+                  id(device_disabled) = false;
+                  luxwx_nvs::Live live;
+                  luxwx_nvs::Kept kept;
+                  luxtokens_portal::remember(live, kept, id(api_base));
+                  std::string code = safe_str("claim_code");
+                  if (!code.empty()) luxwx_nvs::write_string("claim_code", code);
+                  break;
+                }
+                case luxtokens_portal::ConfigStatus::Disabled:
+                  id(device_disabled) = true;
+                  break;
+                case luxtokens_portal::ConfigStatus::Unknown:
+                  ESP_LOGW("http", "Config: unknown status '%s', nothing changed", status_str.c_str());
+                  break;
+              }
+
+              std::string name = safe_str("name");
+              if (!name.empty()) {
+                luxwx_nvs::write_string("display_name", name);
+                id(display_name) = name;
+              }
+
+              // The pages, each page's seconds and the palette, kept as the server sent them.
+              std::string pages;
+              JsonArray p_items = root["pages"];
+              for (JsonVariant p : p_items) {
+                if (!pages.empty()) pages += ",";
+                pages += p.as<std::string>();
+              }
+              id(pages_csv) = pages;
+              id(page_seconds_json).clear();
+              serializeJson(root["page_seconds"], id(page_seconds_json));
+              id(page_show_json).clear();
+              serializeJson(root["page_show_seconds"], id(page_show_json));
+              // The clock's form: "12h" (absent, as the server's default) or "24h".
+              luxtokens_ui::set_time_format(root["time_format"].is<const char *>() ? root["time_format"].as<std::string>()
+                                                                                  : std::string("12h"));
+              // The flip clock (clock_view.h clock_flip): on only when the config says true.
+              luxtokens_ui::clock_flip() = root["clock_flip"].is<bool>() && root["clock_flip"].as<bool>();
+              // How long a page shows before the next (0: until a swipe); absent is 0.
+              id(rotate_seconds) = root["rotate_seconds"].is<double>() ? root["rotate_seconds"].as<double>() : 0.0;
+              // The countdown line, unless the playlist turned it off; absent is on.
+              id(show_countdown) = !root["show_countdown"].is<bool>() || root["show_countdown"].as<bool>();
+              std::string palette;
+              serializeJson(root["palette"], palette);
+              if (palette != id(palette_json)) {
+                id(palette_json) = palette;
+                // Every widget carrying a theme style (style_definitions.yaml th_*) repaints.
+                luxtokens_ui::apply_theme(palette, {id(th_page), id(th_rule), id(th_dim), id(th_text), id(th_accent), id(th_accent_2), id(th_card), id(th_glow), id(th_accent_text), id(th_warn_text), id(th_on_accent_text), id(th_outline), id(th_panel)});
+              }
+              // The display panel's state (settings_panel.h): the schedule, the theme and the packs;
+              // an open panel shows them, in the palette just applied.
+              luxtokens_ui::parse_display_settings(root, luxtokens_ui::display_settings());
+              if (!lv_obj_is_hidden(id(settings_modal))) id(settings_fill).execute();
+
+              // Brightness by time of day (0-100), and how often to fetch config.
+              JsonObject bright = root["brightness"];
+              if (!bright.isNull()) {
+                uint8_t day = bright["day"] | 0;
+                uint8_t night = bright["night"] | 0;
+                luxwx_nvs::write_u8("bright_day", day);
+                luxwx_nvs::write_u8("bright_night", night);
+                luxwx_nvs::write_u8("night_start", (uint8_t)(bright["night_start_hour"] | 0));
+                luxwx_nvs::write_u8("night_end", (uint8_t)(bright["night_end_hour"] | 0));
+                // The schedule is this server's from now on: 0 is off, not "none sent" (rotation_tick).
+                luxwx_nvs::write_u8("bright_set", 1);
+              }
+              // What the night hours do (rotation.h night_mode_from): absent or unknown is dim.
+              {
+                std::string nm = root["night_mode"].is<const char *>() ? root["night_mode"].as<std::string>() : std::string();
+                luxwx_nvs::write_u8("night_mode", luxtokens_ui::night_mode_byte(luxtokens_ui::night_mode_from(nm)));
+              }
+              uint32_t config_s = root["config_seconds"] | 0;
+              if (config_s >= 10 && config_s != luxwx_nvs::read_u32("config_s")) {
+                luxwx_nvs::write_u32("config_s", config_s);
+              }
+
+              int tz_off = root["timezone_offset_minutes"] | 0;
+              luxwx_nvs::write_u32("tz_offset", (uint32_t)(tz_off + 720));
+              // A daylight-saving change, so a time before it is told as it was (usage_format.h zone_read).
+              if (id(ntp).now().is_valid()) {
+                luxtokens_ui::zone_read(luxtokens_ui::zone_change(), safe_str("timezone"), tz_off,
+                                        (long long)id(ntp).now().timestamp);
+              }
+
+              id(firmware_url) = safe_str("firmware_url");
+              id(firmware_md5) = safe_str("firmware_md5");
+              id(firmware_offer_version) = safe_str("firmware_version");
+              // What the footer says of an offer goes with it.
+              if (id(firmware_url).empty() ||
+                  !luxtokens_ui::ota_offer_refused(id(firmware_offer_version), luxwx_nvs::read_string("ota_refused"))) {
+                id(ota_refusal_told).clear();
+                luxwx_status::resolve("ota_rolled_back");
+              }
+              if (id(firmware_url).empty()) luxwx_status::resolve("ota_low_battery");
+              id(cycle_config_ok) = true;
+              if (!id(firmware_url).empty()) {
+                ESP_LOGI("http", "Firmware update available: %s", id(firmware_url).c_str());
+              }
+
+              std::string server_time = safe_str("server_time_utc");
+              if (!server_time.empty()) {
+                struct tm tm = {};
+                if (strptime(server_time.c_str(), "%Y-%m-%dT%H:%M:%S", &tm) != nullptr) {
+                  tm.tm_isdst = 0;
+                  time_t epoch = (time_t)luxtokens_ui::utc_epoch(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+                  struct timeval tv = { .tv_sec = epoch, .tv_usec = 0 };
+                  settimeofday(&tv, nullptr);
+                  ESP_LOGI("http", "System clock set from server: %s (epoch=%lld)", server_time.c_str(), (long long)epoch);
+                }
+              }
+
+              return true;
+            });
+            if (taken) {
+              luxwx_status::resolve("config_fetch_failed");
+            } else {
+              id(log_error).execute("config_fetch_failed", "unreadable answer");
+            }
+          });
+
+  # =========================================================================
+  # POST TELEMETRY — health report after each refresh cycle. D1001 adds
+  # the on-AC, is_charging and vsys_pg flags so the fleet view can tell
+  # battery-only deployments from wall-powered.
+  # =========================================================================
+  - id: do_post_telemetry
+    mode: single
+    then:
+      - lambda: |-
+          std::string device_id = luxwx_nvs::read_string("device_id");
+          std::string api_key = luxwx_nvs::read_string("api_key");
+          if (device_id.empty() || api_key.empty()) return;
+
+          char buf[64];
+          std::string json = "{";
+
+          if (id(${devicename}_battery_voltage).has_state() && std::isfinite(id(${devicename}_battery_voltage).state)) {
+            snprintf(buf, sizeof(buf), "\"battery_voltage\":%.2f,",
+                     id(${devicename}_battery_voltage).state);
+            json += buf;
+          }
+          if (id(${devicename}_WiFi_Signal).has_state() && std::isfinite(id(${devicename}_WiFi_Signal).state)) {
+            snprintf(buf, sizeof(buf), "\"wifi_rssi\":%.0f,",
+                     id(${devicename}_WiFi_Signal).state);
+            json += buf;
+          }
+          snprintf(buf, sizeof(buf), "\"free_heap_bytes\":%lu,",
+                   (unsigned long)esp_get_free_heap_size());
+          json += buf;
+          snprintf(buf, sizeof(buf), "\"min_heap_bytes\":%lu,",
+                   (unsigned long)esp_get_minimum_free_heap_size());
+          json += buf;
+          // The uptime as the report is built: the server tells a restart by arrival time minus
+          // uptime, which a sensor read up to a minute ago would blur.
+          snprintf(buf, sizeof(buf), "\"uptime_seconds\":%lu,", (unsigned long)(esp_timer_get_time() / 1000000));
+          json += buf;
+
+          // Power: on USB, charging, and the VSYS_PG pin as read (high on battery).
+          json += std::string("\"on_ac\":") + (id(usb_present).state ? "true" : "false") + ",";
+          json += std::string("\"is_charging\":") + (id(charge_state).state ? "true" : "false") + ",";
+          json += std::string("\"vsys_pg\":") + (id(vsys_pg).state ? "true" : "false") + ",";
+          json += "\"firmware_version\":\"${fw_build}\",";
+          if (id(ota_report_updated)) json += "\"firmware_updated\":true,";
+          json += "\"wake_reason\":\"" + std::string(id(wake_reason).c_str()) + "\",";
+          // The page on screen (rotation.h current_page: one of the firmware's own page ids).
+          std::string page = luxtokens_ui::current_page(luxtokens_ui::rotation(), id(active_screen));
+          if (!page.empty()) json += "\"current_page\":\"" + page + "\",";
+          // What each page shown since boot costs to draw here (page_frames.h).
+          json += "\"page_frames\":" + luxtokens_ui::page_frames().json() + ",";
+          // Why it last restarted, and its last crash until the server has stored it (crash_report.h).
+          json += luxtokens_ui::crash_json(luxtokens_ui::crash_report(), (int)esp_reset_reason());
+
+          std::string errors = id(error_buffer);
+          if (!errors.empty() && errors.back() == ',')
+            errors.pop_back();
+          json += "\"errors\":[" + errors + "]}";
+
+          std::string url = id(api_base) + "/api/v1/devices/" + device_id + "/telemetry";
+          ESP_LOGI("http", "POST %s", url.c_str());
+
+          // On the usage task (usage_worker.h): the answer is handled here, on the loop, when it is in.
+          // The errors sent leave the buffer once the server has answered; any logged meanwhile stay
+          // for the next report.
+          std::string sent = id(error_buffer);
+          luxtokens_net::usage_request("POST", url, api_key, json, 4096, [sent](const luxtokens_net::UsageResult &res) {
+            if (!res.ok()) {
+              ESP_LOGE("http", "Telemetry: no answer (%s)", res.failure.c_str());
+              return;
+            }
+            ESP_LOGI("http", "Telemetry: HTTP %d", res.status);
+            if (res.status >= 200 && res.status < 300) {
+              id(ota_report_updated) = false;
+              // The answer says whether it stored the crash this report carried: only then is the
+              // crash handler's record cleared, so a crash is never lost before the server has it.
+              if (luxtokens_ui::crash_report().pending() && luxtokens_ui::crash_stored(res.body)) {
+                #ifdef USE_ESP32_CRASH_HANDLER
+                esphome::esp32::crash_handler_clear();
+                #endif
+                luxtokens_ui::crash_report().lines.clear();
+                ESP_LOGI("http", "Telemetry: the server stored the last crash; its record is cleared");
+              }
+            }
+            std::string &buffer = id(error_buffer);
+            if (buffer.compare(0, sent.size(), sent) == 0) buffer.erase(0, sent.size());
+          });
+
+  # =========================================================================
+  # DO OTA — esp_https_ota with MD5 verify, NVS-backed failure backoff.
+  # Identical logic to E1002. On success: esp_restart() (no deep_sleep).
+  # =========================================================================
+  - id: do_ota
+    mode: single
+    then:
+      - lambda: |-
+          uint8_t fail_count = luxwx_nvs::read_u8("ota_fails");
+          uint32_t pause_ts = luxwx_nvs::read_u32("ota_pause_ts");
+          if (fail_count >= 3 && pause_ts > 0) {
+            struct timeval tv;
+            gettimeofday(&tv, nullptr);
+            uint32_t now = (uint32_t)tv.tv_sec;
+            if (now > 0 && now < pause_ts + 86400) {
+              ESP_LOGW("ota", "OTA paused until %lu (failed %d times)",
+                       pause_ts + 86400, fail_count);
+              id(firmware_url) = "";
+              return;
+            }
+            luxwx_nvs::write_u8("ota_fails", 0);
+          }
+
+          // Battery check — don't OTA on low battery if running on battery.
+          if (!id(usb_present).state &&
+              id(${devicename}_battery_voltage).has_state()) {
+            float batt = id(${devicename}_battery_voltage).state;
+            if (batt < 3.5f) {
+              ESP_LOGW("ota", "Battery too low for OTA (no AC): %.2fV", batt);
+              id(log_error).execute("ota_low_battery", std::to_string(batt).substr(0, 4) + "V");
+              id(firmware_url) = "";
+              return;
+            }
+          }
+          luxwx_status::resolve("ota_low_battery");
+
+          // No update starts while the running one is still pending (it is confirmed or rolled back
+          // first), and the build this display rolled back from is not downloaded again; another is
+          // tried, and kept as the one tried (the boot check refuses it if it rolls back).
+          std::string refused = luxwx_nvs::read_string("ota_refused");
+          if (luxtokens_ui::ota_offer_blocked(id(ota_success_pending), id(firmware_offer_version), refused)) {
+            ESP_LOGW("ota", "Not updating to %s now: %s", id(firmware_offer_version).c_str(),
+                     id(ota_success_pending) ? "the running update is not confirmed yet"
+                                             : "this display rolled back from it");
+            if (!id(ota_success_pending) && id(ota_refusal_told) != id(firmware_offer_version)) {
+              id(ota_refusal_told) = id(firmware_offer_version);
+              id(log_error).execute("ota_rolled_back", id(firmware_offer_version) + " was rolled back");
+            }
+            id(firmware_url) = "";
+            return;
+          }
+          if (luxtokens_ui::ota_retry_waits(id(firmware_offer_version), luxwx_nvs::read_string("ota_retried"),
+                                            !id(usage_read_at).empty() && !id(usage_stale))) {
+            ESP_LOGI("ota", "%s is tried again once the server answers the usage reads",
+                     id(firmware_offer_version).c_str());
+            id(firmware_url) = "";
+            return;
+          }
+          luxwx_nvs::write_string("ota_trying", id(firmware_offer_version));
+      - if:
+          condition:
+            lambda: 'return !id(firmware_url).empty();'
+          then:
+            - lambda: |-
+                ESP_LOGI("ota", "Starting OTA from %s", id(firmware_url).c_str());
+                id(active_screen) = 5;  // FIRMWARE UPDATE
+            - script.execute: render_screen
+            # Yield ~15 frames at 60Hz so LVGL can actually flush the
+            # page swap to the panel BEFORE we start the synchronous
+            # download lambda. Without this, the screen-5 update page
+            # is requested but never visibly drawn — the long while-loop
+            # below (one big lambda doing HTTP read + esp_ota_write +
+            # MD5 + flash) starves the LVGL task; the panel stays frozen
+            # on the previous page until reboot.
+            - delay: 250ms
+            - lambda: |-
+                // Draw the update page now: the download below holds the loop until the reboot,
+                // so LVGL would not get to it otherwise.
+                lv_bar_set_value(id(firmware_bar), 0, LV_ANIM_OFF);
+                lv_label_set_text(id(firmware_progress_lbl), "");
+                lv_refr_now(nullptr);
+                std::string url = id(firmware_url);
+                esp_err_t ret = ESP_FAIL;
+                // Only a firmware the display's own server hosts: a config that names another
+                // host is refused, and its key never goes there.
+                if (url.rfind(id(api_base) + "/", 0) != 0) {
+                  ESP_LOGE("ota", "Refusing firmware from another host: %s", url.c_str());
+                  id(log_error).execute("ota_refused", "firmware not on the server's host");
+                  id(firmware_url) = "";
+                  return;
+                }
+
+                // The download holds the loop, which the task watchdog restarts after 5 s: a slow
+                // network gets as long as one connection can take (a DNS lookup, the connect, TLS
+                // and the headers, each OTA_TIMEOUT_MS at most), and the 5 s come back on every exit.
+                static const int OTA_TIMEOUT_MS = 10000;
+                esphome::watchdog::WatchdogManager wdm(60000);
+                // The attempt counts before it starts, so one that ends in a restart (the watchdog,
+                // a crash, a power cut) counts too; the third pauses updates for a day. A success
+                // clears both.
+                uint8_t attempt = luxwx_nvs::read_u8("ota_fails") + 1;
+                luxwx_nvs::write_u8("ota_fails", attempt);
+                if (attempt >= 3) {
+                  struct timeval tv;
+                  gettimeofday(&tv, nullptr);
+                  luxwx_nvs::write_u32("ota_pause_ts", (uint32_t)tv.tv_sec);
+                }
+
+                esp_http_client_config_t http_config = {};
+                http_config.url = url.c_str();
+                http_config.timeout_ms = OTA_TIMEOUT_MS;
+                http_config.keep_alive_enable = true;
+                http_config.crt_bundle_attach = esp_crt_bundle_attach;
+
+                esp_http_client_handle_t client = esp_http_client_init(&http_config);
+                if (!client) {
+                  ESP_LOGE("ota", "Failed to init HTTP client");
+                  goto ota_fail;
+                }
+
+                {
+                  std::string api_key = luxwx_nvs::read_string("api_key");
+                  std::string auth = "Bearer " + api_key;
+                  esp_http_client_set_header(client, "Authorization", auth.c_str());
+
+                  ret = esp_http_client_open(client, 0);
+                  if (ret != ESP_OK) {
+                    ESP_LOGE("ota", "HTTP open failed: %s", esp_err_to_name(ret));
+                    goto ota_cleanup;
+                  }
+                  App.feed_wdt();
+
+                  int content_length = esp_http_client_fetch_headers(client);
+                  int status = esp_http_client_get_status_code(client);
+                  if (status != 200) {
+                    ESP_LOGE("ota", "HTTP %d", status);
+                    ret = ESP_FAIL;
+                    goto ota_cleanup;
+                  }
+
+                  const esp_partition_t *update_partition =
+                    esp_ota_get_next_update_partition(nullptr);
+                  if (!update_partition) {
+                    ESP_LOGE("ota", "No update partition found");
+                    ret = ESP_FAIL;
+                    goto ota_cleanup;
+                  }
+
+                  esp_ota_handle_t ota_handle = 0;
+                  ret = esp_ota_begin(update_partition,
+                                      OTA_WITH_SEQUENTIAL_WRITES, &ota_handle);
+                  if (ret != ESP_OK) {
+                    ESP_LOGE("ota", "esp_ota_begin failed: %s", esp_err_to_name(ret));
+                    goto ota_cleanup;
+                  }
+
+                  md5_context_t md5_ctx;
+                  esp_rom_md5_init(&md5_ctx);
+
+                  char buf[1024];
+                  int total = 0, shown = 0;
+                  int read_len;
+                  while ((read_len = esp_http_client_read(client, buf, sizeof(buf))) > 0) {
+                    ret = esp_ota_write(ota_handle, buf, read_len);
+                    if (ret != ESP_OK) {
+                      ESP_LOGE("ota", "esp_ota_write failed: %s", esp_err_to_name(ret));
+                      esp_ota_abort(ota_handle);
+                      goto ota_cleanup;
+                    }
+                    esp_rom_md5_update(&md5_ctx, buf, read_len);
+                    total += read_len;
+                    App.feed_wdt();
+                    // The bar and "1.2 of 2.3 MB" every 128 KB, drawn at once (the loop is held).
+                    if (total - shown >= 131072) {
+                      shown = total;
+                      int permille = content_length > 0 ? (int)(1000LL * total / content_length) : 0;
+                      lv_bar_set_value(id(firmware_bar), permille > 1000 ? 1000 : permille, LV_ANIM_OFF);
+                      char progress[48];
+                      if (content_length > 0) {
+                        snprintf(progress, sizeof(progress), "%.1f of %.1f MB", total / 1048576.0f,
+                                 content_length / 1048576.0f);
+                      } else {
+                        snprintf(progress, sizeof(progress), "%.1f MB", total / 1048576.0f);
+                      }
+                      lv_label_set_text(id(firmware_progress_lbl), progress);
+                      lv_refr_now(nullptr);
+                    }
+                  }
+                  if (read_len < 0) {
+                    ESP_LOGE("ota", "HTTP read error");
+                    esp_ota_abort(ota_handle);
+                    ret = ESP_FAIL;
+                    goto ota_cleanup;
+                  }
+
+                  unsigned char md5_result[16];
+                  esp_rom_md5_final(md5_result, &md5_ctx);
+                  char md5_hex[33];
+                  for (int i = 0; i < 16; i++) sprintf(md5_hex + i*2, "%02x", md5_result[i]);
+                  md5_hex[32] = '\0';
+                  ESP_LOGI("ota", "Downloaded %d bytes, MD5: %s", total, md5_hex);
+
+                  if (!id(firmware_md5).empty() && id(firmware_md5) != md5_hex) {
+                    ESP_LOGE("ota", "MD5 mismatch! Expected %s, got %s",
+                             id(firmware_md5).c_str(), md5_hex);
+                    esp_ota_abort(ota_handle);
+                    ret = ESP_FAIL;
+                    id(log_error).execute("ota_md5_mismatch", "");
+                    goto ota_cleanup;
+                  }
+
+                  ret = esp_ota_end(ota_handle);
+                  if (ret != ESP_OK) {
+                    ESP_LOGE("ota", "esp_ota_end failed: %s", esp_err_to_name(ret));
+                    goto ota_cleanup;
+                  }
+
+                  ret = esp_ota_set_boot_partition(update_partition);
+                  if (ret != ESP_OK) {
+                    ESP_LOGE("ota", "esp_ota_set_boot_partition failed: %s",
+                             esp_err_to_name(ret));
+                    goto ota_cleanup;
+                  }
+                }
+
+                esp_http_client_close(client);
+                esp_http_client_cleanup(client);
+                ESP_LOGI("ota", "OTA succeeded — rebooting");
+                luxwx_nvs::write_u8("ota_fails", 0);
+                luxwx_nvs::write_u32("ota_pause_ts", 0);
+                // This update's own rollback is news again (on_boot, priority 800). Only now that the
+                // slot holds it: until then the invalid image there is the one already reported.
+                luxwx_nvs::write_u8("ota_rollback", 0);
+                esp_restart();
+                return;
+
+                ota_cleanup:
+                esp_http_client_close(client);
+                esp_http_client_cleanup(client);
+
+                ota_fail:
+                {
+                  ESP_LOGE("ota", "OTA failed: %s (attempt %d)",
+                           esp_err_to_name(ret), attempt);
+                  if (attempt >= 3) ESP_LOGW("ota", "3 consecutive failures — pausing OTA 24 hours");
+                  id(log_error).execute("firmware_download_failed", std::string(esp_err_to_name(ret)));
+                  id(active_screen) = 12;
+                }
+
+  # =========================================================================
+  # RENDER SCREEN — synchronously switches the visible LVGL page and
+  # binds per-screen dynamic text from globals. We do the page-load here
+  # rather than in eink-d1001.yaml's lvgl.on_idle because on_idle only
+  # fires once when LVGL transitions to idle; calling lvgl.update doesn't
+  # wake it. Doing the lv_screen_load + lv_label_set_text here means the
+  # page actually changes the moment the state machine asks for it.
+  - id: render_screen
+    mode: single
+    then:
+      - logger.log:
+          format: "Rendering screen %d"
+          args: ['id(active_screen)']
+      - lambda: |-
+          id(display_update_started) = millis();
+          id(render_dirty) = true;
+
+          // ----------------------------------------------------------
+          // 1. Switch the visible LVGL page. ESPHome's LvPageType
+          // wraps each page; the raw lv_obj_t* lives in ->obj.
+          // ----------------------------------------------------------
+          switch (id(active_screen)) {
+            case 1:  lv_screen_load(id(page_setup)->obj);          break;
+            case 3:  lv_screen_load(id(page_claim)->obj);          break;
+            case 5:  lv_screen_load(id(page_firmware)->obj);       break;
+            case 6:  lv_screen_load(id(page_resetting)->obj);      break;
+            case 7:  lv_screen_load(id(page_reconnecting)->obj);   break;
+            case 9:  lv_screen_load(id(page_wifi_auth_fail)->obj); break;
+            case 10: lv_screen_load(id(page_wifi_not_found)->obj); break;
+            case 11: lv_screen_load(id(page_low_battery)->obj);    break;
+            case 12: lv_screen_load(id(header_page)->obj);         break;
+            case 13: lv_screen_load(id(sessions_page)->obj);       break;
+            case 14: lv_screen_load(id(requests_page)->obj);       break;
+            case 15: lv_screen_load(id(today_a_page)->obj);        break;
+            case 16: lv_screen_load(id(today_b_page)->obj);        break;
+            case 17: lv_screen_load(id(breakdown_page)->obj);      break;
+            case 18: lv_screen_load(id(hosts_page)->obj);          break;
+            case 19: lv_screen_load(id(trends_page)->obj);         break;
+            case 20: lv_screen_load(id(when_page)->obj);           break;
+            case 21: lv_screen_load(id(spark_page)->obj);          break;
+            case 22: lv_screen_load(id(now_page)->obj);            break;
+            case 23: lv_screen_load(id(month_page)->obj);          break;
+            case 24: lv_screen_load(id(days_page)->obj);           break;
+            case 25: lv_screen_load(id(clock_page)->obj);          break;
+            case 26: lv_screen_load(id(insights_page)->obj);       break;
+            default:
+              ESP_LOGW("render", "Unknown active_screen=%d", id(active_screen));
+              break;
+          }
+
+          // ----------------------------------------------------------
+          // 2. Bind dynamic text per page from the matching globals.
+          // ----------------------------------------------------------
+          if (id(active_screen) == 1) {
+            lv_label_set_text(id(setup_ssid_lbl), id(ap_ssid).c_str());
+            lv_label_set_text(id(setup_pin_lbl),  id(ap_pin).c_str());
+            std::string qr = "WIFI:T:WPA;S:" + id(ap_ssid) + ";P:" + id(ap_pin) + ";;";
+            lv_qrcode_update(id(setup_qr_lvgl), qr.c_str(), qr.size());
+          } else if (id(active_screen) == 3) {
+            // Claim code is 6 chars, one per per-cell label
+            // (claim_char_0..5). Cells render the chars individually so
+            // each lands at its cell's geometric center; single-label
+            // letter-spacing didn't actually align to cell centers.
+            std::string code = id(claim_code);
+            while (code.size() < 6) code += ' ';
+            lv_obj_t *claim_chars[6] = {
+              id(claim_char_0), id(claim_char_1), id(claim_char_2),
+              id(claim_char_3), id(claim_char_4), id(claim_char_5),
+            };
+            for (int i = 0; i < 6; i++) {
+              char ch[2] = { code[i], 0 };
+              lv_label_set_text(claim_chars[i], ch);
+            }
+            // The QR's link and the link a person types (claim_link.h).
+            std::string qr = luxtokens_ui::claim_qr_url(id(api_base), id(claim_code));
+            lv_label_set_text(id(claim_url_lbl), luxtokens_ui::claim_typed_link(id(api_base)).c_str());
+            lv_qrcode_update(id(claim_qr_lvgl), qr.c_str(), qr.size());
+          } else if (id(active_screen) == 7) {
+            lv_label_set_text(id(reconnecting_ssid_lbl), id(saved_ssid).c_str());
+          } else if (id(active_screen) == 9) {
+            // Failed SSID (left panel) + AP recovery info (right panel,
+            // mirrors screen 1).
+            lv_label_set_text(id(wifi_auth_ssid_lbl), id(saved_ssid).c_str());
+            lv_label_set_text(id(wifi_auth_ap_ssid_lbl), id(ap_ssid).c_str());
+            lv_label_set_text(id(wifi_auth_pin_lbl),     id(ap_pin).c_str());
+            std::string qr9 = "WIFI:T:WPA;S:" + id(ap_ssid) + ";P:" + id(ap_pin) + ";;";
+            lv_qrcode_update(id(wifi_auth_qr_lvgl), qr9.c_str(), qr9.size());
+          } else if (id(active_screen) == 10) {
+            // Failed SSID (left panel) + AP recovery info (right panel).
+            lv_label_set_text(id(wifi_notfound_ssid_lbl), id(saved_ssid).c_str());
+            lv_label_set_text(id(wifi_notfound_ap_ssid_lbl), id(ap_ssid).c_str());
+            lv_label_set_text(id(wifi_notfound_pin_lbl),     id(ap_pin).c_str());
+            std::string qr10 = "WIFI:T:WPA;S:" + id(ap_ssid) + ";P:" + id(ap_pin) + ";;";
+            lv_qrcode_update(id(wifi_notfound_qr_lvgl), qr10.c_str(), qr10.size());
+          } else if (id(active_screen) == 11) {
+            char buf[32];
+            float v = id(${devicename}_battery_voltage).has_state()
+                      ? id(${devicename}_battery_voltage).state : 0.0f;
+            int pct = (int)(((v - 3.3f) / 0.9f) * 100.0f);
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            snprintf(buf, sizeof(buf), "%d%%", pct);
+            lv_label_set_text(id(low_battery_pct_lbl), buf);
+          }
+      # Poke LVGL so it commits the page swap + label changes immediately
+      # rather than waiting for the next idle pass.
+      - lvgl.update:
+
+  # =========================================================================
+  # RENDER RECONNECTING — Screen 7 (401 / token revoked recovery)
+  # =========================================================================
+  - id: render_reconnecting
+    mode: single
+    then:
+      - lambda: |-
+          // help_qr was a qr_code: component on E1002; D1001 reconnecting
+          // page is text-only (no QR), so no widget to update here.
+          id(active_screen) = 7;
+      - script.execute: render_screen
+      - delay: 5s
+      - lambda: |-
+          luxwx_nvs::Kept kept;
+          luxtokens_portal::forget(kept, id(api_base));
+          luxwx_nvs::write_string("device_id", "");
+          luxwx_nvs::write_string("api_key", "");
+          luxwx_nvs::write_u8("claimed", 0);
+      - lambda: 'esp_restart();'
+
+  # =========================================================================
+  # RESET HOLD MONITOR — single-button escalating gesture (BOOT button).
+  # User-confirmed gesture ladder:
+  #   < 1s    short click → manual refresh (handled in btn_boot on_release,
+  #                          calls fetch_and_render in OPERATIONAL state)
+  #   2s+     reboot armed → solid amber LED (status). On release, esp_restart
+  #                          (NVS preserved, claim/registration intact).
+  #   8s+     factory reset → fast red blink, then solid red. On release,
+  #                          do_factory_reset (luxwx_nvs::erase_all, kept_erase_all +
+  #                          esp_wifi_restore + reboot).
+  #
+  # Each stage checks the LIVE button state (id(btn_boot).state) rather
+  # than the cached id(boot_btn_held) flag — defends against a missed
+  # on_release event stranding us in "still pressed" state.
+  # =========================================================================
+  - id: monitor_reset_hold
+    mode: restart
+    then:
+      # Stage 1: 2s threshold — reboot armed.
+      - delay: 2s
+      - if:
+          condition:
+            lambda: 'return id(btn_boot).state && id(boot_btn_held);'
+          then:
+            - logger.log:
+                level: WARN
+                format: "RESET: 2s hold — reboot armed (release to reboot)"
+            - light.turn_on:
+                id: status_led
+                brightness: 100%
+                red: 100%
+                green: 60%
+                blue: 0%
+                effect: none
+          else:
+            - logger.log: "RESET: button released before 2s — aborting"
+            - light.turn_off: status_led
+            - script.stop: monitor_reset_hold
+      # Stage 2: 8s threshold — factory-reset armed.
+      - delay: 6s
+      - if:
+          condition:
+            lambda: 'return id(btn_boot).state && id(boot_btn_held);'
+          then:
+            - logger.log:
+                level: WARN
+                format: "RESET: 8s hold — FACTORY RESET armed (release to wipe)"
+            - light.turn_on:
+                id: status_led
+                effect: fast_blink
+                red: 100%
+                green: 0%
+                blue: 0%
+          else:
+            - logger.log:
+                level: WARN
+                format: "RESET: released between 2-8s — rebooting"
+            - light.turn_off: status_led
+            - delay: 250ms
+            - lambda: 'esp_restart();'
+            - script.stop: monitor_reset_hold
+      # Stage 3: button still held past 8s — wait for release, then commit
+      # factory reset. Loop polling so we react the instant the user lets
+      # go rather than waiting another fixed delay.
+      - while:
+          condition:
+            lambda: 'return id(btn_boot).state && id(boot_btn_held);'
+          then:
+            - delay: 250ms
+      - logger.log:
+          level: WARN
+          format: "RESET: released past 8s — committing FACTORY RESET"
+      - light.turn_on:
+          id: status_led
+          brightness: 100%
+          red: 100%
+          green: 0%
+          blue: 0%
+          effect: none
+      - script.execute: do_factory_reset
+
+  # =========================================================================
+  # FACTORY RESET — erase all NVS + WiFi, full re-onboarding
+  # =========================================================================
+  - id: do_factory_reset
+    mode: single
+    then:
+      - lambda: |-
+          ESP_LOGW("reset", "Factory reset executing — erasing ALL NVS data");
+      - lambda: 'id(active_screen) = 6;'
+      - script.execute: render_screen
+      - lambda: |-
+          luxwx_nvs::erase_all();
+          luxwx_nvs::kept_erase_all();  // every server's kept key too: a reset forgets them all
+          esp_wifi_restore();
+          // ESPHome's own saved WiFi (its preferences, what has_sta reads) too, so the display
+          // comes back to SETUP rather than rejoining the network.
+          global_preferences->reset();
+          ESP_LOGW("reset", "Factory reset complete — rebooting");
+      - light.turn_off: status_led
+      - delay: 1s
+      - lambda: 'esp_restart();'

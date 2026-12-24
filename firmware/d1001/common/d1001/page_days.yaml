@@ -1,0 +1,65 @@
+# active_screen == 24 — DAYS: the web page's Trends calendar (trends.html "<measure> by day")
+# filling the screen to its edges, in two bands of weeks: the earlier half above, the later below
+# (trends_view.h calendar_half, calendar_column). A column per week, at least 53, Monday on top, the
+# weeks before the range blank. paint_trends lays both bands' cells (LVGL objects) from trends_read() and
+# places the weekday and month labels.
+#
+# Ember dark until paint_trends repaints from the palette GET /config sends.
+id: days_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: dy, title: "TRENDS", aside: "" } }
+
+  # The body: the section's line, and the calendar taking the rest of the page.
+  - obj:
+      id: dy_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 0
+      widgets:
+        # The section's line: its title on the left, the shade legend on the right.
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+              flex_align_cross: CENTER
+            widgets:
+              - label: { id: dy_cal_h, text: "SPEND BY DAY", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+              - label: { id: dy_legend, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+        # A paint area: paint_trends lays the calendar out in it from the data, both bands, each
+        # its month labels' row then its seven weekday rows, the weekday labels in the 100 px
+        # column left of the grid (as HOSTS' names and TRENDS' scale).
+        - obj:
+            id: dy_area
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - obj: { id: dy_cal, align: TOP_LEFT, x: 100, y: 0, width: 1156, height: 684, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
+              - label: { id: dy_cal_empty, text: "Nothing in this range.", hidden: true, align: TOP_LEFT, x: 100, y: 36, text_font: font_web_text, styles: th_dim }

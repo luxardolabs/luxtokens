@@ -1,0 +1,95 @@
+# Settings
+
+Everything is set in `.env` beside `compose.yml`. Change a line, then run `docker compose --profile prod up -d`. There is nothing to configure in the pages apart from displays and each browser's [appearance](../user-guide/appearance.md).
+
+A setting with two underscores is one inside a group: `OTLP__TOKEN` is the `token` of the intake.
+
+## Compose
+
+These are read by `compose.yml` itself.
+
+| Setting             | Required | Is                                                      |
+| ------------------- | -------- | ------------------------------------------------------- |
+| `REGISTRY`          | no       | where luxtokens' image comes from; `ghcr.io` when unset |
+| `TAG`               | yes      | the luxtokens release to run                            |
+| `POSTGRES_PASSWORD` | yes      | the database's password, used when it is first created  |
+
+## Server
+
+| Setting               | Default           | Is                                                                                                                                                                |
+| --------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALLOWED_HOSTS`       | required          | the names the app answers to, comma-separated                                                                                                                     |
+| `SECRET_KEY`          | required          | signs the sign-in cookie: 32 or more generated characters. Changing it signs everyone out                                                                         |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1`       | the proxy's address; `X-Forwarded-` headers from anywhere else are ignored                                                                                        |
+| `ENVIRONMENT`         | `production`      | any other value also shows a developer page of the interface's components                                                                                         |
+| `DEFAULT_TIMEZONE`    | `America/Chicago` | the time zone of days, weeks, months and every time shown, as a city: `Europe/London`, not `CET`. [Set it before you create the tables](limitations.md#time-zone) |
+| `FIRMWARE_DIR`        | `/app/firmware`   | where the display firmware is; the image holds the release's                                                                                                      |
+
+## First account
+
+Read only while no account exists. Leave them empty to use `/setup`.
+
+| Setting                  | Is                                                  |
+| ------------------------ | --------------------------------------------------- |
+| `INITIAL_ADMIN_USERNAME` | the account's name                                  |
+| `INITIAL_ADMIN_PASSWORD` | its first password, which the first sign-in changes |
+
+## Database
+
+| Setting                      | Default     | Is                                                            |
+| ---------------------------- | ----------- | ------------------------------------------------------------- |
+| `DATABASE__URL`              | required    | `postgresql+asyncpg://luxtokens:<password>@db:5432/luxtokens` |
+| `DATABASE__POOL_SIZE`        | `5`         | connections kept open                                         |
+| `DATABASE__MAX_OVERFLOW`     | `5`         | more connections allowed when busy                            |
+| `DATABASE__POOL_TIMEOUT`     | `30`        | seconds to wait for a free connection                         |
+| `DATABASE__POOL_RECYCLE`     | `300`       | seconds before a connection is replaced                       |
+| `DATABASE__COMMAND_TIMEOUT`  | `60`        | seconds one statement may take                                |
+| `DATABASE__APPLICATION_NAME` | `luxtokens` | the name PostgreSQL lists the connections under               |
+
+## Claude Code intake
+
+| Setting                | Default       | Is                                                              |
+| ---------------------- | ------------- | --------------------------------------------------------------- |
+| `OTLP__TOKEN`          | required      | the token every machine sends: 32 or more characters, no spaces |
+| `OTLP__MAX_BODY_BYTES` | `4194304`     | the largest export accepted, before and after decompression     |
+| `OTLP__RATE_LIMIT`     | `1200/minute` | exports accepted per client address                             |
+
+## Alert limits
+
+Where [Today](../user-guide/today.md#needs-a-look) and [Insights](../user-guide/insights.md) turn a figure red.
+
+| Setting                            | Default | A figure is red when                                             |
+| ---------------------------------- | ------- | ---------------------------------------------------------------- |
+| `THRESHOLDS__HOOK_P90_S`           | `3.0`   | a hook's slowest tenth of runs take longer than this, in seconds |
+| `THRESHOLDS__HOOK_MIN_RUNS`        | `100`   | (that limit applies from this many runs)                         |
+| `THRESHOLDS__HOOK_RUN_S`           | `30.0`  | any one hook run takes longer than this, in seconds              |
+| `THRESHOLDS__TOOL_FAILURE_PERCENT` | `5.0`   | a tool fails more than this share of its runs                    |
+| `THRESHOLDS__TOOL_MIN_RUNS`        | `20`    | (that limit applies from this many runs)                         |
+| `THRESHOLDS__MCP_FAILURE_PERCENT`  | `5.0`   | more than this share of MCP connections fail                     |
+| `THRESHOLDS__RATE_LIMITS_PER_DAY`  | `20`    | at least this many rate-limited requests a day                   |
+| `THRESHOLDS__ERRORS_PER_DAY`       | `5`     | at least this many other errors from Claude a day                |
+
+## Host CPU and memory
+
+All optional together: leave every one out and Today has no hosts section.
+
+| Setting                 | Default               | Is                                                       |
+| ----------------------- | --------------------- | -------------------------------------------------------- |
+| `INFLUX__URL`           | required with a token | the InfluxDB v2 server                                   |
+| `INFLUX__ORG`           | required with a token | its organisation                                         |
+| `INFLUX__TOKEN`         | required with a URL   | a **read-only** token                                    |
+| `INFLUX__SYSTEM_BUCKET` | `system`              | the bucket Telegraf writes to                            |
+| `INFLUX__TIMEOUT_MS`    | `10000`               | milliseconds to wait for an answer                       |
+| `METRIC_HOSTS`          | none                  | Telegraf `host` names to show, comma-separated, in order |
+
+## Logging
+
+| Setting             | Default | Is                                                                  |
+| ------------------- | ------- | ------------------------------------------------------------------- |
+| `LOG_LEVEL`         | `INFO`  | `DEBUG`, `INFO`, `WARNING` or `ERROR`                               |
+| `LOG_FORMAT`        | `json`  | `text` for lines easier to read by eye                              |
+| `LOG_MODULE_LEVELS` | none    | levels for single modules, as JSON: `{"sqlalchemy.engine": "INFO"}` |
+
+## Set by the image
+
+`APP_NAME`, `BUILD_VERSION`, `BUILD_COMMIT` and `BUILD_TIMESTAMP` describe the build. Leave them alone.

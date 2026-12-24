@@ -1,0 +1,92 @@
+{# The store's health on the admin's cards (luxswirl's database-health page, for this store):
+   its key figures (size on disk first), what each recent day added in bytes on disk and rows,
+   each hypertable's and the rollup's size, rows and compression, and the TimescaleDB jobs with
+   their runs. Read-only. #}
+{% extends "layouts/base.html" %}
+{% from "macros/cards.html" import section_card, stat_card_compact %}
+{% from "macros/tables.html" import data_table, table_row, th, th_right, td, td_mono %}
+{% from "macros/badges.html" import badge %}
+{% from "macros/ui.html" import empty, page_header, bar_chart %}
+{% block title %}Database{% endblock %}
+{% block content %}
+<div class="page gap-4">
+
+{{ page_header("database", "the usage store: its size, growth, tables and jobs · schema " ~ revision) }}
+
+{# Size on disk is the headline (docs/DESIGN.md §12): the larger tile, then the rest. #}
+{# Two to a row until it is wide: a last tile left alone in its row takes the whole row (§13). #}
+<div class="tiles grid grid-cols-2 lg:grid-cols-5 gap-3 items-stretch">
+    {% for f in figures %}
+    {% if loop.first %}{{ stat_card_compact(f.title, f.value, f.icon, "brand", headline=true, class="col-span-2 flex flex-col justify-center") }}
+    {% elif loop.last and loop.length % 2 == 0 %}{{ stat_card_compact(f.title, f.value, f.icon, "neutral", class="col-span-2 lg:col-span-1 flex flex-col justify-center") }}
+    {% else %}{{ stat_card_compact(f.title, f.value, f.icon, "neutral", class="flex flex-col justify-center") }}{% endif %}
+    {% endfor %}
+</div>
+
+{% call(part) section_card("Growth", "Bytes on disk each day added, last " ~ growth_days ~ " days", "chart-bar") %}
+    {% if part == 'body' %}
+    <div class="p-4">{{ bar_chart(growth) }}</div>
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Day") }}{{ th_right("Added") }}{{ th_right("Metric points") }}{{ th_right("Events") }}</tr></thead>
+        <tbody>
+        {% for d in days %}
+        {% call table_row(loop.index) %}
+            {% call td(class="whitespace-nowrap") %}{{ d.day | time('%a %b %-d') }}{% endcall %}
+            {% call td_mono() %}{{ (d.metric_bytes + d.event_bytes) | filesize }}{% endcall %}
+            {% call td_mono() %}{{ d.metrics | count }}{% endcall %}
+            {% call td_mono() %}{{ d.events | count }}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% endif %}
+{% endcall %}
+
+{% call(part) section_card("Tables", "Size, rows and compression (chunks older than 7 days are compressed)", "circle-stack") %}
+    {% if part == 'body' %}
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Table") }}{{ th_right("Size") }}{{ th_right("Rows") }}{{ th_right("Compressed") }}{{ th_right("Ratio") }}{{ th("Since") }}{{ th("Newest point") }}</tr></thead>
+        <tbody>
+        {% for t in tables %}
+        {% call table_row(loop.index) %}
+            {% call td(class="font-mono text-xs whitespace-nowrap") %}{{ t.name }}{% endcall %}
+            {% call td_mono() %}{{ t.size }}{% endcall %}
+            {% call td_mono() %}{{ t.rows | count }}{% endcall %}
+            {% call td_mono() %}{{ t.compressed }}{% endcall %}
+            {% call td_mono() %}{{ t.ratio }}{% endcall %}
+            {% call td(class="whitespace-nowrap") %}{% if t.first_chunk %}{{ t.first_chunk | timeago }}{% else %}–{% endif %}{% endcall %}
+            {% call td(class="whitespace-nowrap") %}{% if t.newest %}{{ t.newest | timeago }}{% else %}–{% endif %}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% endif %}
+{% endcall %}
+
+{% call(part) section_card("Jobs", "TimescaleDB's policies and how their runs went", "clock") %}
+    {% if part == 'body' %}
+    {% if jobs %}
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Job") }}{{ th("Table") }}{{ th_right("Every") }}{{ th("Last run") }}{{ th("Last success") }}{{ th("Next") }}{{ th_right("Failures") }}</tr></thead>
+        <tbody>
+        {% for j in jobs %}
+        {% call table_row(loop.index) %}
+            {% call td(class="whitespace-nowrap") %}{{ j.kind }}{% endcall %}
+            {% call td(class="font-mono text-xs whitespace-nowrap") %}{{ j.table }}{% endcall %}
+            {% call td_mono() %}{{ j.every }}{% endcall %}
+            {% call td(class="whitespace-nowrap") %}{% if j.failed %}{{ badge(j.status, "danger") }}{% else %}{{ j.status }}{% endif %}{% endcall %}
+            {% call td(class="whitespace-nowrap") %}{% if j.last_success %}{{ j.last_success | timeago }}{% else %}–{% endif %}{% endcall %}
+            {% call td(class="whitespace-nowrap") %}{% if j.next_start %}{{ j.next_start | localtime(display_tz) | time('%a %-I:%M %p') }}{% else %}–{% endif %}{% endcall %}
+            {% call td_mono() %}{{ j.failures }}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% else %}
+    <div class="p-4">{{ empty("No TimescaleDB job is scheduled.") }}</div>
+    {% endif %}
+    {% endif %}
+{% endcall %}
+
+</div>
+{% endblock %}

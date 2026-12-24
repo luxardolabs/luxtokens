@@ -1,0 +1,53 @@
+# One web section in a half-screen column (two to a body row, edge to edge): the web page's section
+# head (a rule above, the h2 and its aside), a table_widgets.h table under it taking the rest of the
+# column's height, and the line the web page shows in place of an empty or unreadable table (over
+# the table's top).
+#
+# Include it once per column, in a body row laid out by FLEX:
+#   - !include { file: web_half.yaml, vars: { prefix: tc, title: "CACHE" } }
+obj:
+  id: ${prefix}_half
+  width: 0
+  flex_grow: 1
+  height: 100%
+  bg_opa: TRANSP
+  border_width: 0
+  pad_all: 0
+  styles: flat
+  scrollable: false
+  layout:
+    type: FLEX
+    flex_flow: COLUMN
+    pad_row: 2
+  widgets:
+    - obj: { id: "${prefix}_rule", width: 100%, height: 2, border_width: 0, styles: [flat, th_rule] }
+    - obj:
+        width: 100%
+        height: SIZE_CONTENT
+        bg_opa: TRANSP
+        border_width: 0
+        pad_all: 0
+        pad_top: 12
+        styles: flat
+        scrollable: false
+        layout:
+          type: FLEX
+          flex_flow: ROW
+          flex_align_main: SPACE_BETWEEN
+          flex_align_cross: CENTER
+        widgets:
+          - label: { id: "${prefix}_h", text: "${title}", text_font: font_web_h, styles: th_dim, text_letter_space: 1 }
+          - label: { id: "${prefix}_aside", text: "", text_font: font_web_head, styles: th_dim }
+    # A paint area: table_build lays its head and rows inside it.
+    - obj:
+        id: ${prefix}_table
+        width: 100%
+        height: 0
+        flex_grow: 1
+        bg_opa: TRANSP
+        border_width: 0
+        pad_all: 0
+        styles: flat
+        scrollable: false
+        widgets:
+          - label: { id: "${prefix}_empty", text: "", hidden: true, align: TOP_LEFT, x: 0, y: 4, text_font: font_web_text, styles: th_dim }

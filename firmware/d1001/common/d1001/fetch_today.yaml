@@ -1,0 +1,32 @@
+# GET /api/v1/usage/today (docs/API.md), read by answers.h parse_today into today_read(), then
+# paint_today. A failed read keeps the last tables on screen and marks them stale.
+id: fetch_today
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string url = id(api_base) + "/api/v1/usage/today";
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 65536, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            today_read().stale = true;
+            id(log_error).execute("usage_fetch_failed", res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          TodayRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_today(env, fresh);
+          });
+          if (!parsed) {
+            today_read().stale = true;
+            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+            return;
+          }
+          today_read() = std::move(fresh);
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_today).execute();
+      });

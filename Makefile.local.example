@@ -1,0 +1,17 @@
+# This machine's settings for the Makefile: copy to Makefile.local (gitignored) and fill in.
+# The Makefile reads it first; in an agent's worktree, the worktree hook links the main
+# checkout's copy in.
+
+# The registry every guard image, each commit's :sha- build and the release prod pulls come from.
+# REGISTRY := registry.example:5000
+
+# The dev stack's domain: make smoke probes https://$(SMOKE_DEV_NAME).$(DEV_DOMAIN).
+# DEV_DOMAIN := example.net
+
+# Prod (make prod-deploy): the node it ships to over ssh, the directory there, and the name it
+# serves (its /health/live answers the deployed version). PROD_JUMP, when the node is reached
+# through a jump host.
+# PROD_NODE := prod-node
+# PROD_DIR  := /opt/luxtokens
+# PROD_URL  := https://luxtokens.example.net
+# PROD_JUMP :=

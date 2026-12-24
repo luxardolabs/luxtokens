@@ -1,0 +1,13 @@
+# Gitignore settings for ESPHome
+# This is an example and may include too much for your use-case.
+# You can modify this file to suit your needs.
+/.esphome/
+# In any folder: ESPHome reads one beside the file that names a secret before the root's.
+secrets.yaml
+# Finder writes one into every folder a Mac opens over the share.
+.DS_Store
+/dist/
+# The simulator's palette (make host-palette writes it).
+/common/d1001/host_palette.h
+# The hostile-data renders (make host-snapshot-all HOST_FIXTURE=huge|empty SHOTS=screenshots/hostile/...).
+/screenshots/hostile/

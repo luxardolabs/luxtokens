@@ -1,0 +1,11 @@
+{# The component catalogue's page: every macro of the app, drawn live in the reader's theme
+   (partials/components.html, the catalogue fw.component_registry reads). #}
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header %}
+{% block title %}Components{% endblock %}
+{% block content %}
+<div class="page">
+{{ page_header("components", "every macro, live") }}
+{% include "partials/components.html" %}
+</div>
+{% endblock %}

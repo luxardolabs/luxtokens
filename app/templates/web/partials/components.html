@@ -1,0 +1,108 @@
+{# The component catalogue: every public macro, registered here by import and shown once by
+   calling it (the page /admin/components renders this). The fleet library (macros/buttons,
+   forms, tables, badges, icons, from luxcapital), luxwx's cards (macros/cards.html) and the
+   playlist editor's rows (macros/playlists.html) draw the admin's pages; macros/ui.html
+   draws Today and Trends; macros/navigation.html the top bar and the section's tabs.
+   The macros that take a view model (link_option, filter_chip, stat_card, bar_chart, heatmap,
+   pulse_row, context_chart, alert_list, donut_chart) are registered by import; the Trends page
+   renders the first six, Today and Insights the last three. nav_link and tabs take the layout's links;
+   layouts/base.html renders both on every page. #}
+{% from "macros/navigation.html" import nav_link, tabs %}
+{% from "macros/ui.html" import section, page_header, stat, bar_row, toggle, host_toggle, popout, empty, display_option, theme_swatch, text_button, gear_icon, brand_mark, link_option, filter_chip, amount, stat_card, bar_chart, date_input, submit_button, heatmap, pulse_row, clock_time, context_chart, alert_list, donut_chart, slice_row %}
+{% from "macros/buttons.html" import button, arm_button %}
+{% from "macros/forms.html" import input, file_input, inline_form, post_button, select, checkbox %}
+{% from "macros/cards.html" import card, card_section_header, icon_box, section_card, stat_card_compact, status_banner, empty_state %}
+{% from "macros/playlists.html" import screen_row, screen_picker %}
+{% from "macros/themes.html" import theme_picker %}
+{% from "macros/tables.html" import data_table, table_row, th, th_right, th_center, td, td_mono, td_label, td_return, tf_label, tf_value, tf_spacer %}
+{% from "macros/badges.html" import badge, info_box %}
+{% from "macros/icons.html" import icon %}
+
+{% call section("today and trends", "macros/ui.html", size="fit") %}
+  {{ page_header("page_header", "subtitle") }}
+  {{ stat("stat", "$12.50") }}
+  <ul class="bars">{{ bar_row("bar_row", 12.5, 42.0) }}{{ bar_row("bar_row, linked", 3.25, 11.0, url="#bar_row") }}</ul>
+  <ul class="slices">{{ slice_row("slice_row", 7.5, 60.0, 1) }}{{ slice_row("slice_row", 5.0, 40.0, 2) }}</ul>
+  <nav class="toggle">{{ toggle("toggle", "#", true) }}</nav>
+  <nav class="toggle">{{ host_toggle("host_toggle") }}</nav>
+  {{ popout("#") }}
+  {{ empty("empty") }}
+  <div class="segmented">{{ display_option("mode", "dark", "display_option") }}</div>
+  <div class="swatches">{{ theme_swatch("ember", "theme_swatch") }}</div>
+  {{ text_button("text_button", "display-reset") }}
+  {{ gear_icon() }}
+  {{ brand_mark() }}
+  {{ amount(12.5, "usd") }} {{ amount(1250000, "count") }}
+  <form method="get" action="#">{{ date_input("from", "date_input", "2026-12-01", "2026-11-20", "2026-12-03") }}{{ submit_button("submit_button") }}</form>
+  <p>{{ clock_time(none, "America/Chicago") }}</p>
+{% endcall %}
+
+{% call section("buttons", "macros/buttons.html") %}
+  <div class="flex flex-wrap items-center gap-2">
+    {{ button("primary", icon_left="check") }}
+    {{ button("secondary", variant="secondary") }}
+    {{ button("ghost-warning", variant="ghost-warning", icon_left="key") }}
+    {{ button("ghost-danger", variant="ghost-danger", icon_left="trash") }}
+    {{ button("link", variant="link") }}
+  </div>
+  {# Press again to confirm (docs/DESIGN.md §8): its form posts nowhere from here. #}
+  <form method="get" action="#" class="flex flex-wrap items-center gap-2 mt-2">
+    {{ arm_button("arm_button", icon_left="trash") }}
+  </form>
+  <form method="get" action="#" class="flex flex-wrap items-center gap-2 mt-2">
+    {{ arm_button("arm_button warning", icon_left="key", tone="warning") }}
+  </form>
+{% endcall %}
+
+{% call section("forms", "macros/forms.html") %}
+  <form method="get" action="#" class="form">
+    {{ input("input", "input", placeholder="text") }}
+    {{ input("number", "input (number)", type="number", value=30, min=1, max=3600) }}
+    {{ select("select", [{"value": "dark", "label": "Dark"}, {"value": "light", "label": "Light"}], "select", value="dark") }}
+    {{ checkbox("checkbox", "checkbox", true) }}
+    {{ file_input("file_input") }}
+  </form>
+  {{ inline_form("#", "inline_form", value="1") }}
+  {{ post_button("#", "post_button") }}
+{% endcall %}
+
+{% call section("tables and badges", "macros/tables.html, macros/badges.html") %}
+  {% call data_table(wrapper_class="overflow-x-auto") %}
+    <thead><tr>{{ th("th") }}{{ th_center("th_center") }}{{ th_right("th_right") }}</tr></thead>
+    <tbody>
+      {% call table_row(1) %}{% call td_label() %}td_label{% endcall %}{% call td() %}{{ badge("badge", "brand") }}{% endcall %}{% call td_mono() %}12.5{% endcall %}{% endcall %}
+      {% call table_row(2) %}{% call td() %}td{% endcall %}{% call td() %}{{ badge("success", "success") }}{% endcall %}{{ td_return(4.2) }}{% endcall %}
+    </tbody>
+    <tfoot><tr>{{ tf_label("tf_label") }}{{ tf_spacer() }}{% call tf_value() %}tf_value{% endcall %}</tr></tfoot>
+  {% endcall %}
+  {% call info_box("info_box") %}A note in the pack's accent.{% endcall %}
+  <p>{{ icon("sparkles", "w-5 h-5") }} icon</p>
+{% endcall %}
+
+{% call section("cards", "macros/cards.html") %}
+  <div class="flex flex-col gap-3">
+    <div class="grid grid-cols-3 gap-3">
+      {{ stat_card_compact("stat_card_compact", "12", "tv", "brand") }}
+      {{ stat_card_compact("success", "3", "check-circle", "success") }}
+      {{ stat_card_compact("danger", "1", "exclamation-triangle", "danger") }}
+    </div>
+    {{ status_banner("status_banner", "success", "check-circle") }}
+    {% call(part) section_card("section_card", "a header band, actions and a body", "squares-2x2") %}
+      {% if part == 'actions' %}{{ icon_box("sparkles", "brand", "sm") }}{% elif part == 'body' %}<p class="px-3 py-2 m-0 text-sm">body</p>{% endif %}
+    {% endcall %}
+    {% call card("card", "a plain card") %}<p class="px-3 py-2 m-0 text-sm">body</p>{% endcall %}
+    <div class="rounded-xl overflow-hidden">{% call card_section_header("neutral") %}<p class="m-0 text-sm">card_section_header</p>{% endcall %}</div>
+    {% call empty_state("empty_state", "nothing here yet", "inbox") %}{% endcall %}
+  </div>
+{% endcall %}
+
+{% call section("playlist rows", "macros/playlists.html") %}
+  <div class="flex flex-col gap-2">
+    {{ screen_row({"id": "overview", "label": "screen_row", "show_for": "", "seconds": 30}) }}
+    {{ screen_picker([{"id": "spark", "label": "screen_picker"}]) }}
+  </div>
+{% endcall %}
+
+{% call section("display theme", "macros/themes.html") %}
+  {{ theme_picker([{"value": "ember", "label": "theme_picker"}, {"value": "fjord", "label": "Fjord"}], "ember", [{"value": "dark", "label": "Dark"}, {"value": "light", "label": "Light"}], "dark") }}
+{% endcall %}

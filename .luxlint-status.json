@@ -1,0 +1,210 @@
+{
+  "guard": "luxlint",
+  "guard_version": "0.89.0",
+  "repo": "/repo",
+  "source": [
+    "app",
+    "scripts",
+    "alembic",
+    "conftest.py",
+    "luxarch_test_db"
+  ],
+  "rules": [
+    {
+      "rule": "lint.no_local_ruff_config",
+      "status": "PASS",
+      "since": "0.1.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "types.no_local_mypy_config",
+      "status": "PASS",
+      "since": "0.1.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.no_local_pytest_config",
+      "status": "PASS",
+      "since": "0.4.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.pytest_config_wired",
+      "status": "PASS",
+      "since": "0.35.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "lint.no_local_eslint_config",
+      "status": "PASS",
+      "since": "0.17.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "secret.no_local_gitleaks_config",
+      "status": "PASS",
+      "since": "0.9.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "secret.githooks_wired",
+      "status": "PASS",
+      "since": "0.10.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "secret.gitleaks_allow_live",
+      "status": "PASS",
+      "since": "0.71.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "lint.ruff",
+      "status": "PASS",
+      "since": "0.1.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "lint.format",
+      "status": "PASS",
+      "since": "0.1.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "lint.eslint",
+      "status": "PASS",
+      "since": "0.85.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "lint.js_declared",
+      "status": "PASS",
+      "since": "0.25.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "lint.source_declared",
+      "status": "PASS",
+      "since": "0.38.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.suite_exists",
+      "status": "PASS",
+      "since": "0.3.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.location",
+      "status": "PASS",
+      "since": "0.4.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.db_tested",
+      "status": "PASS",
+      "since": "0.3.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.db_isolated",
+      "status": "PASS",
+      "since": "0.33.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.coverage_floor_set",
+      "status": "PASS",
+      "since": "0.62.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "test.no_handrolled_cleanup",
+      "status": "PASS",
+      "since": "0.36.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "docs.coverage",
+      "status": "INERT",
+      "since": "0.5.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false,
+      "inert_reason": "docstring checks are opt-in and this repo's `[docs]` block does not enable this one"
+    },
+    {
+      "rule": "docs.substantive",
+      "status": "INERT",
+      "since": "0.5.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false,
+      "inert_reason": "docstring checks are opt-in and this repo's `[docs]` block does not enable this one"
+    },
+    {
+      "rule": "docs.markdown_format",
+      "status": "PASS",
+      "since": "0.10.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    },
+    {
+      "rule": "security.jwt_decode_algorithms",
+      "status": "PASS",
+      "since": "0.14.0",
+      "violations": 0,
+      "sites": [],
+      "deferred": false
+    }
+  ],
+  "summary": {
+    "PASS": 21,
+    "FAIL": 0,
+    "XFAIL": 0,
+    "XPASS": 0,
+    "INERT": 2
+  },
+  "mypy": "separate: `luxlint --mypy` ([mypy].baseline ratchet)",
+  "commit": "3179f7dc37ff911ca23aebfaccbe004514d374f0",
+  "generated_at": "2026-12-24T04:44:20Z"
+}

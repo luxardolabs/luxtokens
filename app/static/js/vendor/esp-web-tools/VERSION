@@ -1,0 +1,8 @@
+package: esp-web-tools
+version: 10.2.1
+license: Apache-2.0
+repository: https://github.com/esphome/esp-web-tools
+source: https://unpkg.com/esp-web-tools@10.2.1/dist/web/
+downloaded: 2026-03-13
+
+To update, run: ./update.sh

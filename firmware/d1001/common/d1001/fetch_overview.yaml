@@ -1,0 +1,49 @@
+# GET /api/v1/usage/overview (docs/API.md), read by answers.h parse_overview into the usage_*
+# globals, then the pages that show them. A failed read keeps the last figures on screen and marks
+# them stale.
+id: fetch_overview
+mode: single
+then:
+  - lambda: |-
+      std::string url = id(api_base) + "/api/v1/usage/overview";
+      // SPARK_MAX_MODELS families spending in every bucket are under 32 KB (tests/test_answers.cpp).
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 32768, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          if (!res.ok()) {
+            id(usage_stale) = true;
+            id(log_error).execute("usage_fetch_failed", res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          luxtokens_ui::OverviewRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (luxtokens_ui::config_version_changed(luxtokens_ui::answer_config_version(env))) id(config_refresh).execute();
+            return luxtokens_ui::parse_overview(env, fresh);
+          });
+          if (parsed) {
+            id(usage_today) = fresh.today;
+            id(usage_week) = fresh.week;
+            id(usage_month) = fresh.month;
+            id(usage_rate) = fresh.rate;
+            id(usage_read_at) = fresh.read_at;
+            id(usage_stale) = fresh.stale;
+            id(usage_tokens).assign(fresh.tokens, fresh.tokens + 5);
+            id(usage_activity).assign(fresh.activity, fresh.activity + 4);
+            for (int i = 0; i < 4; i++) {
+              id(usage_share_src)[i] = fresh.share_src[i];
+              id(usage_share_usd)[i] = fresh.share_usd[i];
+            }
+            id(usage_spark_models) = fresh.spark_models;
+            id(usage_spark_usd) = fresh.spark_usd;
+            id(usage_spark_buckets) = fresh.spark_buckets;
+            luxwx_status::resolve("usage_fetch_failed");
+            id(cycle_overview_ok) = true;
+          } else {
+            id(usage_stale) = true;
+            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+          }
+        }();
+        id(paint_header).execute();
+        id(paint_cards).execute();
+        id(paint_clock).execute();
+      });

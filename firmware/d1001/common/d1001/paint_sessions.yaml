@@ -1,0 +1,158 @@
+# Paint ACTIVE NOW (page_sessions.yaml) from sessions_read() (fetch_sessions fills it) and the
+# palette: the web page's "active now" rows (sessions_view.h) in a table_widgets.h table, and the
+# open detail, if any. The rows fill the table as bands, each over a bar of its context
+# (band_rows.h; a long list stays one line a row). A tap on a row opens its session's detail; the detail follows its session by
+# id across refreshes and closes when the session has gone.
+id: paint_sessions
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      SessionsRead &read = sessions_read();
+      // Where this paint's time goes, logged at its end (paint_timing.h).
+      PaintTiming pt(millis());
+      const std::string &pal = id(palette_json);
+      uint32_t bg = colour(pal, "bg", 0x0d1014);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t track = colour(pal, "track", colour(pal, "line", 0x222a33));
+      uint32_t m[6] = {dim,
+                       colour(pal, "m-1", 0xe8a54b), colour(pal, "m-2", 0x6fc3ea),
+                       colour(pal, "m-3", 0x9be08b), colour(pal, "m-4", 0xc670c0),
+                       colour(pal, "m-5", 0x7d8a98)};
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+
+      // host, repo, session, model, seen, context, hooks, cost: the web page's columns (×1.7),
+      // the last four right-aligned as its .num.
+      static const Column cols[8] = {
+          {0, 120, false, false, "HOST"},      {130, 400, false, false, "REPO"},
+          {540, 90, false, true, "SESSION"},   {640, 170, false, false, "MODEL"},
+          {820, 70, true, true, "SEEN"},       {900, 110, true, true, "CONTEXT"},
+          {1020, 80, true, true, "HOOKS"},     {1110, 90, true, true, "COST"} };
+      static const int ROWS = 20;
+      static Table table;
+      // What each row's tap opens: its session's id, set on every paint.
+      static std::string row_session[ROWS];
+      table_build(table, id(ss_table), cols, 8, ROWS, laid_out_width(id(ss_table)), id(font_web_head)->get_lv_font(),
+                  id(font_web_text)->get_lv_font(), id(font_web_mono)->get_lv_font(), [](int r) {
+                    if (row_session[r].empty()) return;
+                    luxtokens_ui::sessions_read().detail_id = row_session[r];
+                    id(paint_sessions).execute();
+                  });
+      table_add_bars(table);
+      const DetailPanel detail = {id(ss_detail), id(ss_detail_title), id(ss_detail_close), id(ss_detail_keys),
+                                  id(ss_detail_values), id(ss_detail_rule), id(ss_detail_list_h),
+                                  {id(ss_detail_list_0), id(ss_detail_list_1), id(ss_detail_list_2), id(ss_detail_list_3)} };
+
+      // The page and its dim text carry the theme's styles (style_definitions.yaml th_*).
+      detail_colours(detail, {colour(pal, "panel", 0x141920), colour(pal, "line", 0x222a33), text, dim});
+
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      live_paint(id(ss_live), live_marker(read.read_at, read.stale, tz_off), read.stale, colour(pal, "ok", 0x4fc08d), warn);
+
+      // Ages from the device's clock once it is set, else from the read's time. The simulator
+      // measures from the read's time, so its fixture renders the same on any day.
+      long long now = 0;
+      #ifndef USE_HOST
+      auto clock = id(ntp).now();
+      if (clock.is_valid()) now = (long long)clock.timestamp;
+      #endif
+      if (now == 0 && !iso_epoch(read.read_at, &now)) now = 0;
+
+      pt.mark("setup", millis());
+      auto rows = active_rows(read.sessions, read.dropped, now, ROWS);
+      bool none = read.sessions.empty() && read.dropped == 0;
+      lv_obj_set_hidden(id(ss_empty), !none);
+
+      // Each active agent's context over the last hour, over the table as web Today's chart
+      // (sessions_view.h context_plot), drawn once into a picture (context_chart.h). Its gridline
+      // labels compact in a gutter right of it, as TRENDS': the gutter as wide as the wider label
+      // and a gap, each label right-aligned in it and level with its gridline.
+      static ContextChart *ctx_chart = nullptr;
+      if (ctx_chart == nullptr) ctx_chart = context_make(id(ss_ctx_chart));
+      bool chart_shown = !none && read.context_read;
+      if (lv_obj_is_hidden(id(ss_ctx)) == chart_shown) lv_obj_set_hidden(id(ss_ctx), !chart_shown);
+      if (chart_shown) {
+        auto set = [](lv_obj_t *o, const std::string &s) {
+          if (s != lv_label_get_text(o)) lv_label_set_text(o, s.c_str());
+        };
+        ContextRenderInput in;
+        in.plot = context_plot(read.sessions);
+        in.back = bg;
+        in.grid = colour(pal, "line", 0x222a33);
+        in.warn = warn;
+        for (int i = 0; i < 6; i++) in.colours[i] = m[i];
+        bool blank = in.plot.lines.empty();
+        if (lv_obj_is_hidden(id(ss_ctx_empty)) == blank) lv_obj_set_hidden(id(ss_ctx_empty), !blank);
+        set(id(ss_ctx_tick_top), blank ? "" : compact(in.plot.top));
+        set(id(ss_ctx_tick_mid), blank ? "" : compact(in.plot.top / 2));
+        const int TICK_GAP = 12;
+        lv_obj_update_layout(id(ss_ctx));
+        int plot_w = laid_out_width(id(ss_ctx)), plot_h = laid_out_height(id(ss_ctx));
+        int tick_w = std::max(lv_obj_get_width(id(ss_ctx_tick_top)), lv_obj_get_width(id(ss_ctx_tick_mid)));
+        int chart_w = std::max(0, plot_w - (blank ? 0 : tick_w + TICK_GAP));
+        lv_obj_set_size(id(ss_ctx_chart), chart_w, plot_h);
+        int tick_h = lv_obj_get_height(id(ss_ctx_tick_top));
+        lv_obj_set_pos(id(ss_ctx_tick_top), plot_w - lv_obj_get_width(id(ss_ctx_tick_top)), 0);
+        lv_obj_set_pos(id(ss_ctx_tick_mid), plot_w - lv_obj_get_width(id(ss_ctx_tick_mid)),
+                       (int)std::lround(context_y(in.plot.top / 2, in.plot.top, plot_h)) - tick_h / 2);
+        if (blank) {
+          picture_hide(ctx_chart->picture);
+        } else {
+          context_paint(ctx_chart, chart_w, plot_h, in);
+          context_fill_in(ctx_chart);
+        }
+      }
+      pt.mark("chart", millis());
+      table_heads(table, !none, dim);
+      for (int r = 0; r < ROWS; r++) {
+        if ((size_t)r >= rows.size()) {
+          table_row(table, r, nullptr, nullptr);
+          row_session[r].clear();
+          continue;
+        }
+        const ActiveRow &row = rows[r];
+        row_session[r] = row.more ? "" : read.sessions[row.session].session_id;
+        const std::string cells[8] = {row.host, row.repo, row.id, row.model, row.seen, row.context, row.hooks, row.cost};
+        // As the web page's classes: session id, seen and hooks dim; model in its family's colour;
+        // context hot in warn (a subagent's otherwise dim); a subagent's label dim.
+        const uint32_t colours[8] = {text, row.sub || row.more ? dim : text, dim, m[row.model_colour], dim,
+                                     row.context_hot ? warn : (row.sub ? dim : text), dim, text};
+        table_row(table, r, cells, colours);
+        const uint32_t bar_colours[5] = {m[row.model_colour], dim, text, text, warn};
+        table_bar(table, r, context_bar(row), track, bar_colours);
+      }
+      pt.mark("rows", millis());
+      lv_obj_update_layout(id(ss_table));
+      table_fit_rows(table, (int)rows.size());
+      table_bands(table, (int)rows.size(), lv_obj_get_height(id(ss_table)), 14);
+
+      pt.mark("layout", millis());
+      // The detail, when one is open and its session is still active.
+      int open = read.detail_id.empty() ? -1 : find_session(read.sessions, read.detail_id);
+      if (open < 0) {
+        read.detail_id.clear();
+        detail_hide(detail);
+      } else {
+        const Session &s = read.sessions[open];
+        std::vector<std::pair<std::string, std::string>> lines;
+        for (const DetailLine &d : session_detail(s, now, tz_off)) {
+          // One-colour server text: a context past the warning says so in words.
+          lines.push_back({d.label, d.value + (d.hot ? "  · past 85%" : "")});
+        }
+        std::string list[4];
+        agent_list(s, now, m, warn, 6, list);
+        // Where it runs; the whole id is the first line below.
+        std::string title = "SESSION · " + clip(host_short(s.host), 24) + " · " + clip(s.repo, 48);
+        detail_show(detail, title, lines, "SUBAGENTS", list);
+        paint(id(ss_detail_list_0), s.subagents.empty() && s.subagents_dropped == 0 ? dim : text);
+      }
+      pt.mark("detail", millis());
+      ESP_LOGD("paint", "%s", pt.line(id(active_screen), millis()).c_str());
+  - lvgl.update:

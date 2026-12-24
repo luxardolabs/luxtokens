@@ -1,0 +1,55 @@
+// status_line.h tells a refusal the firmware cannot get past (red, "Needs action") from a failure
+// it retries on its own (amber, "Retrying"). Run with `make unit`.
+#include <cstdio>
+#include <string>
+
+#include "../common/d1001/status_line.h"
+
+using namespace luxwx_status;
+
+static int failures = 0;
+
+static void expect(bool got, bool want, const char *what) {
+  if (got != want) {
+    std::printf("FAIL %s: got %d, want %d\n", what, got, want);
+    failures++;
+  }
+}
+
+static void expect(const std::string &got, const std::string &want, const char *what) {
+  if (got != want) {
+    std::printf("FAIL %s: got '%s', want '%s'\n", what, got.c_str(), want.c_str());
+    failures++;
+  }
+}
+
+int main() {
+  // A refusal retrying cannot fix: the server said no to this request.
+  expect(needs_action("config_fetch_failed", "HTTP 403"), true, "403 needs action");
+  expect(needs_action("register_failed", "HTTP 422"), true, "422 needs action");
+  expect(needs_action("usage_fetch_failed", "HTTP 404"), true, "404 needs action");
+  expect(needs_action("device_disabled", ""), true, "disabled needs action");
+  expect(needs_action("ota_low_battery", "3.3V"), true, "low battery needs action");
+
+  // Rate limited (docs/API.md: 429 with Retry-After past the per-address limits) or a request
+  // timeout: the next cycle asks again and gets through, so it is retried, not a dead end.
+  expect(needs_action("config_fetch_failed", "HTTP 429"), false, "429 retries");
+  expect(needs_action("register_failed", "HTTP 429"), false, "429 on register retries");
+  expect(needs_action("usage_fetch_failed", "HTTP 408"), false, "408 retries");
+  expect(line("usage_fetch_failed", "HTTP 429"), "Retrying: usage (HTTP 429)", "429 line");
+  // The gear panel's save names its step.
+  expect(step_name("settings_save_failed"), std::string("saving settings"), "the save's step");
+
+  // Server and network failures retry.
+  expect(needs_action("usage_fetch_failed", "HTTP 503"), false, "503 retries");
+  expect(needs_action("usage_fetch_failed", "connection error"), false, "no connection retries");
+  expect(line("usage_fetch_failed", "connection error"), "Retrying: usage (no connection)",
+         "connection line");
+
+  if (failures) {
+    std::printf("test_status_line: %d failure(s)\n", failures);
+    return 1;
+  }
+  std::printf("status_line: all passed\n");
+  return 0;
+}

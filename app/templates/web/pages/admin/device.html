@@ -1,0 +1,142 @@
+{# A display's page (luxwx's display view, as a page): its state, its health, its settings and
+   the screens its playlist shows (the one on screen now marked), its firmware, its last hour's
+   reports, and turning it off, a new key or deleting it. Changing a setting is its Edit page;
+   changing its screens is its playlist's page. #}
+{% extends "layouts/base.html" %}
+{% from "macros/cards.html" import section_card, stat_card_compact, status_banner %}
+{% from "macros/buttons.html" import button, arm_button %}
+{% from "macros/tables.html" import data_table, table_row, th, th_right, td, td_mono %}
+{% from "macros/badges.html" import badge %}
+{% from "macros/ui.html" import empty, page_header %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page gap-4">
+
+{% call page_header(title, subtitle) %}
+    {{ button("Edit", href=edit_url, size="sm", icon_left="pencil-square") }}
+{% endcall %}
+
+{% if notice %}<p role="status" class="notice">{{ notice }}</p>{% endif %}
+{% if action_error %}<p role="alert" class="notice warn">{{ action_error }}</p>{% endif %}
+
+{{ status_banner(status.line ~ (" · last seen " ~ (device.last_seen_at | localtime(display_tz) | date('%b %-d, %-I:%M %p')) ~ " (" ~ (device.last_seen_at | timeago) ~ ")" if device.last_seen_at else " · never seen"), status.color, status.icon) }}
+{% if device.pending_claim %}
+{{ status_banner("This display registered again and shows a claim code: claim it to keep it on these settings.", "warning", "qr-code") }}
+{% endif %}
+
+<div class="tiles grid grid-cols-2 sm:grid-cols-4 gap-3">
+    {% for s in health %}{{ stat_card_compact(s.title, s.value, s.icon, s.color, s.get("subtitle")) }}{% endfor %}
+</div>
+
+<div class="grid gap-4 md:grid-cols-2">
+    {% call(part) section_card("Display", "Its settings", "tv") %}
+        {% if part == 'actions' %}
+        {{ button("", variant="icon-square-primary", href=edit_url, icon_left="pencil-square", title="Edit its settings") }}
+        {% elif part == 'body' %}
+        <dl class="p-4 m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {% for d in details %}
+            <div class="min-w-0"><dt class="text-xs text-neutral-400">{{ d.label }}</dt>
+            <dd class="m-0 text-white break-words{% if d.mono %} font-mono text-xs{% endif %}">{% if d.time %}<span title="{{ d.time | timeago }}">{{ d.time | localtime(display_tz) | date('%b %-d, %-I:%M %p') }}</span>{% else %}{{ d.value }}{% endif %}</dd></div>
+            {% endfor %}
+        </dl>
+        {% endif %}
+    {% endcall %}
+
+    {% call(part) section_card("Playlist", playlist_name, "list-bullet") %}
+        {% if part == 'actions' %}
+        {% if playlist_url %}
+        {{ button("", variant="icon-square-primary", href=playlist_url, icon_left="pencil-square", title="Edit this playlist") }}
+        {% else %}
+        {{ button("", variant="icon-square-primary", href=edit_url, icon_left="arrows-right-left", title="Pick a playlist") }}
+        {% endif %}
+        {% elif part == 'body' %}
+        <ol class="m-0 px-3 py-1.5 flex flex-col list-none">
+            {% for s in screens %}
+            <li class="flex items-center gap-3 px-1 py-1 border-b border-solid border-neutral-700/30 last:border-b-0">
+                <span class="text-xs font-bold text-neutral-400 w-5">{{ s.position }}</span>
+                <span class="text-sm text-white flex-1 min-w-0 truncate">{{ s.label }}</span>
+                <span class="text-xs text-neutral-400 whitespace-nowrap">{{ s.shows_for }}</span>
+                {% if s.current %}<span aria-current="true">{{ badge("Current", "success") }}</span>{% endif %}
+            </li>
+            {% endfor %}
+            {% if current_elsewhere %}
+            <li class="flex items-center gap-3 px-1 py-1 border border-dashed border-neutral-700/50 rounded">
+                <span class="text-xs font-bold text-neutral-400 w-5">–</span>
+                <span class="text-sm text-white flex-1 min-w-0 truncate">{{ current_elsewhere }} <span class="text-xs text-neutral-400">(not in this playlist: it changes when the display next checks in)</span></span>
+                <span aria-current="true">{{ badge("Current", "success") }}</span>
+            </li>
+            {% endif %}
+        </ol>
+        {% if current_at %}<p class="px-3 pb-2 m-0 text-xs text-neutral-400">Current: the last screen the display reported, {{ current_at | timeago }}.</p>{% endif %}
+        {% endif %}
+    {% endcall %}
+</div>
+
+{% call(part) section_card("Firmware", firmware.standing, "arrow-up-tray", firmware.tone) %}
+    {% if part == 'body' %}
+    <dl class="p-4 m-0 grid grid-cols-3 gap-x-4 text-sm">
+        <div class="min-w-0"><dt class="text-xs text-neutral-400">Runs</dt><dd class="m-0 text-white font-mono text-xs break-words">{{ firmware.runs }}</dd></div>
+        <div class="min-w-0"><dt class="text-xs text-neutral-400">Offered</dt><dd class="m-0 text-white font-mono text-xs break-words">{{ firmware.offered }}</dd></div>
+        <div><dt class="text-xs text-neutral-400">Updates over WiFi</dt><dd class="m-0 text-white">{{ "On" if firmware.auto_update else "Off" }}</dd></div>
+    </dl>
+    {% endif %}
+{% endcall %}
+
+{% call(part) section_card("Reports", "The last hour", "chart-bar", "neutral") %}
+    {% if part == 'body' %}
+    {% if readings %}
+    {% call data_table(wrapper_class="overflow-auto max-h-72") %}
+        <thead><tr>{{ th("When") }}{{ th("Screen") }}{{ th_right("WiFi") }}{{ th_right("Free memory") }}{{ th_right("Up for") }}{{ th("Errors") }}</tr></thead>
+        <tbody>
+        {% for r in readings %}
+        {% call table_row(loop.index) %}
+            {% call td() %}{{ r.time | timeago }}{% endcall %}
+            {% call td() %}{{ r.screen }}{% endcall %}
+            {% call td_mono() %}{{ r.wifi }}{% endcall %}
+            {% call td_mono() %}{{ r.free_heap }}{% endcall %}
+            {% call td_mono() %}{{ r.uptime }}{% endcall %}
+            {% call td() %}{{ r.errors }}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% else %}
+    <div class="p-4">{{ empty("No report in the last hour.") }}</div>
+    {% endif %}
+    {% endif %}
+{% endcall %}
+
+{# Its actions (docs/DESIGN.md §9): one card, a row each, what it does on the left and its button
+   on the right. A new key and a delete cannot be undone: press again to confirm (§8). #}
+{% call(part) section_card("Actions", "Turn it off, give it a new key, or delete it", "bolt") %}
+    {% if part == 'body' %}
+    <div class="action-rows">
+        {% if claimed %}
+        <form method="post" action="{{ toggle.url }}" class="action-row">
+            <div class="action-text">
+                <p class="action-title">{{ toggle.label }}</p>
+                <p class="action-note">{{ toggle.note }}</p>
+            </div>
+            {{ button(toggle.label, variant="secondary", type="submit", size="sm", icon_left="pause-circle" if toggle.label == "Turn off" else "play-circle") }}
+        </form>
+        {% endif %}
+        <form method="post" action="{{ key_url }}" class="action-row">
+            <div class="action-text">
+                <p class="action-title">New key</p>
+                <p class="action-note">Stops the key it holds: it registers again and shows a claim code. Claim it to bring it back on these settings.</p>
+            </div>
+            {{ arm_button("New key", icon_left="key", tone="warning") }}
+        </form>
+        <form method="post" action="{{ delete_url }}" class="action-row">
+            <div class="action-text">
+                <p class="action-title">Delete</p>
+                <p class="action-note">Removes the display and its reports. If it is still on, it registers again as a new display.</p>
+            </div>
+            {{ arm_button("Delete display", icon_left="trash", tone="danger") }}
+        </form>
+    </div>
+    {% endif %}
+{% endcall %}
+
+</div>
+{% endblock %}

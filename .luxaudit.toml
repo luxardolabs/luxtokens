@@ -1,0 +1,3 @@
+# luxaudit key — luxtokens dependency-CVE facts. Committed, not hidden.
+# luxaudit auto-detects the dependency source (poetry.lock). The advisory feed is fetched
+# LIVE each run. No [[ignore]] entries: a deferred vuln is the owner's call with a reason.

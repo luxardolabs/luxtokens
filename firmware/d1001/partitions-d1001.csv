@@ -1,0 +1,49 @@
+# ESP32-P4 32MB flash — dual-OTA partition table for D1001.
+#
+# Layout rationale
+# ----------------
+# The D1001 has 32MB onboard flash. ESPHome's default P4 layout uses one
+# big 16MB app slot with no OTA — fine for development, broken for fleet
+# rollouts. This table reserves dual 6MB app slots for app-rollback OTA
+# and leaves the rest of the flash unmapped (future SPIFFS for calibration
+# data, asset cache, IMU log buffer, etc — add a partition entry when
+# needed; existing partition offsets must not change or the bootloader's
+# OTA selection breaks).
+#
+# Sizing
+# ------
+# The firmware is about 4 MB, the WiFi radio's own firmware (d1001.yaml
+# update: radio_firmware, about 1.2 MB) included. 6 MB per slot leaves a
+# third free while still fitting a future SPIFFS partition in 32 MB.
+#
+# Alignment (ESP-IDF requirements)
+# --------------------------------
+#   * App partitions: 64 KB (0x10000) aligned. ota_1 at 0x610000 ✓.
+#   * Data partitions: 4 KB (0x1000) aligned.
+#   * Bootloader + partition table reserved: 0x0..0x9000.
+#   * IDF rollback (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y in
+#     eink-d1001.yaml's sdkconfig_options) requires both ota_0 and ota_1
+#     plus the otadata partition declared below.
+#
+# Offsets (must not change once devices ship)
+#   nvs       0x009000 .. 0x00F000   (24 KB)  WiFi creds + luxwx namespace
+#   otadata   0x00F000 .. 0x011000   ( 8 KB)  active-slot pointer
+#   <gap>     0x011000 .. 0x020000   (60 KB)  unused — app partitions must
+#                                              be 64 KB aligned, so we skip
+#                                              to the next alignment.
+#   ota_0     0x020000 .. 0x620000   ( 6 MB)  app slot A
+#   ota_1     0x620000 .. 0xC20000   ( 6 MB)  app slot B
+#   lxcfg     0xC20000 .. 0xC21000   ( 4 KB)  the install page's config block: the server's
+#                                              address (portal_input.h lxcfg_server)
+#   lxkeys    0xC21000 .. 0xC27000   (24 KB)  each server's id, key and claim (portal_input.h
+#                                              remember/recall): past the factory image, so a
+#                                              USB install keeps them while it blanks nvs
+#   <unused>  0xC27000 .. 0x2000000  (~20 MB) reserved for future
+
+# Name,        Type,  SubType,  Offset,    Size,      Flags
+nvs,           data,  nvs,      0x9000,    0x6000,
+otadata,       data,  ota,      0xF000,    0x2000,
+ota_0,         app,   ota_0,    0x20000,   0x600000,
+ota_1,         app,   ota_1,    0x620000,  0x600000,
+lxcfg,         data,  0x40,     0xC20000,  0x1000,
+lxkeys,        data,  nvs,      0xC21000,  0x6000,

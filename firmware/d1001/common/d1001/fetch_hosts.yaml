@@ -1,0 +1,48 @@
+# GET /api/v1/usage/hosts?span=<the span the page's buttons chose> (docs/API.md), read by answers.h
+# parse_hosts into hosts_read(), then paint_hosts. The page sorts and hides hosts itself
+# (host_view.h), so the read keeps the page's span, sort and hidden choices and replaces only what
+# the server answered. A failed read keeps the last charts and marks them stale.
+id: fetch_hosts
+mode: queued
+max_runs: 2
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string asked = host_span(hosts_read().asked_span);
+      std::string url = id(api_base) + "/api/v1/usage/hosts?span=" + asked;
+      auto failed = [](const std::string &why) {
+        hosts_read().stale = true;
+        hosts_read().loading = false;
+        id(log_error).execute("usage_fetch_failed", why);
+      };
+      // HOSTS_MAX hosts of six 6 h bands at 5-minute buckets are about 40 KB.
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 131072, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            failed(res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          HostsRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_hosts(env, fresh);
+          });
+          if (!parsed) {
+            failed("unreadable answer");
+            return;
+          }
+          HostsRead &read = hosts_read();
+          // A span button moved while this was read: the read it queued for that span paints.
+          if (host_span(read.asked_span) != asked) return;
+          read.hosts = std::move(fresh.hosts);
+          read.dropped = fresh.dropped;
+          read.span = fresh.span;
+          read.read_at = fresh.read_at;
+          read.stale = fresh.stale;
+          read.loading = false;
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_hosts).execute();
+      });

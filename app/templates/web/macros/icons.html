@@ -1,0 +1,48 @@
+{#
+    Icon Macros - Heroicons for LuxCapital templates.
+
+    Usage:
+        {% from "macros/icons.html" import icon %}
+#}
+
+
+{# ============================================================================
+   ICON - Inline a Heroicon (outline or solid) with currentColor styling.
+
+   Parameters:
+     - name: Heroicon name; append "-solid" for the solid variant
+     - class: Tailwind sizing/color classes (default "w-5 h-5")
+
+   Usage:
+     {{ icon('banknotes', 'w-8 h-8 text-brand-200') }}
+     {{ icon('check-circle-solid', 'w-4 h-4') }}
+   ============================================================================ #}
+
+{% macro icon(name, class="w-5 h-5") %}
+{#- Map Font Awesome alert icon names to Heroicon equivalents -#}
+{%- set icon_aliases = {
+    'snowflake': 'cloud',
+    'icicles': 'cloud',
+    'temperature-high': 'fire',
+    'temperature-low': 'cloud',
+    'wind': 'cloud',
+    'cloud-rain': 'cloud',
+    'cloud-showers-heavy': 'cloud',
+    'cloud-meatball': 'cloud',
+    'cloud-bolt': 'bolt',
+    'droplet': 'beaker',
+    'spray-can': 'beaker',
+    'virus': 'bug-ant',
+    'battery-quarter': 'battery-50',
+    'battery-empty': 'battery-0',
+    'wifi-slash': 'wifi'
+} -%}
+{#- Solid icons use "-solid" suffix (e.g., "check-circle-solid") -#}
+{%- set is_solid = name.endswith('-solid') -%}
+{%- set base_name = name.replace('-solid', '') if is_solid else name -%}
+{#- Apply alias mapping if exists -#}
+{%- set resolved_name = icon_aliases.get(base_name, base_name) -%}
+{%- set icon_dir = 'solid' if is_solid else 'outline' -%}
+{%- set icon_path = 'icons/hero/' ~ icon_dir ~ '/' ~ resolved_name ~ '.svg' -%}
+<span class="inline-flex items-center justify-center shrink-0 [&>svg]:w-full [&>svg]:h-full {{ class }}" aria-hidden="true">{%- include icon_path ignore missing -%}</span>
+{%- endmacro %}

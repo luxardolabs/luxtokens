@@ -1,0 +1,123 @@
+# Refreshes the chrome of the visible D1001 page: the WiFi and battery
+# glyphs, the clock, and the error status pill (status_line.h). The device
+# (base-d1001.yaml) and the host simulator (d1001-host.yaml) run it every
+# second.
+#
+# Every page has the same slots; this table names them per active_screen:
+# the setup and status pages (1-11) in their top bar (chrome_header.yaml,
+# where the clock shows the date and time), the usage screens (12-24) in
+# theirs (web_top.yaml, where the clock stays hidden behind the live marker).
+id: refresh_chrome
+mode: single
+then:
+  - lambda: |-
+      struct Chrome {
+        int screen;
+        lv_obj_t *wifi, *battery, *clock, *status;
+      };
+      const Chrome pages[] = {
+        { 1,  id(setup_wifi_lbl),    id(setup_battery_lbl),    id(setup_date_lbl),    id(setup_status_lbl) },
+        { 3,  id(claim_wifi_lbl),    id(claim_battery_lbl),    id(claim_date_lbl),    id(claim_status_lbl) },
+        { 5,  id(firmware_wifi_lbl), id(firmware_battery_lbl), id(firmware_date_lbl), id(firmware_status_lbl) },
+        { 6,  id(reset_wifi_lbl),    id(reset_battery_lbl),    id(reset_date_lbl),    id(reset_status_lbl) },
+        { 7,  id(recon_wifi_lbl),    id(recon_battery_lbl),    id(recon_date_lbl),    id(recon_status_lbl) },
+        { 9,  id(authfail_wifi_lbl), id(authfail_battery_lbl), id(authfail_date_lbl), id(authfail_status_lbl) },
+        { 10, id(notfound_wifi_lbl), id(notfound_battery_lbl), id(notfound_date_lbl), id(notfound_status_lbl) },
+        { 11, id(lowbat_wifi_lbl),   id(lowbat_battery_lbl),   id(lowbat_date_lbl),   id(lowbat_status_lbl) },
+        { 12, id(hd_wifi),           id(hd_battery),           id(hd_clock),          id(hd_status) },
+        { 13, id(ss_wifi),           id(ss_battery),           id(ss_clock),          id(ss_status) },
+        { 14, id(rq_wifi),           id(rq_battery),           id(rq_clock),          id(rq_status) },
+        { 15, id(ta_wifi),           id(ta_battery),           id(ta_clock),          id(ta_status) },
+        { 16, id(tb_wifi),           id(tb_battery),           id(tb_clock),          id(tb_status) },
+        { 17, id(bd_wifi),           id(bd_battery),           id(bd_clock),          id(bd_status) },
+        { 18, id(hs_wifi),           id(hs_battery),           id(hs_clock),          id(hs_status) },
+        { 19, id(tr_wifi),           id(tr_battery),           id(tr_clock),          id(tr_status) },
+        { 20, id(wh_wifi),           id(wh_battery),           id(wh_clock),          id(wh_status) },
+        { 21, id(sp_wifi),           id(sp_battery),           id(sp_clock),          id(sp_status) },
+        { 22, id(nw_wifi),           id(nw_battery),           id(nw_clock),          id(nw_status) },
+        { 23, id(mo_wifi),           id(mo_battery),           id(mo_clock),          id(mo_status) },
+        { 24, id(dy_wifi),           id(dy_battery),           id(dy_clock),          id(dy_status) },
+        { 25, id(ck_wifi),           id(ck_battery),           id(ck_clock),          id(ck_status) },
+      };
+      const Chrome *page = nullptr;
+      for (const auto &c : pages) {
+        if (c.screen == id(active_screen)) page = &c;
+      }
+      if (page == nullptr) return;
+
+      // A label is set only when its text changes: setting it redraws it, every second here.
+      auto set = [](lv_obj_t *o, const char *s) {
+        if (std::strcmp(s, lv_label_get_text(o)) != 0) lv_label_set_text(o, s);
+      };
+      if (id(luxtokens_d1001_WiFi_Signal).has_state()) {
+        set(page->wifi, luxwx_status::wifi_glyph(id(luxtokens_d1001_WiFi_Signal).state));
+      }
+      if (id(luxtokens_d1001_battery_voltage).has_state()) {
+        set(page->battery, luxwx_status::battery_glyph(id(luxtokens_d1001_battery_voltage).state));
+      }
+
+      // Clock, in the tz_offset do_fetch_config stores (minutes, biased by
+      // +720 so an unset 0 reads as UTC). The host has no NVS: UTC there.
+      auto now = id(ntp).now();
+      if (now.is_valid()) {
+        #ifdef USE_HOST
+        uint32_t tz_biased = 0;
+        #else
+        uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+        #endif
+        int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+        ESPTime local = ESPTime::from_epoch_utc(now.timestamp + tz_off * 60);
+        // OVERVIEW's header shows the time only; the other pages the date too. The clock's form is
+        // the config's time_format (usage_format.h clock_text).
+        std::string clock = luxtokens_ui::clock_text(local.hour, local.minute);
+        if (page->screen != 0) {
+          clock = local.strftime("%b") + " " + std::to_string(local.day_of_month) + " \u00B7 " + clock;
+        }
+        set(page->clock, clock.c_str());
+      }
+
+      // The RECONNECTING page names the network it is trying. saved_ssid
+      // changes after boot (state_machine re-reads it once ESPHome has its
+      // WiFi preferences), so it is read on every tick.
+      if (page->screen == 7) {
+        set(id(reconnecting_ssid_lbl), id(saved_ssid).c_str());
+      }
+      // The status pages' network names (up to 32 characters) stay on one line, ending in "...".
+      static bool lined = false;
+      if (!lined) {
+        lined = true;
+        for (lv_obj_t *o : {id(reconnecting_ssid_lbl), id(setup_ssid_lbl), id(wifi_auth_ssid_lbl),
+                            id(wifi_notfound_ssid_lbl), id(wifi_auth_ap_ssid_lbl), id(wifi_notfound_ap_ssid_lbl)}) {
+          luxtokens_ui::one_line(o);
+        }
+      }
+
+      // Status pill: hidden with no error; amber "Retrying: ..." or red
+      // "Needs action: ...". Written to every page's pill, so a page swap
+      // shows it at once; only when it changed, so nothing redraws idle.
+      static unsigned shown_version = 0;
+      static bool first = true;
+      const auto &s = luxwx_status::state();
+      if (first || s.version != shown_version) {
+        first = false;
+        shown_version = s.version;
+        lv_color_t bg = lv_color_hex(s.action ? 0xD50000 : 0xFFB300);
+        lv_color_t fg = lv_color_hex(s.action ? 0xFFFFFF : 0x000000);
+        for (const auto &c : pages) {
+          if (s.text.empty()) {
+            lv_obj_set_hidden(c.status, true);
+            continue;
+          }
+          lv_label_set_text(c.status, s.text.c_str());
+          lv_obj_set_style_bg_color(c.status, bg, LV_PART_MAIN);
+          lv_obj_set_style_text_color(c.status, fg, LV_PART_MAIN);
+          lv_obj_set_hidden(c.status, false);
+        }
+        // The pill and the SSID share the RECONNECTING footer's center.
+        if (s.text.empty()) {
+          lv_obj_set_hidden(id(reconnecting_ssid_lbl), false);
+        } else {
+          lv_obj_set_hidden(id(reconnecting_ssid_lbl), true);
+        }
+        lv_label_set_text(id(error_history_lbl), luxwx_status::history_text().c_str());
+      }

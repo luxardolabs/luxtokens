@@ -1,0 +1,224 @@
+# Paint TODAY BY (page_breakdown.yaml) from breakdown_read() (fetch_breakdown fills it) and the
+# palette: the toggle with the shown dimension filled; the donut of the day's spend, square to the
+# body's height, with the total in its middle (breakdown_view.h donut_view, donut_chart.h); beside
+# it a row per value, largest first (its slice's swatch, its label, spend and share); and the open
+# detail, if any. A tap on a row opens its detail; the detail follows its row by label and closes
+# when the row has gone.
+id: paint_breakdown
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      PaintTiming pt(millis());
+      BreakdownRead &read = breakdown_read();
+      const std::string &pal = id(palette_json);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t page_bg = colour(pal, "bg", 0x0d1014);
+      uint32_t track = colour(pal, "track", line);
+      uint32_t m[6] = {track,
+                       colour(pal, "m-1", 0xe8a54b), colour(pal, "m-2", 0x6fc3ea),
+                       colour(pal, "m-3", 0x9be08b), colour(pal, "m-4", 0xc670c0),
+                       colour(pal, "m-5", 0x7d8a98)};
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+
+      // The list's rows: swatch, label, spend, share, each a clickable strip. The columns are sized
+      // from the rows on every paint (columns.h fit_columns): the label elastic, the rest their text.
+      static const int BARS = (int)BREAKDOWN_BARS;
+      static const lv_coord_t MIN_PITCH = 34;
+      struct RowWidgets { lv_obj_t *strip, *rule, *swatch, *label, *usd, *pct; };
+      static RowWidgets rows_w[BARS];
+      static std::string row_label[BARS];
+      static DonutChart *donut = nullptr;
+      if (donut == nullptr) {
+        donut = donut_make(id(bd_donut));
+        const lv_font_t *text_f = id(font_web_text)->get_lv_font();
+        const lv_font_t *mono_f = id(font_web_mono)->get_lv_font();
+        for (int r = 0; r < BARS; r++) {
+          RowWidgets &w = rows_w[r];
+          w.strip = lv_obj_create(id(bd_bars));
+          lv_obj_remove_style_all(w.strip);
+          lv_obj_set_size(w.strip, laid_out_width(id(bd_bars)), MIN_PITCH);
+          lv_obj_set_scrollable(w.strip, false);
+          lv_obj_set_clickable(w.strip, true);
+          lv_obj_add_event_cb(w.strip, [](lv_event_t *e) {
+            int r = (int)(intptr_t)lv_event_get_user_data(e);
+            if (row_label[r].empty()) return;
+            luxtokens_ui::breakdown_read().detail_label = row_label[r];
+            id(paint_breakdown).execute();
+          }, LV_EVENT_CLICKED, (void *)(intptr_t)r);
+          auto cell = [&](const lv_font_t *f, bool right) {
+            lv_obj_t *l = lv_label_create(w.strip);
+            lv_obj_set_style_text_font(l, f, 0);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+            one_line(l);
+            lv_obj_set_style_text_align(l, right ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+            lv_obj_set_clickable(l, false);
+            return l;
+          };
+          // The rule above a row, as the web page's .rows tables draw between their rows.
+          w.rule = lv_obj_create(w.strip);
+          lv_obj_remove_style_all(w.rule);
+          lv_obj_set_style_bg_opa(w.rule, LV_OPA_COVER, 0);
+          lv_obj_set_clickable(w.rule, false);
+          w.swatch = lv_obj_create(w.strip);
+          lv_obj_remove_style_all(w.swatch);
+          lv_obj_set_size(w.swatch, 16, 16);
+          lv_obj_set_style_radius(w.swatch, 4, 0);
+          lv_obj_set_style_bg_opa(w.swatch, LV_OPA_COVER, 0);
+          lv_obj_set_clickable(w.swatch, false);
+          w.label = cell(text_f, false);
+          w.usd = cell(mono_f, true);
+          w.pct = cell(mono_f, true);
+        }
+      }
+      const DetailPanel detail = {id(bd_detail), id(bd_detail_title), id(bd_detail_close), id(bd_detail_keys),
+                                  id(bd_detail_values), id(bd_detail_rule), id(bd_detail_list_h),
+                                  {id(bd_detail_list_0), id(bd_detail_list_1), id(bd_detail_list_2), id(bd_detail_list_3)} };
+
+      // The page and its dim text carry the theme's styles (style_definitions.yaml th_*).
+      detail_colours(detail, {colour(pal, "panel", 0x141920), colour(pal, "line", 0x222a33), text, dim});
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      live_paint(id(bd_live), live_marker(read.read_at, read.stale, tz_off), read.stale, colour(pal, "ok", 0x4fc08d), warn);
+
+      // The toggle: the shown dimension filled as .on (theme_styles.h paint_choice).
+      std::string by = breakdown_dim(read.by);
+      lv_obj_t *buttons[7] = {id(bd_dim_0), id(bd_dim_1), id(bd_dim_2), id(bd_dim_3), id(bd_dim_4), id(bd_dim_5), id(bd_dim_6)};
+      lv_obj_t *labels[7] = {id(bd_dim_0_lbl), id(bd_dim_1_lbl), id(bd_dim_2_lbl), id(bd_dim_3_lbl), id(bd_dim_4_lbl), id(bd_dim_5_lbl),
+                             id(bd_dim_6_lbl)};
+      const ThemeColours tc = theme_colours(pal);
+      for (int i = 0; i < 7; i++) paint_choice(buttons[i], labels[i], by == BREAKDOWN_DIMS[i], tc);
+
+      auto lines = bar_lines(read.rows, BREAKDOWN_BARS);
+      if (lines.empty()) {
+        std::string why = read.loading ? "reading " + by + "…" : std::string("no spend yet today");
+        lv_label_set_text(id(bd_empty), why.c_str());
+        lv_obj_set_hidden(id(bd_empty), false);
+      } else {
+        lv_obj_set_hidden(id(bd_empty), true);
+      }
+      static const lv_coord_t LIST_GAP = 40;
+      lv_obj_update_layout(id(bd_main));
+      const lv_coord_t body_w = lv_obj_get_width(id(bd_main)), body_h = lv_obj_get_height(id(bd_main));
+      // The list's type, as large as each row's height leaves room for (breakdown_view.h
+      // list_size): a name at 26 px and its spend at 40, both at 26, or both at 20.
+      const ListSize size = list_size(lines.size(), body_h);
+      const bool small = size == LIST_SMALL;
+      const lv_font_t *label_f = small ? id(font_web_text)->get_lv_font() : id(font_label)->get_lv_font();
+      const lv_font_t *usd_f = size == LIST_LARGE ? id(font_fig_md)->get_lv_font()
+                               : small ? id(font_web_mono)->get_lv_font() : id(font_fig_sm)->get_lv_font();
+      const lv_font_t *pct_f = small ? id(font_web_mono)->get_lv_font() : id(font_fig_sm)->get_lv_font();
+      const lv_coord_t swatch = size == LIST_LARGE ? 24 : small ? 14 : 18;
+      for (int r = 0; r < BARS; r++) {
+        lv_obj_set_style_text_font(rows_w[r].label, label_f, 0);
+        lv_obj_set_style_text_font(rows_w[r].usd, usd_f, 0);
+        lv_obj_set_style_text_font(rows_w[r].pct, pct_f, 0);
+        one_line(rows_w[r].label);
+        one_line(rows_w[r].usd);
+        one_line(rows_w[r].pct);
+        lv_obj_set_size(rows_w[r].swatch, swatch, swatch);
+      }
+      // The columns: swatch, label (elastic), spend, share.
+      int content[4] = {swatch, 0, 0, 0};
+      for (size_t r = 0; r < lines.size() && (int)r < BARS; r++) {
+        content[1] = std::max(content[1], (int)text_width(rows_w[0].label, lines[r].label));
+        content[2] = std::max(content[2], (int)text_width(rows_w[0].usd, lines[r].usd));
+        content[3] = std::max(content[3], (int)text_width(rows_w[0].pct, lines[r].pct));
+      }
+      // The body: the list as wide as its rows need, the donut as large as the rest allows, up to
+      // the body's height (breakdown_view.h donut_side), and both one height, top and bottom level.
+      int list_need = content[0] + content[1] + content[2] + content[3] + 3 * COLUMN_GAP;
+      const lv_coord_t side = (lv_coord_t)donut_side(body_w, body_h, list_need, LIST_GAP);
+      const lv_coord_t box_y = (body_h - side) / 2;
+      lv_obj_set_size(id(bd_donut), side, side);
+      lv_obj_set_pos(id(bd_donut), 0, box_y);
+      lv_obj_set_pos(id(bd_bars), side + LIST_GAP, box_y);
+      lv_obj_set_size(id(bd_bars), body_w - side - LIST_GAP, side);
+
+      // The donut, drawn once into its picture (a paint of the same slices keeps it) and swept in
+      // as the page comes up and as it changes to another split, and the total in its middle. While
+      // another split is read, the ring is its track and no total.
+      DonutView dv = donut_view(read.rows);
+      DonutInput din;
+      din.back = page_bg;
+      din.track = track;
+      for (const DonutSlice &s : dv.slices) {
+        din.fractions.push_back((float)s.fraction);
+        din.colours.push_back(m[s.colour]);
+      }
+      static std::string painted_by;
+      donut_paint(donut, din, entering() || by != painted_by);
+      donut_start(donut);
+      painted_by = by;
+      pt.mark("donut", millis());
+      bool none = read.rows.empty();
+      // The total across the ring's hole, compact when the day's spend runs past it (label_fit).
+      const lv_coord_t hole = (lv_coord_t)((side - 2) * (1.0f - DONUT_RING)) - 40;
+      label_fit(id(bd_total), none ? std::string() : dv.total, hole);
+      lv_label_set_text(id(bd_total_cap), none ? "" : "today");
+
+      int cx[4], cw[4];
+      const lv_coord_t list_w = body_w - side - LIST_GAP;
+      fit_columns(content, 4, 1, list_w, COLUMN_GAP, COLUMN_MIN_ELASTIC, cx, cw);
+      // The rows as bands filling the list's height, the donut's top to its bottom, a rule between
+      // two rows. In a row the name, the spend and the share sit on one baseline, the largest
+      // centred in the row (a label's baseline is its line height less the font's base_line).
+      Bands band = side_bands(side, (int)lines.size(), MIN_PITCH, 0, 0);
+      const lv_coord_t pitch = band.pitch;
+      auto ascent = [](const lv_font_t *f) { return (lv_coord_t)(lv_font_get_line_height(f) - f->base_line); };
+      const lv_coord_t big = std::max(ascent(label_f), ascent(usd_f));
+      const lv_coord_t base = pitch / 2 + big / 2;
+      for (int r = 0; r < BARS; r++) {
+        RowWidgets &w = rows_w[r];
+        lv_obj_set_pos(w.strip, 0, r * pitch);
+        lv_obj_set_size(w.strip, list_w, pitch);
+        lv_obj_set_size(w.rule, list_w, 1);
+        lv_obj_set_pos(w.rule, 0, 0);
+        lv_obj_set_style_bg_color(w.rule, lv_color_hex(line), 0);
+        lv_obj_set_hidden(w.rule, r == 0);
+        // The swatch on the middle of the name's lowercase letters (about 0.37 of its ascent).
+        lv_obj_set_pos(w.swatch, cx[0], base - ascent(label_f) * 37 / 100 - swatch / 2);
+        lv_obj_set_width(w.label, cw[1]);
+        lv_obj_set_pos(w.label, cx[1], base - ascent(label_f));
+        lv_obj_set_width(w.usd, cw[2]);
+        lv_obj_set_pos(w.usd, cx[2], base - ascent(usd_f));
+        lv_obj_set_width(w.pct, cw[3]);
+        lv_obj_set_pos(w.pct, cx[3], base - ascent(pct_f));
+        if ((size_t)r >= lines.size()) {
+          lv_obj_set_hidden(w.strip, true);
+          row_label[r].clear();
+          continue;
+        }
+        const BarLine &b = lines[r];
+        lv_obj_set_hidden(w.strip, false);
+        row_label[r] = b.more ? "" : read.rows[r].label;
+        lv_label_set_text(w.label, b.label.c_str());
+        label_fit(w.usd, b.usd, cw[2]);
+        lv_label_set_text(w.pct, b.pct.c_str());
+        paint(w.label, b.more ? dim : text);
+        paint(w.usd, b.more ? dim : text);
+        paint(w.pct, dim);
+        // Each row's swatch in its slice's colour; the closing line, inside "other", too.
+        lv_obj_set_style_bg_color(w.swatch, lv_color_hex(m[b.more ? DONUT_OTHER_COLOUR : b.colour]), 0);
+      }
+
+      int open = read.detail_label.empty() ? -1 : find_bar(read.rows, read.detail_label);
+      if (open < 0) {
+        read.detail_label.clear();
+        detail_hide(detail);
+      } else {
+        std::string title = "TODAY BY " + by;
+        for (char &c : title) c = (char)toupper((unsigned char)c);
+        std::string list[4];
+        detail_show(detail, title, bar_detail(read.rows, by, (size_t)open), nullptr, list);
+      }
+      pt.mark("rows", millis());
+      ESP_LOGD("paint", "%s", pt.line(id(active_screen), millis()).c_str());
+  - lvgl.update:

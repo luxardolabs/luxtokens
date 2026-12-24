@@ -1,0 +1,83 @@
+# The LVGL styles every page shares, for the device (d1001.yaml) and the simulator (d1001-host.yaml).
+#
+# flat: no corner radius and no shadow (bands, rules, layout boxes).
+# cell_grouped: rounded, no shadow, for a cell in a tight row (the claim code's six cells), where
+#   each cell's own shadow would land in the gap between cells.
+# header_band, footer_band: the onboarding pages' chrome bands, flat.
+#
+# th_*: the theme, one style per role on every page, the usage and the status ones. Each holds Ember dark until GET /config's
+# palette arrives; theme_styles.h apply_theme sets them all from the palette at once, and every
+# widget that carries one repaints. A widget names its role here, never a colour of its own.
+#   th_page  a usage page's background (bg; in a dark theme its top tinted with the accent)
+#   th_rule  a rule or a filled band (line)
+#   th_dim   a title, a section head, an aside, a caption, the WiFi and battery glyphs (dim)
+#   th_text  a figure or a row's text (text)
+#   th_accent, th_accent_2  the brand mark's bars (accent, accent-2), filled
+#   th_accent_text  a status page's icon or figure in the accent (text)
+#   th_warn_text    a status page's warning icon or name (warn, text)
+#   th_on_accent_text  a label on an accent fill (the page's colour, as a chosen button's)
+#   th_outline  an outlined field or button's edge (line), as the web page's outlined fields
+#   th_panel    a filled key or list (panel), unedged
+#   th_card  a card (panel, edged; in a dark theme edged in the accent and haloed)
+#   th_glow  a bar or the brand mark: haloed in the accent in a dark theme, plain in a light one
+- id: flat
+  radius: 0
+  shadow_width: 0
+  shadow_opa: TRANSP
+- id: cell_grouped
+  radius: 16
+  shadow_width: 0
+  shadow_opa: TRANSP
+- id: header_band
+  radius: 0
+  shadow_width: 0
+  shadow_opa: TRANSP
+- id: footer_band
+  radius: 0
+  shadow_width: 0
+  shadow_opa: TRANSP
+- id: th_page
+  bg_opa: COVER
+  bg_color: 0x392e1f
+  bg_grad_color: 0x0d1014
+  bg_grad_dir: VER
+  bg_main_stop: 0
+  bg_grad_stop: 36
+- id: th_rule
+  bg_opa: COVER
+  bg_color: 0x222a33
+- id: th_dim
+  text_color: 0x7d8a98
+- id: th_text
+  text_color: 0xd6dde5
+- id: th_accent
+  bg_opa: COVER
+  bg_color: 0xe8a54b
+- id: th_accent_2
+  bg_opa: COVER
+  bg_color: 0xfd9189
+- id: th_accent_text
+  text_color: 0xe8a54b
+- id: th_warn_text
+  text_color: 0xe0675a
+- id: th_on_accent_text
+  text_color: 0x0d1014
+- id: th_outline
+  border_color: 0x222a33
+- id: th_panel
+  bg_opa: COVER
+  bg_color: 0x141920
+- id: th_card
+  bg_opa: COVER
+  bg_color: 0x141920
+  border_width: 2
+  border_color: 0x6d593c
+  radius: 8
+  shadow_width: 22
+  shadow_spread: -6
+  shadow_color: 0xe8a54b
+  shadow_opa: 24%
+- id: th_glow
+  shadow_width: 8
+  shadow_color: 0xe8a54b
+  shadow_opa: 35%

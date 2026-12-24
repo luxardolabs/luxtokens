@@ -1,0 +1,117 @@
+# active_screen == 18 — HOSTS: the web page's "hosts" section as a whole screen at web density
+# (panel.html: the time frame and sort buttons, the show/hide button of each host, the legend, then
+# a row per shown host with its CPU (user, system, iowait) and memory (used, cache, swap) over the
+# span, each with its latest figure and size). paint_hosts fills it from hosts_read() (host_view.h,
+# area_chart.h); a span button reads that span again (fetch_hosts).
+#
+# Ember dark until paint_hosts repaints from the palette GET /config sends.
+id: hosts_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: hs, title: "HOSTS", aside: "cpu · mem, last 6h" } }
+
+  # The body: the buttons' line, the legend over the charts' columns, and the hosts' rows taking the
+  # rest of the page.
+  - obj:
+      id: hs_body
+      align: TOP_LEFT
+      x: 12
+      y: 70
+      width: 1256
+      height: 698
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 8
+      widgets:
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+              flex_align_cross: CENTER
+            widgets:
+              # The time frame and sort buttons, as the web page's host-controls-start.
+              - obj:
+                  id: hs_controls
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    pad_column: 6
+                  widgets:
+                    - !include { file: web_choice.yaml, vars: { id: hs_span_0, text: "1h", action: "luxtokens_ui::hosts_pick_span(\"1h\"); id(paint_hosts).execute(); id(fetch_hosts).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: hs_span_1, text: "3h", action: "luxtokens_ui::hosts_pick_span(\"3h\"); id(paint_hosts).execute(); id(fetch_hosts).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: hs_span_2, text: "6h", action: "luxtokens_ui::hosts_pick_span(\"6h\"); id(paint_hosts).execute(); id(fetch_hosts).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: hs_span_3, text: "12h", action: "luxtokens_ui::hosts_pick_span(\"12h\"); id(paint_hosts).execute(); id(fetch_hosts).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: hs_span_4, text: "24h", action: "luxtokens_ui::hosts_pick_span(\"24h\"); id(paint_hosts).execute(); id(fetch_hosts).execute();" } }
+                    - obj: { width: 18, height: 1, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat }
+                    - !include { file: web_choice.yaml, vars: { id: hs_sort_0, text: "name", action: "luxtokens_ui::hosts_read().sort = \"name\"; id(paint_hosts).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: hs_sort_1, text: "cpu", action: "luxtokens_ui::hosts_read().sort = \"cpu\"; id(paint_hosts).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: hs_sort_2, text: "mem", action: "luxtokens_ui::hosts_read().sort = \"mem\"; id(paint_hosts).execute();" } }
+              # The show/hide button of each host, in name order, as host-toggles: paint_hosts makes
+              # the buttons and lays them out in a row (ESPHome takes a flex layout only with widgets
+              # listed).
+              - obj:
+                  id: hs_toggles
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+        # A paint area: the legends, each placed by paint_hosts over its chart's column.
+        - obj:
+            id: hs_legends
+            width: 100%
+            height: 30
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - label: { id: hs_legend_cpu, text: "", align: TOP_LEFT, x: 128, y: 0, text_font: font_web_text, recolor: true, styles: th_dim }
+              - label: { id: hs_legend_mem, text: "", align: TOP_LEFT, x: 688, y: 0, text_font: font_web_text, recolor: true, styles: th_dim }
+        # A paint area: paint_hosts lays the hosts' rows out in it, sharing its height
+        # (host_row_layout), and their columns across its width (host_columns).
+        - obj:
+            id: hs_rows
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - label: { id: hs_empty, text: "", hidden: true, align: TOP_LEFT, x: 0, y: 6, text_font: font_web_text, styles: th_dim }
+              - !include { file: web_host_row.yaml, vars: { n: 0, y: 0 } }
+              - !include { file: web_host_row.yaml, vars: { n: 1, y: 68 } }
+              - !include { file: web_host_row.yaml, vars: { n: 2, y: 136 } }
+              - !include { file: web_host_row.yaml, vars: { n: 3, y: 204 } }
+              - !include { file: web_host_row.yaml, vars: { n: 4, y: 272 } }
+              - !include { file: web_host_row.yaml, vars: { n: 5, y: 340 } }
+              - !include { file: web_host_row.yaml, vars: { n: 6, y: 408 } }
+              - !include { file: web_host_row.yaml, vars: { n: 7, y: 476 } }
+              - !include { file: web_host_row.yaml, vars: { n: 8, y: 544 } }

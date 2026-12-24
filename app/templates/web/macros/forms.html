@@ -1,0 +1,130 @@
+{#
+    Form Macros - Form inputs and controls (the fleet library, from luxcapital).
+
+    Usage:
+        {% from "macros/forms.html" import input, select, checkbox, post_button %}
+#}
+
+{% from "macros/icons.html" import icon %}
+{% from "macros/buttons.html" import button %}
+
+
+{# ============================================================================
+   FILTER LABEL - Branded chip label for filter/selector controls
+
+   Usage:
+   {{ filter_label('Period:') }}
+   {{ filter_label('Category:') }}
+   {{ filter_label('Time Range:') }}
+   ============================================================================ #}
+
+{# ============================================================================
+   FIELDS - every text field and dropdown is one outlined box (gtm's outlined_text and
+   outlined_select, app/templates/web/macros/forms.html, in this app's theme colours): with a
+   label, a <fieldset> whose <legend> sits in the border (the browser cuts the line for it, on
+   any background) and focus colours the outline and the label; without one, the same box with
+   no legend. The box and the field inside share the theme's field surface; the field is
+   borderless. Both macros spell the same classes out (the contrast tests read them).
+   ============================================================================ #}
+
+{% macro input(name, label=none, type="text", value="", placeholder="", required=false, help=none, class="", icon_left=none, autocomplete=none, autofocus=false, id=none, step=none, min=none, max=none, maxlength=none, code=false, disabled=false) %}
+{% set field_id = id or name %}
+<fieldset class="group block border border-solid border-neutral-400 rounded-lg bg-surface-900 m-0 transition-colors focus-within:border-brand-400 field-box {{ 'px-3 pt-0 pb-0.5' if label else 'px-3' }}">
+{% if label %}
+    <legend class="text-xs font-medium text-neutral-300 px-1 ml-1 leading-none group-focus-within:text-brand-300 transition-colors"><label for="{{ field_id }}">{{ label }}</label>{% if required %}<span class="text-red-400">*</span>{% endif %}</legend>
+{% endif %}
+<div class="relative">
+    {% if icon_left %}
+    <div class="absolute inset-y-0 left-0 flex items-center pointer-events-none">
+        {{ icon(icon_left, 'w-4 h-4 text-neutral-400') }}
+    </div>
+    {% endif %}
+    {# A number input steps by `step` (default "any"): with none the browser steps by 1 from the
+       value attribute, so 1234.56 over a stored 0.0, or 0.40 over 0.35, is refused unsent. #}
+    <input type="{{ type }}"
+           name="{{ name }}"
+           id="{{ field_id }}"
+           value="{{ value }}"
+           {% if type == "number" %}step="{{ step or 'any' }}"{% endif %}
+           {% if min is not none %}min="{{ min }}"{% endif %}
+           {% if max is not none %}max="{{ max }}"{% endif %}
+           {% if maxlength %}maxlength="{{ maxlength }}"{% endif %}
+           {% if code %}spellcheck="false" autocapitalize="characters"{% endif %}
+           placeholder="{{ placeholder }}"
+           {% if required %}required{% endif %}
+           {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+           {% if autofocus %}autofocus{% endif %}
+           {% if disabled %}disabled{% endif %}
+           class="block w-full bg-surface-900 border-0 text-sm text-fg placeholder-neutral-400 focus:ring-0 py-2 {% if icon_left %}pl-7{% endif %} {{ class }}">
+</div>
+</fieldset>
+{% if help %}
+<p class="mt-1 pl-1 text-xs text-neutral-400">{{ help }}</p>
+{% endif %}
+{% endmacro %}
+
+{% macro file_input(name, accept=none, required=false, class="") %}
+<input type="file"
+       name="{{ name }}"
+       id="{{ name }}"
+       {% if accept %}accept="{{ accept }}"{% endif %}
+       {% if required %}required{% endif %}
+       class="text-sm text-neutral-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-brand-300 file:text-surface-900 hover:file:brightness-110 {{ class }}">
+{% endmacro %}
+
+{% macro inline_form(action, name, value="", type="number", step="0.01", min=none, max=none, placeholder="", width="w-20", btn_icon="check", btn_title="Save", method="post") %}
+<form method="{{ method }}" action="{{ action }}" class="inline-flex items-center gap-1.5">
+    <input type="{{ type }}" name="{{ name }}" value="{{ value }}" step="{{ step }}"
+           {% if min is not none %}min="{{ min }}"{% endif %}
+           {% if max is not none %}max="{{ max }}"{% endif %}
+           {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+           class="{{ width }} px-2 py-1.5 rounded-md text-fg text-sm tabular-nums text-right bg-surface-900/80 border border-solid border-neutral-400 focus:ring-2 focus:ring-brand-300/50">
+    {{ button('', variant='icon-square-primary', icon_left=btn_icon, title=btn_title, type='submit') }}
+</form>
+{% endmacro %}
+
+{# One button that POSTs to `action` with no fields: an action whose server side writes (even a
+   refresh of stored data) is never a GET link (fw.state_changing_get). A download works the
+   same: the browser saves the attachment the POST returns. #}
+{% macro post_button(action, label, variant="secondary", icon_left=none, size="sm") %}
+<form method="post" action="{{ action }}" class="inline-flex">
+    {{ button(label, variant=variant, icon_left=icon_left, size=size, type='submit') }}
+</form>
+{% endmacro %}
+
+{% macro select(name, options, label=none, value="", required=false, help=none, class="", id=none, hx_get=none, hx_post=none, hx_target=none, hx_swap=none, hx_trigger=none, disabled=false) %}
+{% set field_id = id if id else name %}
+<fieldset class="group block border border-solid border-neutral-400 rounded-lg bg-surface-900 m-0 transition-colors focus-within:border-brand-400 field-box {{ 'px-3 pt-0 pb-0.5' if label else 'px-3' }}">
+{% if label %}
+    <legend class="text-xs font-medium text-neutral-300 px-1 ml-1 leading-none group-focus-within:text-brand-300 transition-colors"><label for="{{ field_id }}">{{ label }}</label>{% if required %}<span class="text-red-400">*</span>{% endif %}</legend>
+{% endif %}
+<select name="{{ name }}"
+        id="{{ field_id }}"
+        {% if required %}required{% endif %}
+        {% if hx_get %}hx-get="{{ hx_get }}"{% endif %}
+        {% if hx_post %}hx-post="{{ hx_post }}"{% endif %}
+        {% if hx_target %}hx-target="{{ hx_target }}"{% endif %}
+        {% if hx_swap %}hx-swap="{{ hx_swap }}"{% endif %}
+        {% if hx_trigger %}hx-trigger="{{ hx_trigger }}"{% endif %}
+        {% if disabled %}disabled{% endif %}
+        class="block w-full bg-surface-900 border-0 text-sm text-fg placeholder-neutral-400 focus:ring-0 py-2 pr-6 {{ class }}">
+    {% for opt in options %}
+    <option value="{{ opt.value }}" {% if opt.value == value %}selected{% endif %}>
+        {{ opt.label }}
+    </option>
+    {% endfor %}
+</select>
+</fieldset>
+{% if help %}
+<p class="mt-1 pl-1 text-xs text-neutral-400">{{ help }}</p>
+{% endif %}
+{% endmacro %}
+
+{# A checkbox with its label beside it, in the fields' colours. `checked` ticks it. #}
+{% macro checkbox(name, label, checked=false, value="1", class="") %}
+<label class="inline-flex items-center gap-2 text-sm text-fg {{ class }}">
+    <input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}
+           class="h-4 w-4 accent-brand-300 focus:ring-2 focus:ring-brand-400 focus:ring-offset-0">
+    <span>{{ label }}</span>
+</label>
+{% endmacro %}

@@ -1,0 +1,11 @@
+# A tap on the top bar's gear (chrome.h): the display panel (modal_settings.yaml), filled from the
+# last config (settings_fill), its save line cleared, over everything on the top layer, the chrome
+# included. While it is open the rotation holds (rotation_tick.yaml).
+id: settings_open
+mode: restart
+then:
+  - lambda: |-
+      lv_label_set_text(id(settings_status_lbl), "");
+      lv_obj_move_foreground(id(settings_modal));
+  - script.execute: settings_fill
+  - lvgl.widget.show: settings_modal

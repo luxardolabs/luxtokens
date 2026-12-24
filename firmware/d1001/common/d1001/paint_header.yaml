@@ -1,0 +1,122 @@
+# Paint HEADER (page_header.yaml) from the usage_* globals fetch_overview fills and the palette:
+# the web page's Today header, its figures, formats and colours (panel.html, app.css).
+id: paint_header
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      const std::string &pal = id(palette_json);
+      uint32_t bg = colour(pal, "bg", 0x0d1014);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t accent = colour(pal, "accent", 0xe8a54b);
+      uint32_t ok = colour(pal, "ok", 0x4fc08d);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t track = colour(pal, "track", line);
+      const char *seg_names[4] = {"seg-1", "seg-2", "seg-3", "seg-4"};
+      uint32_t seg_fallback[4] = {0xe8a54b, 0x6aa9e9, 0xa58be0, 0x7d8a98};
+
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+      auto fill = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_bg_color(o, lv_color_hex(c), 0); };
+      // A legend key as the web page's .key: a swatch in its colour, then the text (recolor).
+      auto key = [](uint32_t swatch, const std::string &label) {
+        return coloured(swatch, "■") + " " + recolor_safe(label);
+      };
+
+      // The page, its rules and its dim text carry the theme's styles (style_definitions.yaml th_*).
+      fill(id(hd_share_track), track);
+      // Every stat in the accent, as the web page's .stat-value with no --mc.
+      for (lv_obj_t *o : {id(hd_today), id(hd_week), id(hd_month)}) paint(o, accent);
+
+      // Live marker: "live 17:45", the read's local time, in ok; "stale …" in warn (chrome.h live_paint).
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      live_paint(id(hd_live), live_marker(id(usage_read_at), id(usage_stale), tz_off), id(usage_stale), ok, warn);
+
+      // Stats.
+      lv_label_set_text(id(hd_today), usd(id(usage_today)).c_str());
+      lv_label_set_text(id(hd_week), usd(id(usage_week)).c_str());
+      lv_label_set_text(id(hd_month), usd(id(usage_month)).c_str());
+
+      // Spark and its caption ("last 6h · <rate>/h now"), the families' keys on the right.
+      uint32_t m[6] = {0,
+                       colour(pal, "m-1", 0xe8a54b), colour(pal, "m-2", 0x6fc3ea),
+                       colour(pal, "m-3", 0x9be08b), colour(pal, "m-4", 0xc670c0),
+                       colour(pal, "m-5", 0x7d8a98)};
+      size_t buckets = (size_t)id(usage_spark_buckets);
+      auto bands = spark_bands(id(usage_spark_models), id(usage_spark_usd), buckets);
+      static AreaChart *spark = nullptr;
+      if (spark == nullptr) spark = area_make(id(hd_spark), SPARK_MAX_BANDS);
+      paint_spark(spark, bands, buckets, m, bg);
+      area_fill_in(spark);
+      // No spend in the six hours: the chart says so in its middle, as the share bar below does.
+      static lv_obj_t *spark_none = nullptr;
+      if (spark_none == nullptr) {
+        spark_none = lv_label_create(id(hd_spark));
+        lv_obj_set_style_text_font(spark_none, id(font_web_text)->get_lv_font(), 0);
+        lv_label_set_text(spark_none, "no spend in the last 6 hours");
+        lv_obj_center(spark_none);
+      }
+      paint(spark_none, dim);
+      lv_obj_set_hidden(spark_none, id(usage_read_at).empty() || !spark_no_spend(bands));
+      std::string cap = "last 6h · " + usd(id(usage_rate)) + "/h now";
+      lv_label_set_text(id(hd_spark_cap), cap.c_str());
+      lv_obj_t *keys[5] = {id(hd_key_0), id(hd_key_1), id(hd_key_2), id(hd_key_3), id(hd_key_4)};
+      for (size_t k = 0; k < 5; k++) {
+        if (k < bands.size()) {
+          std::string label = key(m[bands[k].colour], bands[k].family + " " + usd(bands[k].total()));
+          lv_label_set_text(keys[k], label.c_str());
+          paint(keys[k], dim);
+          lv_obj_set_hidden(keys[k], false);
+        } else {
+          lv_obj_set_hidden(keys[k], true);
+        }
+      }
+      // The keys keep clear of the caption on the left.
+      lv_obj_update_layout(id(hd_spark_cap));
+      lv_area_t cap_at;
+      lv_obj_get_coords(id(hd_spark_cap), &cap_at);
+      legend_fit(id(hd_legend), keys, 5, 420, cap_at.x2 + 24);
+
+      // Main vs subagent: each source's share (_shares), the bar and its legend.
+      std::vector<double> amounts;
+      for (int i = 0; i < 4; i++) {
+        if (!id(usage_share_src)[i].empty()) amounts.push_back(id(usage_share_usd)[i]);
+      }
+      std::vector<double> pcts = shares(amounts);
+      lv_obj_t *segs[4] = {id(hd_seg_0), id(hd_seg_1), id(hd_seg_2), id(hd_seg_3)};
+      std::string legend;
+      // The track is as wide as the body lays it out.
+      lv_obj_update_layout(id(hd_share_track));
+      const lv_coord_t full = lv_obj_get_content_width(id(hd_share_track));
+      for (size_t i = 0; i < 4; i++) {
+        bool listed = i < pcts.size();
+        double p = listed ? pcts[i] : NAN;
+        uint32_t c = colour(pal, seg_names[i], seg_fallback[i]);
+        lv_obj_set_width(segs[i], std::isfinite(p) ? (lv_coord_t)std::lround(full * p / 100.0) : 0);
+        fill(segs[i], c);
+        if (listed) {
+          if (!legend.empty()) legend += "    ";
+          legend += key(c, id(usage_share_src)[i] + " " + pct0(p));
+        }
+      }
+      lv_obj_set_style_text_color(id(hd_share_legend), lv_color_hex(legend.empty() ? dim : text), 0);
+      if (legend.empty() && !id(usage_read_at).empty()) legend = "no spend yet today";
+      lv_label_set_text(id(hd_share_legend), legend.c_str());
+
+      // Footer: today's tokens and activity, as the web page's .foot.
+      const auto &t = id(usage_tokens);
+      const auto &a = id(usage_activity);
+      std::string tokens_line = "tokens today " + compact(t[2]) + " cache read · " + compact(t[3]) +
+                                " cache write · " + compact(t[0]) + " in · " + compact(t[1]) + " out" + other_tokens(t);
+      std::string activity_line = signed_count(a[0], "+") + " " + signed_count(a[1], "−") +
+                                  " lines · " + count(a[2]) + " commits · " + count(a[3]) +
+                                  " sessions started today";
+      lv_label_set_text(id(hd_foot_tokens), tokens_line.c_str());
+      lv_label_set_text(id(hd_foot_activity), activity_line.c_str());
+  - lvgl.update:

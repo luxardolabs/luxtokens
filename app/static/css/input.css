@@ -1,0 +1,925 @@
+/* luxtokens' stylesheet source: Tailwind compiles it to app.css (`npm run build:css`, in the
+   image's css stage; `make css-watch` locally), the one stylesheet a page loads. The theme packs'
+   variables (app/static/css/themes.css, also read by the device API for a display's palette) are
+   imported first, so app.css carries them ahead of every rule. Tailwind's tokens
+   (tailwind.config.js) and the rules below draw every color from those variables; nothing here
+   names a color. The rules below sit between Tailwind's components and its utilities, so a utility
+   class on an element wins over them.
+
+   luxtokens — one compact panel, readable at ~400 px. Sizes are in rem, so the reader's text size
+   (data-size on the root element) scales the whole page; the other display settings are the
+   data-* attributes app/static/js/display.js sets on the root element. */
+@import "./themes.css";
+@tailwind base;
+
+/* Tailwind's preflight is off (tailwind.config.js), so the browser's own look of a form control
+   stays until a rule sets it. The fleet macros were made over preflight: this gives the controls
+   preflight's starting point. It sits in the base layer, so every rule below wins over it. */
+@layer base {
+  button, input, select, textarea { font-family: inherit; font-size: 100%; line-height: inherit; color: inherit; margin: 0; }
+  button { background-color: transparent; background-image: none; border: 0 solid; cursor: pointer; }
+  /* A dropdown, as the forms plugin draws one in luxcapital and luxwx (their select macro is
+     this one): no native control, and a small chevron centred at its right, drawn in the
+     theme's dim colour from two gradients (an image of it would carry a colour of its own).
+     The macro's pr-10 keeps the text clear of it. */
+  select {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+    background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+  }
+}
+@tailwind components;
+
+:root {
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --lh: 1.35;
+  --block-pad: 6px;
+  --row-gap: 1px;
+  --radius: 3px;
+  font-size: 13px;
+}
+:root[data-size="s"] { font-size: 12px; }
+:root[data-size="l"] { font-size: 14.5px; }
+:root[data-size="xl"] { font-size: 16px; }
+:root[data-font="mono"] { --sans: var(--mono); }
+:root[data-density="comfortable"] { --lh: 1.5; --block-pad: 9px; --row-gap: 4px; --radius: 6px; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body { font: 1rem/var(--lh) var(--sans); }
+/* The page is one window-high column. Fixed blocks take what they need; a `fit` section takes the
+   height its rows need and shrinks only when the window cannot hold everything; the `fill`
+   section takes all that is left, so a taller window shows more of its rows. */
+.wrap { max-width: 760px; height: 100%; margin: 0 auto; padding: 8px 12px 10px; display: flex; flex-direction: column; }
+#panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.section.fit, .section.fill { min-height: 3.6em; display: flex; flex-direction: column; overflow: hidden; }
+.section.fit { flex: 0 1 auto; }
+/* A section with a toggle keeps room for its buttons, its header row and two rows. */
+.section.fit:has(> .toggle) { min-height: 8em; }
+/* The ticker keeps room for a few requests however many `fit` sections share the window. */
+.section.fill { flex: 1 1 0; min-height: 9em; }
+.section.fit > .rows, .section.fit > .bars, .section.fill > .rows, .section.fill > .bars { flex: 1; min-height: 0; overflow: hidden; }
+/* On a phone the window is too short to share out: the page is one document that scrolls, every
+   section shows all its rows, and the request ticker shows its latest twenty or so
+   (docs/DESIGN.md §13). */
+@media (max-width: 30rem) {
+  html, body, .wrap { height: auto; }
+  .wrap { min-height: 100%; }
+  #panel, .page { flex: none; overflow: visible; }
+  .section.fit, .section.fill { flex: none; overflow: visible; min-height: 0; }
+  .section.fit > .rows, .section.fit > .bars { overflow: visible; }
+  .section.fill > .rows { flex: none; max-height: 30em; }
+}
+
+/* The top bar: the app's mark and the pages on the left, the page's actions and the settings
+   gear on the right. It sits outside the panel, so the panel's 30 s refresh never touches it. */
+.appbar { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.appnav { flex: 1; display: flex; flex-wrap: wrap; gap: 2px; margin-left: 6px; min-width: 0; }
+.nav-link { font-size: .85rem; color: var(--dim); text-decoration: none; padding: 2px 8px; border-radius: var(--radius); }
+.nav-link:hover { color: var(--text); background: var(--panel); }
+.nav-link.on { color: var(--text); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
+.brand { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; font-size: .85rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+a.brand { text-decoration: none; }
+.brand-mark { display: block; }
+.brand-mark .mark-1 { fill: var(--accent); }
+.brand-mark .mark-2 { fill: var(--accent-2); }
+.appbar-actions { display: flex; align-items: center; gap: 6px; }
+.appbar-actions form { margin: 0; }
+/* On a narrow screen the signed-in name gives way to the pages (docs/DESIGN.md §13); sign-out
+   and the gear stay. */
+@media (max-width: 30rem) { .appbar .account { display: none; } }
+/* On a phone the pages take a row of their own under the brand and the buttons, in one line that
+   scrolls sideways when it must; so do a section's tabs (docs/DESIGN.md §13). */
+@media (max-width: 30rem) {
+  .appbar { flex-wrap: wrap; row-gap: 4px; }
+  .appbar-actions { margin-left: auto; }
+  .appnav { order: 3; flex: 1 0 100%; margin-left: 0; flex-wrap: nowrap; justify-content: space-between; }
+  .appnav, .toggle.tabs { overflow-x: auto; scrollbar-width: none; }
+  .appnav::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
+  .toggle.tabs { flex-wrap: nowrap; }
+  .toggle.tabs > * { flex-shrink: 0; }
+  .nav-link { flex-shrink: 0; padding: 4px 8px; }
+}
+.account { font-size: .85rem; }
+/* Sign-out, beside the gear and drawn like it: the gear's padding (over the button macro's) and
+   its icon's size. */
+.sign-out .icon-button { padding: 0 5px; }
+.sign-out-icon { width: 15px; height: 15px; }
+/* A section's tabs (the admin's pages), under the top bar: Trends' toggles, one per page. */
+.tabs { flex-wrap: wrap; margin: 2px 0 6px; }
+.popout, .icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 5px; font: 1rem var(--sans); line-height: 1; color: var(--dim); background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.popout:hover, .icon-button:hover, .settings[open] > .icon-button { color: var(--text); border-color: var(--dim); }
+.popped-out .popout { display: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.top { display: flex; align-items: baseline; gap: 8px; }
+.top h1 { flex: 1; }
+/* The top of every page (macros/ui.html page_header, docs/DESIGN.md §6): title and subtitle on
+   the left, status and the page's actions on the right; on a narrow screen the right side
+   wraps under. */
+.page-top { align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding-top: 4px; }
+.page-top-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 14rem; }
+.page-top-text h1 { flex: none; }
+.page-subtitle { margin: 0; font-size: .78rem; color: var(--dim); }
+.page-top-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+h1 { font-size: .85rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0; }
+.live { font: .85rem var(--mono); }
+.live.ok { color: var(--ok); }
+.live.stale { color: var(--warn); }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 4px; }
+@media (max-width: 30rem) { .stats { grid-template-columns: repeat(2, 1fr); } }
+.stat { display: flex; flex-direction: column; }
+.stat-label { font-size: .77rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+.stat-value { font: 600 1.54rem/1.15 var(--mono); color: var(--mc, var(--accent)); font-variant-numeric: tabular-nums; }
+
+.spark { margin: 2px 0 6px; }
+.spark svg { display: block; width: 100%; height: 44px; }
+/* Each band (partials/panel.html): its area, filled by a gradient whose stops take the band's
+   model color; a crisp line of that color along its top. */
+.spark path.area { stroke: none; }
+.spark path.edge { fill: none; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark stop.m-1 { stop-color: var(--m-1); }
+.spark stop.m-2 { stop-color: var(--m-2); }
+.spark stop.m-3 { stop-color: var(--m-3); }
+.spark stop.m-4 { stop-color: var(--m-4); }
+.spark stop.m-5 { stop-color: var(--m-5); }
+.spark path.edge.m-1 { stroke: var(--m-1); }
+.spark path.edge.m-2 { stroke: var(--m-2); }
+.spark path.edge.m-3 { stroke: var(--m-3); }
+.spark path.edge.m-4 { stroke: var(--m-4); }
+.spark path.edge.m-5 { stroke: var(--m-5); }
+.spark figcaption { font-size: .85rem; color: var(--dim); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.spark .legend { margin: 0; }
+/* One color per model family wherever a model appears: name, chart band, legend, bar. */
+.model.m-1 { color: var(--m-1); }
+.model.m-2 { color: var(--m-2); }
+.model.m-3 { color: var(--m-3); }
+.model.m-4 { color: var(--m-4); }
+.model.m-5 { color: var(--m-5); }
+.bar-fill.m-1 { background: var(--m-1); }
+.bar-fill.m-2 { background: var(--m-2); }
+.bar-fill.m-3 { background: var(--m-3); }
+.bar-fill.m-4 { background: var(--m-4); }
+.bar-fill.m-5 { background: var(--m-5); }
+.key.m-1::before { background: var(--m-1); }
+.key.m-2::before { background: var(--m-2); }
+.key.m-3::before { background: var(--m-3); }
+.key.m-4::before { background: var(--m-4); }
+.key.m-5::before { background: var(--m-5); }
+
+.section { border-top: 1px solid var(--line); padding: var(--block-pad) 0; }
+.block-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.head-end { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.section-move { display: inline-flex; gap: 2px; }
+.section-move button { background: none; border: 0; padding: 0 4px; font: inherit; line-height: 1; color: var(--dim); cursor: pointer; }
+.section-move button:hover:not(:disabled) { color: var(--text); }
+.section-move button:disabled { opacity: .35; cursor: default; }
+h2 { font-size: .77rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0; }
+.aside { font-size: .77rem; color: var(--dim); }
+
+.share { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: var(--track, var(--line)); }
+.seg { width: var(--w); }
+.seg-1 { background: var(--seg-1); }
+.seg-2 { background: var(--seg-2); }
+.seg-3 { background: var(--seg-3); }
+.seg-4 { background: var(--seg-4); }
+.legend { margin: 4px 0 0; font-size: .85rem; display: flex; gap: 10px; }
+.key { background: none; padding-left: 12px; position: relative; }
+.key::before { content: ""; position: absolute; left: 0; top: .32em; width: 8px; height: 8px; border-radius: 2px; }
+.key.seg-1::before { background: var(--seg-1); }
+.key.seg-2::before { background: var(--seg-2); }
+.key.seg-3::before { background: var(--seg-3); }
+.key.seg-4::before { background: var(--seg-4); }
+
+.host { display: grid; grid-template-columns: 3.2em 1fr 1fr; gap: 8px; align-items: center; padding: 2px 0; font-size: .92rem; }
+.host-name { color: var(--text); }
+/* Each chart has its label on top (percent, then the size it is of) and the line below. */
+.host-chart { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.host-chart .num { text-align: left; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.host-chart .size { color: var(--dim); font-size: .85rem; }
+.host svg { display: block; width: 100%; height: 20px; background: var(--track, var(--line)); border-radius: 2px; }
+/* Each band's color, shared by the chart and the legend: CPU by where its time went, memory by
+   what holds it, swap as a dashed line over the memory bands. */
+.b-user { --c: var(--seg-1); }
+.b-system { --c: var(--seg-2); }
+.b-iowait { --c: var(--warn); }
+.b-used { --c: var(--m-3); }
+.b-cache { --c: var(--seg-3); }
+.b-swap { --c: var(--m-4); }
+.host polygon { fill: var(--c); stroke: none; }
+.host polygon.b-cache { opacity: .6; }
+.host polyline { fill: none; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.host-legend { margin: 0 0 4px; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; color: var(--dim); }
+.legend-group { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.host-legend .key { color: var(--text); }
+.host-legend .key::before { background: var(--c); }
+/* A host turned off with its button at the top of the section (app/static/js/host-toggles.js). */
+.host[hidden] { display: none; }
+/* The hosts section's two control rows use the full width: time frame and sort on the left,
+   the host buttons on the right; cpu colors on the left, memory colors on the right. Each row
+   wraps when the window is too narrow for both halves. */
+.host-controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; margin-bottom: 4px; }
+.host-controls .toggle { margin-bottom: 0; flex-wrap: wrap; }
+.host-controls-start { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.host-toggles { justify-content: flex-end; margin-left: auto; }
+
+/* Each list is ONE grid and its rows are `display: contents`, so a column is as wide as its
+   widest cell in every row and the columns line up down the list. Text columns size to their
+   content; the one flexible column (repo / bar) gives way first when the window is narrow. Money
+   columns hold one number of places each and use tabular digits, so decimal points line up. */
+/* grid-auto-rows: max-content keeps every row its full height in a height-limited list, so the
+   rows that do not fit are clipped below the last whole row instead of squeezed together. */
+/* A list's name column: it gives way in a window (the name ends in an ellipsis there, §13), and on
+   a phone it is never narrower than its longest name, so the list scrolls sideways instead. */
+.rows { --name-col: minmax(0, 1fr); }
+.rows, .bars { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: max-content; column-gap: 10px; row-gap: var(--row-gap); align-content: start; align-items: baseline; }
+.rows .row, .bars .bar-row { display: contents; }
+.rows .row > span, .bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* A message read whole (an error Claude reported) wraps rather than being cut. */
+.rows .row > span.wraps { white-space: normal; overflow-wrap: anywhere; }
+.rows .row.head > span { font-size: .77rem; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); padding-bottom: 1px; }
+.rows.active { column-gap: 6px; grid-template-columns: max-content var(--name-col) max-content max-content max-content max-content max-content; }
+.rows.ticker { grid-template-columns: max-content max-content max-content var(--name-col) max-content max-content max-content max-content; font-size: .92rem; }
+.rows.cache { grid-template-columns: var(--name-col) max-content max-content max-content; }
+.rows.latency { grid-template-columns: var(--name-col) max-content max-content max-content; }
+.rows.tools { grid-template-columns: var(--name-col) max-content max-content max-content max-content max-content; }
+.rows.code { grid-template-columns: var(--name-col) max-content max-content max-content; }
+/* Trends' token tables (pages/trends.html): a name, seven figures and the day line. Wider than a
+   narrow screen, a table keeps its columns and scrolls sideways (docs/DESIGN.md §13). */
+.token-table { overflow-x: auto; }
+.rows.token-rows { grid-template-columns: minmax(max-content, 1fr) repeat(7, max-content) 6rem; width: max-content; min-width: 100%; }
+/* The breakdowns table: the name, twelve figures, its spend by day; a column's head sorts by it. */
+.rows.breakdown-rows { grid-template-columns: minmax(max-content, 1fr) repeat(12, max-content) 6rem; width: max-content; min-width: 100%; }
+/* A table that scrolls sideways shows its names whole (a pair breaks at its dot onto a second
+   line, never with an ellipsis) and keeps them in view, pinned at the left, while its figures
+   scroll under them (docs/DESIGN.md §13). */
+.rows.token-rows .row > :first-child, .rows.breakdown-rows .row > :first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); padding-right: 8px; max-width: 16rem; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+/* Each half of a pair stays on one line while it fits one. */
+.name-part { display: inline-block; max-width: 100%; }
+.name-part + .name-part { margin-left: .3em; }
+.rows.breakdown-rows .row.head a { color: inherit; text-decoration: none; }
+.rows.breakdown-rows .row.head a:hover { color: var(--text); text-decoration: underline; }
+.rows.breakdown-rows .row.head a.on { color: var(--accent); }
+a.bar-label { color: inherit; text-decoration: none; }
+a.bar-label:hover { text-decoration: underline; }
+.row-spark svg { display: block; width: 6rem; height: 1.2rem; }
+.row-spark polyline { fill: none; stroke: var(--c-tokens); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.metric-cache { --mc: var(--c-tokens); }
+.metric-value { --mc: var(--c-sessions); }
+/* The Insights tables: a label column that takes the room, then N-1 figures. */
+.rows.cols-2 { grid-template-columns: var(--name-col) max-content; }
+.rows.cols-3 { grid-template-columns: var(--name-col) repeat(2, max-content); }
+.rows.cols-4 { grid-template-columns: var(--name-col) repeat(3, max-content); }
+.rows.cols-5 { grid-template-columns: var(--name-col) repeat(4, max-content); }
+.rows.cols-6 { grid-template-columns: var(--name-col) repeat(5, max-content); }
+.rows.cols-7 { column-gap: 8px; grid-template-columns: max-content max-content var(--name-col) repeat(4, max-content); }
+/* Two tables side by side only when each has room for its names whole beside five figures. */
+.insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: 0 18px; align-items: start; }
+/* On a phone every list keeps its names whole (an agent, a repo in the ticker, an MCP tool): a
+   cell is never narrower than its text, and the list scrolls sideways inside its section when its
+   columns need the room (docs/DESIGN.md §13). It follows the lists' own rules, so it wins there. */
+@media (max-width: 30rem) {
+  .section > .rows, .section.fit > .rows, .section.fill > .rows { overflow-x: auto; overflow-y: hidden; }
+  .rows { --name-col: minmax(max-content, 1fr); }
+  .rows .row > span { min-width: max-content; overflow: visible; text-overflow: clip; }
+  .bar-label { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+  /* Today's two widest lists keep, on a phone, the columns that fit beside a whole name: a `wide`
+     cell is left out there, and the figure the row is for (its cost) stays in view. */
+  .rows .row > .wide { display: none; }
+  .rows.active { grid-template-columns: max-content var(--name-col) repeat(3, max-content); }
+  .rows.ticker { grid-template-columns: max-content max-content var(--name-col) max-content; }
+}
+/* A row its height-limited list cannot show in full is blanked (app/static/js/whole-rows.js), so
+   every list ends on a whole row; it keeps its space, so no section changes size. */
+.rows .row.cut > *, .bars .bar-row.cut > * { visibility: hidden; }
+
+.bars { grid-template-columns: minmax(0, max-content) minmax(48px, 1fr) max-content max-content; column-gap: 8px; row-gap: calc(var(--row-gap) + 2px); align-items: center; }
+/* "today by" (macros donut_chart and slice_row): the day's spend as a donut beside its ranked list,
+   the D1001's TODAY BY. The slices and swatches are the series colours by rank; the gaps between
+   slices are the page showing through. */
+/* The donut is --donut tall and the list beside it as tall, its last row whole (whole-rows.js); the
+   section never shrinks below them. On a phone the list shows every row. */
+.donut-by { --donut: 148px; display: flex; align-items: flex-start; gap: 16px; min-width: 0; flex: none; }
+.section.fit:has(> .donut-by) { min-height: calc(var(--donut, 148px) + 5.4em); }
+.donut-wrap { position: relative; flex: 0 0 auto; width: var(--donut); height: var(--donut); }
+.donut { display: block; width: 100%; height: 100%; }
+.donut circle { fill: none; stroke-width: 14; }
+.donut-track { stroke: var(--track, var(--line)); }
+.donut-slice.m-1, .slice-swatch.m-1 { stroke: var(--m-1); background: var(--m-1); }
+.donut-slice.m-2, .slice-swatch.m-2 { stroke: var(--m-2); background: var(--m-2); }
+.donut-slice.m-3, .slice-swatch.m-3 { stroke: var(--m-3); background: var(--m-3); }
+.donut-slice.m-4, .slice-swatch.m-4 { stroke: var(--m-4); background: var(--m-4); }
+.donut-slice.m-5, .slice-swatch.m-5 { stroke: var(--m-5); background: var(--m-5); }
+.donut-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; pointer-events: none; }
+.donut-total { font-size: 1.05rem; font-weight: 600; color: var(--accent); }
+.slices { list-style: none; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; height: var(--donut); overflow: hidden; }
+@media (max-width: 30rem) { .donut-by { --donut: 120px; } .slices { height: auto; overflow: visible; } }
+.slice-row { display: flex; align-items: baseline; gap: 8px; padding: calc(var(--row-gap) + 1px) 0; }
+.slice-row + .slice-row { border-top: 1px solid var(--line); }
+.slice-row.cut { visibility: hidden; }
+.slice-row .bar-label { flex: 1 1 auto; }
+.slice-row .num:last-child { min-width: 3.5ch; }
+.slice-swatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 2px; align-self: center; }
+
+.bar-track { height: 6px; background: var(--track, var(--line)); border-radius: 2px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; width: var(--w); background: var(--accent); }
+
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.mono { font-family: var(--mono); }
+.dim { color: var(--dim); }
+/* A context at or past the fleet's warning (85% of the window). */
+.hot { color: var(--warn); font-weight: 600; }
+/* What is past a threshold (alert_list): a mark in its tone (amber, the pack's accent: look at
+   it; red, its warn: failing), what it is and its figures, when it last happened and the link to
+   it on Insights, and under them what to do. On a phone the time and the link go under the
+   words. */
+.alert-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 10px; row-gap: 2px; align-items: baseline; }
+.alert { display: contents; --c: var(--accent); }
+.alert.failing { --c: var(--warn); }
+.alert-mark { grid-column: 1; grid-row: span 2; align-self: start; width: 8px; height: 8px; margin-top: .45em; border-radius: 50%; background: var(--c); }
+.alert-what { grid-column: 2; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.alert-title { color: var(--c); font-weight: 600; }
+.alert-detail { color: var(--text); }
+.alert-meta { grid-column: 3; display: flex; gap: 10px; justify-content: flex-end; font-size: .85rem; white-space: nowrap; }
+.alert-when { color: var(--dim); font-variant-numeric: tabular-nums; }
+.alert-link { color: var(--accent); text-decoration: none; }
+.alert-link:hover { text-decoration: underline; }
+.alert-advice { grid-column: 2 / span 2; margin: 0 0 6px; font-size: .85rem; color: var(--dim); }
+.alert-items { grid-column: 2 / span 2; margin: 2px 0 4px; padding-left: 1.4em; font-size: .85rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.alert-items li { margin: 0; }
+.alert:last-child .alert-advice { margin-bottom: 0; }
+/* A row whose advice the next row says: one line, the mark beside it alone. */
+.alert.terse .alert-mark { grid-row: span 1; }
+.alert[hidden] { display: none; }
+.alert-snooze { background: none; border: 0; padding: 0; font: inherit; color: var(--dim); cursor: pointer; }
+.alert-snooze:hover { color: var(--text); text-decoration: underline; }
+.alert-snoozed { margin: 4px 0 0; font-size: .85rem; }
+.alert-snoozed button { background: none; border: 0; padding: 0; font: inherit; color: var(--dim); cursor: pointer; }
+.alert-snoozed button:hover { color: var(--text); text-decoration: underline; }
+@media (max-width: 30rem) {
+  .alert-list { grid-template-columns: max-content minmax(0, 1fr); }
+  .alert-mark { grid-row: span 3; }
+  .alert.terse .alert-mark { grid-row: span 2; }
+  .alert-meta { grid-column: 2; justify-content: flex-start; }
+  .alert-advice { grid-column: 2; }
+}
+.empty, .down { color: var(--dim); font-size: .92rem; margin: 2px 0; }
+
+.toggle { display: flex; gap: 4px; margin-bottom: 4px; }
+/* A toggle's choices are buttons (the panel's, swapped by htmx) or links (the history pages',
+   each its own URL); both look the same, and so does a drop-down's summary. */
+.toggle button, .toggle a, .drop-button { font: .85rem var(--sans); color: var(--dim); background: none; border: 1px solid var(--line); border-radius: var(--radius); padding: 1px 7px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.toggle button:hover, .toggle a:hover, .drop-button:hover { color: var(--text); border-color: var(--dim); }
+.toggle button.on, .toggle a.on, .drop[open] > .drop-button { color: var(--bg); background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 45%, var(--accent-2))); border-color: var(--accent); }
+
+.foot { border-top: 1px solid var(--line); padding-top: 6px; font-size: .85rem; color: var(--dim); }
+.foot p { margin: 1px 0; }
+
+/* The display settings menu (app/templates/web/partials/settings.html): a <details>, so it opens
+   without script; display.js closes it on a click outside or Escape. */
+.settings { position: relative; }
+.settings > summary { list-style: none; }
+.settings > summary::-webkit-details-marker { display: none; }
+.settings-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; width: min(330px, calc(100vw - 24px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 14px 36px var(--shadow); }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.settings-label { font-size: .77rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.segmented button { font: .85rem var(--sans); color: var(--dim); background: none; border: 0; border-left: 1px solid var(--line); padding: 2px 9px; cursor: pointer; }
+.segmented button:first-child { border-left: 0; }
+.segmented button:hover { color: var(--text); }
+.segmented button.on { color: var(--bg); background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 45%, var(--accent-2))); }
+/* Each swatch carries its own data-theme and data-scheme, so it is drawn in its pack's colors. */
+.swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 2px 5px; font: .77rem var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.swatch:hover { border-color: var(--accent); }
+.swatch.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.swatch-dots { display: flex; gap: 3px; }
+.swatch-name { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+
+/* A display's colors on its edit page (macros/themes.html): the scheme as two buttons, then each
+   pack as a swatch in its own colors. Each pack carries a dark and a light preview; the one for
+   the scheme not chosen is hidden, so the swatches follow the scheme with no script. */
+.theme-picker { display: flex; flex-direction: column; gap: 10px; }
+.theme-picker input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.theme-schemes { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.theme-scheme span { display: block; font: .85rem var(--sans); color: var(--dim); padding: 3px 12px; cursor: pointer; border-left: 1px solid var(--line); }
+.theme-scheme:first-child span { border-left: 0; }
+.theme-scheme:hover span { color: var(--text); }
+.theme-scheme:has(input:checked) span { color: var(--bg); background: linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 45%, var(--accent-2))); }
+.theme-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
+.theme-choice { position: relative; cursor: pointer; }
+.theme-preview { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 2px 5px; font: .77rem var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.theme-choice:hover .theme-preview { border-color: var(--accent); }
+.theme-choice:has(input:checked) .theme-preview { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-scheme:has(input:focus-visible) span, .theme-choice:has(input:focus-visible) .theme-preview { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-picker:has(input[name="theme_scheme"][value="light"]:checked) .theme-preview[data-scheme="dark"],
+.theme-picker:has(input[name="theme_scheme"][value="dark"]:checked) .theme-preview[data-scheme="light"] { display: none; }
+.dot { display: block; width: 8px; height: 8px; border-radius: 50%; }
+/* A swatch previews its pack's accents, two metric colors and the top of its heat scale. */
+.dot.d-1 { background: var(--accent); }
+.dot.d-2 { background: var(--accent-2); }
+.dot.d-3 { background: var(--c-tokens); }
+.dot.d-4 { background: var(--c-sessions); }
+.dot.d-5 { background: linear-gradient(90deg, var(--h2), var(--h4)); }
+.settings-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 8px; }
+/* The running build, under the foot: quiet, and selectable to paste into a report. */
+.settings-build { margin: 0; font: .72rem var(--sans); color: var(--dim); text-align: center; user-select: text; }
+.text-button, .settings-link { font: .85rem var(--sans); color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: none; }
+.text-button:hover, .settings-link:hover { text-decoration: underline; }
+
+/* Every page but Today's panel: one scrolling column under the top bar (and the section's tabs),
+   in Today's width. */
+.page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+/* Each block keeps its own height, so a long page scrolls instead of squeezing its cards. */
+.page > * { flex-shrink: 0; }
+.history-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.history-controls > .toggle { margin-bottom: 0; flex-wrap: wrap; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.filter-row .toggle { flex-wrap: wrap; margin-bottom: 0; }
+.drop { position: relative; }
+.drop > summary { list-style: none; }
+.drop > summary::-webkit-details-marker { display: none; }
+.drop-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 9; width: min(440px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 14px 36px var(--shadow); }
+.filters .drop-menu { left: auto; right: 0; }
+.filter-group { display: flex; flex-direction: column; gap: 3px; }
+.filter-group .toggle { flex-wrap: wrap; margin-bottom: 0; }
+.custom-form { flex-direction: row; flex-wrap: wrap; align-items: flex-end; width: auto; }
+.date-field { min-width: 10rem; }
+.submit { font: .85rem var(--sans); color: var(--bg); background: var(--accent); border: 0; border-radius: var(--radius); padding: 3px 12px; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.chip { font-size: .85rem; color: var(--text); text-decoration: none; border: 1px solid var(--accent); border-radius: 999px; padding: 1px 9px; }
+.chip:hover { background: var(--panel); }
+.note, .compare { font-size: .85rem; color: var(--dim); margin: 0; }
+.compare strong { color: var(--accent); font-family: var(--mono); font-weight: 600; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
+/* Up to six tiles share one row; more go five to a row (ten: two full rows). */
+.cards:has(> :nth-child(7)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cards:has(> :nth-child(7)) > :first-child:nth-last-child(5n+4) { grid-column: span 2; }
+.cards:has(> :nth-child(7)) > :first-child:nth-last-child(5n+3) { grid-column: span 3; }
+.cards:has(> :nth-child(7)) > :first-child:nth-last-child(5n+2) { grid-column: span 4; }
+.cards:has(> :nth-child(7)) > :first-child:nth-last-child(5n+1) { grid-column: 1 / -1; }
+/* Narrow, the tiles fill whole rows: two to a row on a phone, three up to 40rem, and the first
+   tile (the page's headline figure) widens to take up what the last row would leave empty
+   (docs/DESIGN.md §11, §13). */
+/* Each rule below is as specific as the wide ones above (:has(> :first-child) matches any row of
+   tiles), so the narrowest that applies wins by coming last. */
+@media (max-width: 40rem) {
+  .cards, .cards:has(> :nth-child(7)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cards:has(> :first-child) > :first-child:nth-last-child(n) { grid-column: auto; }
+  .cards:has(> :first-child) > :first-child:nth-last-child(3n+2) { grid-column: span 2; }
+  .cards:has(> :first-child) > :first-child:nth-last-child(3n+1) { grid-column: 1 / -1; }
+}
+@media (max-width: 30rem) {
+  .cards, .cards:has(> :nth-child(7)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards:has(> :first-child) > :first-child:nth-last-child(n) { grid-column: auto; }
+  .cards:has(> :first-child) > :first-child:nth-last-child(2n+1) { grid-column: 1 / -1; }
+}
+.card { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.card-value { font: 600 1.38rem/1.15 var(--mono); color: var(--mc, var(--accent)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-change { font: .77rem var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-change.flat { color: var(--dim); }
+/* A change is good or bad by what it measures: more spend or tokens is bad, more sessions,
+   lines or commits is good (the view decides; the arrow still says which way it went). */
+.card-change.good { color: var(--ok); }
+.card-change.bad { color: var(--warn); }
+/* Each metric's own color (--mc), on every page: spend is the accent. */
+.metric-spend { --mc: var(--accent); }
+.metric-tokens { --mc: var(--c-tokens); }
+.metric-sessions { --mc: var(--c-sessions); }
+.metric-lines { --mc: var(--c-lines); }
+.metric-commits { --mc: var(--c-commits); }
+.card { border-top: 2px solid var(--mc, var(--line)); }
+/* The big figures in a two-tone gradient of their color, where the browser can clip one to
+   text; elsewhere they are their color. */
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .stat-value, .card-value, .pulse-figure strong { background-image: linear-gradient(100deg, var(--mc, var(--accent)), color-mix(in oklab, var(--mc, var(--accent)) 55%, var(--text))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+}
+
+/* A bar chart (the bar_chart macro): bars in the SVG, gridline labels over its right edge, the
+   dates under it. Today's bar is lighter: its day is not over. Its plot is as tall as a heatmap
+   draws (seven rows of cells under the labels, chart_view_service), so the charts of a page
+   stand one height in either density (docs/DESIGN.md §14). */
+.bar-chart { margin: 4px 0 0; }
+.plot { --gutter: 4.4rem; position: relative; height: 170px; margin-top: 8px; }
+.bar-chart .plot { height: 112px; }
+.plot svg { display: block; width: calc(100% - var(--gutter)); height: 100%; overflow: visible; }
+.bar-chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.bar-chart .hit { fill: transparent; }
+.bar-chart .col:hover .hit { fill: var(--line); }
+.bar-chart .col.partial .fill { opacity: .55; }
+.bar-chart .fill.m-1 { fill: var(--m-1); }
+.bar-chart .fill.m-2 { fill: var(--m-2); }
+.bar-chart .fill.m-3 { fill: var(--m-3); }
+.bar-chart .fill.m-4 { fill: var(--m-4); }
+.bar-chart .fill.m-5 { fill: var(--m-5); }
+.bar-chart .fill.seg-1 { fill: var(--seg-1); }
+.bar-chart .fill.seg-2 { fill: var(--seg-2); }
+.bar-chart .fill.seg-3 { fill: var(--seg-3); }
+.bar-chart .fill.seg-4 { fill: var(--seg-4); }
+.ticks { position: absolute; inset: 0; pointer-events: none; }
+.tick { position: absolute; right: 0; bottom: var(--y); transform: translateY(50%); font: .7rem var(--mono); color: var(--dim); }
+.x-labels { display: flex; justify-content: space-between; margin: 3px 4.4rem 0 0; font: .77rem var(--mono); color: var(--dim); }
+.chart-legend { flex-wrap: wrap; }
+.chart-table > summary { margin-top: 4px; font-size: .77rem; color: var(--dim); cursor: pointer; }
+.chart-rows { grid-template-columns: max-content max-content repeat(var(--series), max-content); max-height: 260px; overflow-y: auto; font-size: .85rem; }
+.bar-chart .avg { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .85; }
+
+/* The agents' context over time (the context_chart macro): a line per agent in its model's
+   color, a subagent's thinner and dashed; a compaction's dot; the 85% warning level. Hovering a
+   line fades the others. Today's strip is "compact". */
+.context-chart { margin: 4px 0 6px; }
+.context-chart.compact .plot { --gutter: 2.8rem; height: 64px; margin-top: 2px; }
+.context-chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.context-chart .warn { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+.context-chart .agent { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: opacity .15s ease; }
+.context-chart .agent.sub { stroke-width: 1; stroke-dasharray: 3 2; opacity: .8; }
+.context-chart .agent.m-1 { stroke: var(--m-1); }
+.context-chart .agent.m-2 { stroke: var(--m-2); }
+.context-chart .agent.m-3 { stroke: var(--m-3); }
+.context-chart .agent.m-4 { stroke: var(--m-4); }
+.context-chart .agent.m-5 { stroke: var(--m-5); }
+.context-chart .agent:hover { stroke-width: 2.6; }
+.context-chart svg:hover .agent:not(:hover) { opacity: .3; }
+.context-chart .mark { fill: none; stroke: var(--text); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.key.line::before { top: .62em; height: 2px; border-radius: 1px; background: var(--text); }
+.chart-controls { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.chart-controls .toggle { margin-bottom: 4px; }
+:root[data-density="comfortable"] .context-chart .plot { height: 220px; }
+
+/* The fixed comparisons at the top: this week and this month against the same days before. */
+.pulse { display: flex; flex-direction: column; gap: 4px; }
+.pulse-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 5px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.pulse-head { display: flex; flex-direction: column; min-width: 9.5em; }
+.pulse-span { font-size: .77rem; color: var(--dim); }
+.pulse-figures { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .85rem; }
+.pulse-figure strong { font-family: var(--mono); color: var(--mc, var(--accent)); font-weight: 600; }
+
+/* Heatmaps (the heatmap macro): five shades of the accent, from the track to the full color.
+   A day before the data starts is an outline. */
+.heatmap { margin: 4px 0 0; }
+/* A heatmap has a row of its own. The calendar's squares grow to at most 1.6 times their drawn
+   size, so a long range stays a calendar rather than a wall of giant squares; a full one (the
+   hour map) spans the row at any width. */
+.heatmap svg { display: block; width: 100%; max-width: calc(var(--w) * 1.6px); height: auto; overflow: visible; }
+.heatmap.full svg { max-width: none; }
+/* Narrow, a heatmap keeps nine tenths of its drawn size, so its squares and labels stay readable,
+   and scrolls sideways inside its row; the calendar opens on its latest weeks (docs/DESIGN.md §13). */
+.heat-scroll { display: flex; }
+.heat-scroll svg { flex: 1 1 auto; }
+@media (max-width: 40rem) {
+  .heat-scroll { overflow-x: auto; }
+  .heat-scroll svg { flex-shrink: 0; min-width: calc(var(--w) * .9px); }
+  .heatmap.calendar .heat-scroll { flex-direction: row-reverse; }
+  .heatmap.calendar .heat-scroll svg { margin-right: auto; }
+}
+.heat-label { font: 9px var(--mono); fill: var(--dim); }
+.cell, .cell-key { stroke: none; }
+.l-1 { fill: transparent; stroke: var(--line); stroke-width: 1; }
+.l0 { fill: var(--track, var(--line)); }
+.l1 { fill: var(--h1); }
+.l2 { fill: var(--h2); }
+.l3 { fill: var(--h3); }
+.l4 { fill: var(--h4); }
+.heatmap a:hover .cell, .heatmap a:focus-visible .cell { stroke: var(--text); stroke-width: 1.5; }
+.heat-legend { display: flex; align-items: center; gap: 3px; margin-top: 4px; font-size: .77rem; color: var(--dim); }
+.cell-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.cell-key.l0 { background: var(--track, var(--line)); }
+.cell-key.l1 { background: var(--h1); }
+.cell-key.l2 { background: var(--h2); }
+.cell-key.l3 { background: var(--h3); }
+.cell-key.l4 { background: var(--h4); }
+/* A square with a value is mixed between the two stops of its segment, `--t` of the way along
+   (the view's percentile rank): a smooth scale, with the quartile shades as the fallback. */
+.cell.s0 { fill: color-mix(in oklab, var(--h2) var(--t), var(--h1)); }
+.cell.s1 { fill: color-mix(in oklab, var(--h3) var(--t), var(--h2)); }
+.cell.s2 { fill: color-mix(in oklab, var(--h4) var(--t), var(--h3)); }
+.heat-ramp { display: inline-block; width: 72px; height: 10px; border-radius: 2px; background: linear-gradient(90deg in oklab, var(--h1), var(--h2), var(--h3), var(--h4)); }
+/* The bar under the pointer stays bright; the others step back. */
+.bar-chart .fill { transition: opacity .15s ease; }
+.plot svg:hover .col:not(:hover) .fill { opacity: .38; }
+
+/* Comfortable density: more air between rows, and each section on a card of its own. */
+:root[data-density="comfortable"] .wrap { max-width: 820px; padding: 12px 16px 14px; }
+:root[data-density="comfortable"] .section { border-top: 0; background: var(--panel); border-radius: 8px; padding: var(--block-pad) 10px; margin-top: 8px; }
+/* A pinned table name is painted in its section's colour, so the figures pass under it unseen. */
+:root[data-density="comfortable"] .rows.token-rows .row > :first-child, :root[data-density="comfortable"] .rows.breakdown-rows .row > :first-child { background: var(--panel); }
+:root[data-density="comfortable"] .foot { border-top: 0; padding-top: 10px; }
+
+/* Glow (data-finish="glow"; "auto" chooses it in a dark scheme): the whole window lit by the
+   theme's accent and a second hue, every surface edged and haloed in the accent, and the
+   figures and the data lit from within. */
+:root[data-finish="glow"] {
+  --glow: color-mix(in srgb, var(--accent) 24%, transparent);
+  --glow-edge: color-mix(in srgb, var(--accent) 38%, var(--line));
+}
+:root[data-finish="glow"] body {
+  background:
+    radial-gradient(1100px 520px at 50% -200px, color-mix(in srgb, var(--accent) 20%, transparent), transparent 72%),
+    radial-gradient(800px 640px at 108% 105%, color-mix(in srgb, var(--accent-2) 16%, transparent), transparent 70%),
+    radial-gradient(720px 560px at -12% 55%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root[data-finish="glow"] .appbar { border-bottom-color: var(--glow-edge); box-shadow: 0 10px 26px -18px var(--glow); }
+:root[data-finish="glow"] .card,
+:root[data-finish="glow"] .pulse-row,
+:root[data-finish="glow"] .settings-menu,
+:root[data-finish="glow"] .drop-menu,
+:root[data-finish="glow"][data-density="comfortable"] .section {
+  border: 1px solid var(--glow-edge);
+  box-shadow: 0 0 22px -6px var(--glow), inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
+}
+:root[data-finish="glow"] .section { border-top-color: var(--glow-edge); }
+/* The gradient figures' text is clipped from their background, so they glow by a filter. */
+:root[data-finish="glow"] .stat-value, :root[data-finish="glow"] .card-value, :root[data-finish="glow"] .pulse-figure strong { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--mc, var(--accent)) 55%, transparent)); }
+:root[data-finish="glow"] .compare strong { text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent); }
+:root[data-finish="glow"] .card { border-top: 2px solid var(--mc, var(--glow-edge)); box-shadow: 0 0 22px -6px color-mix(in srgb, var(--mc, var(--accent)) 30%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent); }
+:root[data-finish="glow"] .live.ok { text-shadow: 0 0 8px color-mix(in srgb, var(--ok) 60%, transparent); }
+:root[data-finish="glow"] .brand-mark { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 60%, transparent)); }
+:root[data-finish="glow"] .spark svg, :root[data-finish="glow"] .bar-fill, :root[data-finish="glow"] .host svg, :root[data-finish="glow"] .share { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 35%, transparent)); }
+:root[data-finish="glow"] .bar-chart .fill { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 40%, transparent)); }
+:root[data-finish="glow"] .bar-chart .avg { filter: drop-shadow(0 0 3px var(--text)); }
+:root[data-finish="glow"] .cell.l3 { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--h3) 70%, transparent)); }
+:root[data-finish="glow"] .cell.l4 { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--h4) 70%, transparent)); }
+:root[data-finish="glow"] .toggle button.on, :root[data-finish="glow"] .toggle a.on, :root[data-finish="glow"] .segmented button.on, :root[data-finish="glow"] .drop[open] > .drop-button { box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent); }
+:root[data-finish="glow"] .nav-link.on { box-shadow: inset 0 -2px 0 var(--accent), 0 6px 14px -6px var(--glow); }
+:root[data-finish="glow"] .chip { box-shadow: 0 0 10px -2px var(--glow); }
+:root[data-finish="glow"] .swatch.on { box-shadow: 0 0 0 1px var(--accent), 0 0 14px -2px color-mix(in srgb, var(--accent) 50%, transparent); }
+
+/* Motion, only when the reader has not asked for less (data-motion="full"). The history pages
+   draw themselves in as they open: bars rise one after another, the average line traces across
+   them, heatmap squares and cards fade up, and figures count up (app/static/js/count-up.js).
+   They do not refresh, so it happens once; the Today panel's 30 s swap animates nothing. */
+@keyframes breathe { 50% { opacity: .55; } }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes rise { from { transform: scaleY(0); } }
+@keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.4); } }
+@keyframes lift { from { opacity: 0; transform: translateY(6px); } }
+:root[data-motion="full"] .live.ok { animation: breathe 2.8s ease-in-out infinite; }
+:root[data-motion="full"] .settings[open] > .settings-menu, :root[data-motion="full"] .drop[open] > .drop-menu { animation: menu-in .14s ease-out; }
+:root[data-motion="full"].theming, :root[data-motion="full"].theming * { transition: background-color .35s, color .35s, border-color .35s, fill .35s, stroke .35s; }
+:root[data-motion="full"] .history .bar-chart .fill { transform-box: fill-box; transform-origin: 50% 100%; animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 22ms); }
+:root[data-motion="full"] .history .bar-chart .avg { stroke-dasharray: 1; animation: trace 1.1s .35s ease-out both; }
+:root[data-motion="full"] .history .cell { transform-box: fill-box; transform-origin: center; animation: pop-in .35s ease-out both; animation-delay: calc(var(--i, 0) * 3ms); }
+:root[data-motion="full"] .history .card, :root[data-motion="full"] .history .pulse-row { animation: lift .45s ease-out both; }
+:root[data-motion="full"] .history .pulse-row:nth-child(2) { animation-delay: 60ms; }
+:root[data-motion="full"] .history .card:nth-child(2) { animation-delay: 50ms; }
+:root[data-motion="full"] .history .card:nth-child(3) { animation-delay: 100ms; }
+:root[data-motion="full"] .history .card:nth-child(4) { animation-delay: 150ms; }
+:root[data-motion="full"] .history .card:nth-child(5) { animation-delay: 200ms; }
+
+/* The sign-in pages (sign-in, /setup): the brand, then one card in the middle of the window, in
+   the reader's theme (docs/DESIGN.md §10). The top space is padding, not margin: a margin would
+   collapse through <body> and leave a band of another colour above the page. */
+.wrap.auth { max-width: 28rem; height: auto; min-height: 100%; margin: 0 auto; padding: 9vh 16px 24px; box-sizing: border-box; }
+.auth .appbar { justify-content: center; border-bottom: 0; margin-bottom: 16px; }
+.auth .appbar .brand-name { font-size: 1.05rem; }
+/* A single-purpose page's card (sign-in, setup, password, claim): at most 28rem, centred. */
+.single-card { width: 100%; max-width: 28rem; margin: 0 auto; }
+/* The emitted setup form (partials/admin_setup_form.html, raw fields), drawn like the fields of
+   macros/forms.html: label above, 16px between fields, room inside every box. */
+.admin-setup-form { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+.admin-setup-form h1 { font-size: 1rem; letter-spacing: 0; text-transform: none; color: var(--text); margin: 0 0 2px; }
+.admin-setup-form p { font-size: .85rem; line-height: 1.45; color: var(--dim); margin: 0 0 6px; }
+.admin-setup-form label { font-size: .8rem; color: var(--dim); margin-top: 10px; }
+.admin-setup-form input { font: .95rem var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--dim); border-radius: 8px; padding: 10px 12px; }
+.admin-setup-form input:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); outline: none; }
+.admin-setup-form button[type="submit"] { margin-top: 16px; font: 600 .95rem var(--sans); color: var(--bg); background: var(--accent); border: 0; border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.admin-setup-form button[type="submit"]:hover { filter: brightness(1.08); }
+.admin-setup-error { font-size: .85rem; color: var(--warn); margin: 0 0 6px; }
+/* A form of the fleet macros (macros/forms.html): its fields one under another. */
+form.form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 420px; }
+.form .relative { width: 100%; }
+.note.warn { color: var(--warn); }
+.page p a, .page td a, .page li a, .auth a { color: var(--accent); }
+/* The claim code, in the display's own letters. */
+input.claim-code { font: 600 1.4rem var(--mono); letter-spacing: .3em; text-align: center; text-transform: uppercase; }
+/* What a display reports, as a list of facts. */
+.claim-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; font-size: .9rem; }
+.claim-facts dt { color: var(--dim); }
+.claim-facts dd { margin: 0; }
+.notice { font-size: .9rem; color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 12px; margin: 0; }
+.notice.warn { border-color: var(--warn); }
+/* The install page's numbered steps, and the build it flashes as a list of facts. */
+.install-step-number { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; font: 600 .85rem var(--sans); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.install-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: .85rem; }
+.install-facts dt { color: var(--dim); }
+.install-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.install-note { border-top: 1px solid var(--line); padding-top: 8px; }
+/* The Troubleshoot card's live log (static/js/usb-logs.js): a scrolling terminal in the page's
+   colors, each line tinted by its level. Its parts stay hidden until a port is open. */
+[data-usb-logs] [hidden] { display: none !important; }
+.usb-logs { height: 22rem; overflow-y: auto; margin: 0; padding: 8px 10px; font: .74rem/1.45 var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.usb-log-e { color: var(--warn); }
+.usb-log-w { color: color-mix(in srgb, var(--warn) 60%, var(--text)); }
+.usb-log-d, .usb-log-v { color: var(--dim); }
+.usb-log-c { color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
+
+/* ESP Web Tools' pop-up (the install page) in the theme's colors: its Material properties
+   from the pack's variables, as luxwx skins it. */
+ewt-install-dialog {
+    --md-sys-color-surface: var(--panel);
+    --md-sys-color-on-surface: var(--text);
+    --md-sys-color-on-surface-variant: var(--dim);
+    --md-sys-color-surface-container: var(--panel);
+    --md-sys-color-surface-container-high: color-mix(in srgb, var(--panel) 88%, var(--text));
+    --md-sys-color-surface-container-highest: color-mix(in srgb, var(--panel) 80%, var(--text));
+    --md-sys-color-primary: var(--accent);
+    --md-sys-color-on-primary: var(--bg);
+    --md-sys-color-primary-container: color-mix(in srgb, var(--accent) 25%, var(--panel));
+    --md-sys-color-secondary: var(--accent);
+    --md-sys-color-secondary-container: color-mix(in srgb, var(--panel) 80%, var(--text));
+    --md-sys-color-on-secondary-container: var(--text);
+    --md-sys-color-tertiary: var(--accent-2);
+    --md-sys-color-tertiary-container: color-mix(in srgb, var(--accent-2) 25%, var(--panel));
+    --md-sys-color-outline-variant: var(--line);
+    --md-sys-color-scrim: var(--bg);
+    --md-sys-color-error: var(--warn);
+    --md-sys-color-on-error-container: var(--text);
+    --md-sys-color-shadow: var(--bg);
+    --mdc-theme-primary: var(--accent);
+    --mdc-theme-secondary: var(--accent);
+    --text-color: var(--text);
+    --danger-color: var(--warn);
+}
+/* The clock: each time is drawn both ways (the clock_time macro, the hour map's labels), and the
+   reader's setting (display.js, data-clock) shows one: 12-hour unless 24-hour is chosen. */
+:root[data-clock="24h"] .clock-12, :root:not([data-clock="24h"]) .clock-24 { display: none; }
+
+/* The Docs page's contents bar (pages/docs/index.html): pinned to the top of the page's scroll
+   area, one row of links that scrolls sideways; each ## heading starts a group, its ### headings
+   follow in the dim colour. A heading it jumps to stops below the bar (scroll-margin-top). */
+.docs-contents { position: sticky; top: 0; z-index: 5; display: flex; align-items: baseline; gap: 12px; overflow-x: auto; white-space: nowrap; padding: 8px 2px; background: var(--bg); border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.docs-contents a { flex: none; max-width: 18rem; overflow: hidden; text-overflow: ellipsis; font: .8rem var(--sans); color: var(--dim); text-decoration: none; }
+.docs-contents a:hover { color: var(--accent); }
+.docs-contents .docs-contents-top, .docs-contents .docs-contents-h2 { color: var(--text); font-weight: 600; }
+.docs-contents .docs-contents-h2 { padding-left: 12px; border-left: 1px solid var(--line); }
+.markdown-content :is(h2, h3)[id] { scroll-margin-top: 3rem; }
+/* Narrow, a guide's lists keep their markers inside the text column and give the width to the text. */
+@media (max-width: 40rem) { .markdown-content :is(ul, ol) { padding-left: .25rem; } }
+
+/* Markdown content: the release notes and change logs (pages/releases/index.html), luxwx's
+   .markdown-content. A surface badge is a release-notes line's inline code that
+   app/core/templates.py SURFACE_BADGES gives a class: each class here, one hue per surface. */
+@layer components {
+  /* The session layer's emitted sign-in and password forms (partials/session_login_form.html,
+     session_password_form.html): each label over its field, drawn as the fleet input macro draws
+     a field, and the submit button as a primary button the form's width (docs/DESIGN.md §7). */
+  .session-login-form, .session-password-form {
+    @apply flex flex-col gap-1;
+  }
+  /* the label sits in the field's top border, as the macro's legend does */
+  .session-login-form label, .session-password-form label {
+    @apply relative z-10 w-fit ml-3 mt-3 -mb-2.5 px-1 text-xs font-medium leading-none text-neutral-300 bg-surface-900;
+  }
+  .session-login-form label:first-of-type, .session-password-form label:first-of-type {
+    @apply mt-1;
+  }
+  .session-login-form label:has(+ input:focus), .session-password-form label:has(+ input:focus) {
+    @apply text-brand-300;
+  }
+  .session-login-form input:not([type="hidden"]), .session-password-form input:not([type="hidden"]) {
+    @apply block w-full bg-surface-900 border border-solid border-neutral-400 rounded-lg px-3 pt-3 pb-2 text-sm text-fg transition-colors;
+  }
+  .session-login-form input:focus, .session-password-form input:focus {
+    @apply border-brand-400 outline-none ring-0;
+  }
+  .session-login-form button, .session-password-form button {
+    @apply mt-4 w-full inline-flex items-center justify-center px-4 py-2 text-sm text-surface-900 font-semibold rounded-lg bg-brand-300 border-0 cursor-pointer shadow-lift-accent transition-all;
+  }
+  .session-login-form button:hover, .session-password-form button:hover {
+    @apply shadow-glow-accent-lg -translate-y-0.5;
+  }
+  .session-error {
+    @apply m-0 mb-2 text-sm;
+    color: var(--warn);
+  }
+
+  .markdown-content h1 {
+    @apply text-2xl font-bold text-white mb-2 pb-3 border-neutral-700/50;
+    border-width: 0 0 1px; border-style: solid;
+  }
+
+  .markdown-content h2 {
+    @apply text-sm font-semibold uppercase tracking-wide text-brand-300 mt-6 mb-3;
+  }
+
+  .markdown-content h3 {
+    @apply text-base font-semibold text-white mt-5 mb-1;
+  }
+
+  .markdown-content > p {
+    @apply text-neutral-300 leading-relaxed mb-4;
+  }
+
+  .markdown-content ul {
+    @apply text-neutral-300 leading-relaxed mb-4 space-y-2 list-disc list-inside;
+  }
+
+  .markdown-content ol {
+    @apply text-neutral-300 leading-relaxed mb-4 space-y-2 list-decimal list-inside;
+  }
+
+  /* Loose lists (a blank line anywhere in the list) wrap each item in a block <p>, which with
+     list-inside drops the text below the marker. Keep it inline so the marker + text stay on
+     one line. */
+  .markdown-content li p {
+    @apply inline m-0;
+  }
+
+  .markdown-content li strong {
+    @apply text-white font-medium;
+  }
+
+  .markdown-content code {
+    @apply text-xs px-1.5 py-0.5 rounded bg-neutral-900/60 text-neutral-200;
+  }
+
+  /* A block of commands: its lines kept whole, scrolling sideways inside its own box. */
+  .markdown-content pre {
+    @apply my-3 p-3 rounded-lg bg-neutral-900/60 border border-solid border-neutral-700/50 overflow-x-auto;
+  }
+
+  .markdown-content pre code {
+    @apply p-0 bg-transparent leading-relaxed;
+  }
+
+  .markdown-content li code.badge-today,
+  .markdown-content li code.badge-trends,
+  .markdown-content li code.badge-admin,
+  .markdown-content li code.badge-display,
+  .markdown-content li code.badge-page,
+  .markdown-content li code.badge-setup {
+    @apply inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider align-middle ml-1 border border-solid;
+  }
+
+  .markdown-content li code.badge-today   { @apply bg-brand-300/15 text-brand-300 border-brand-300/30; }
+  .markdown-content li code.badge-trends  { @apply bg-teal-500/15 text-teal-300 border-teal-500/30; }
+  .markdown-content li code.badge-admin   { @apply bg-purple-500/15 text-purple-300 border-purple-500/30; }
+  .markdown-content li code.badge-display { @apply bg-emerald-500/15 text-emerald-300 border-emerald-500/30; }
+  .markdown-content li code.badge-page    { @apply bg-amber-500/15 text-amber-300 border-amber-500/30; }
+  .markdown-content li code.badge-setup   { @apply bg-orange-500/15 text-orange-300 border-orange-500/30; }
+
+  /* Tables inside change logs / markdown content */
+  .markdown-content table {
+    @apply w-full text-sm text-neutral-300 my-4 border border-solid border-neutral-700/50 rounded-lg overflow-hidden border-separate border-spacing-0;
+  }
+
+  .markdown-content thead {
+    @apply bg-neutral-900/50;
+  }
+
+  .markdown-content th {
+    @apply px-4 py-2 text-left font-semibold text-neutral-200 border-neutral-700/50;
+    border-width: 0 0 1px; border-style: solid;
+  }
+
+  .markdown-content td {
+    @apply px-4 py-2 border-neutral-700/30 align-top text-neutral-300;
+    border-width: 1px 0 0; border-style: solid;
+  }
+
+  .markdown-content tbody tr:hover {
+    @apply bg-neutral-800/30;
+  }
+
+  /* On a phone or in a narrow window a table that cannot fit scrolls sideways in its own row
+     (docs/DESIGN.md §13), its columns of prose wide enough to read. */
+  @media (max-width: 40rem) {
+    .markdown-content table { @apply block overflow-x-auto; }
+    .markdown-content td:last-child { min-width: 11rem; }
+  }
+}
+
+/* An outlined field (macros/forms.html, gtm's outlined fields) shows one focus mark, inside its
+   own box: the border turns the accent and doubles to 2px (an inset ring), so focus draws
+   nothing outside the box and a field never crowds its neighbour or its card's edge at any zoom
+   (docs/DESIGN.md §10). The field itself draws none. */
+.field-box:focus-within { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.field-box :focus-visible { outline: none; }
+/* Press again to confirm (macros/buttons.html arm_button, static/js/arm.js): armed, the button
+   is solid in its tone and reads its confirm label. */
+.arm-button.armed.arm-danger { background: var(--warn); border-color: var(--warn); color: var(--bg); }
+.arm-button.armed.arm-warning { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.arm-button:disabled { opacity: .6; cursor: progress; }
+/* The actions on one thing (docs/DESIGN.md §9): one card, a row each, what it does on the left and
+   its button on the right; on a narrow screen the button goes under its text. */
+.action-rows { display: flex; flex-direction: column; }
+.action-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 14px 16px; margin: 0; }
+.action-row + .action-row { border-top: 1px solid var(--line); }
+.action-text { flex: 1 1 18rem; min-width: 0; }
+.action-title { margin: 0; font-size: .9rem; font-weight: 600; color: var(--text); }
+.action-note { margin: 2px 0 0; font-size: .8rem; line-height: 1.45; color: var(--dim); }
+
+@tailwind utilities;
+/* Its label stays on one line, and neither the field nor the box that sizes it (a width wrapper,
+   a grid or flex cell) gets narrower than the label: a wider font widens the field instead of
+   folding the label. */
+.field-box { min-width: min-content; }
+.field-box > legend { white-space: nowrap; }
+:has(> .field-box) { min-width: min-content; }

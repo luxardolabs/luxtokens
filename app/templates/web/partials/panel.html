@@ -1,0 +1,178 @@
+{% from "macros/ui.html" import section, stat, bar_row, slice_row, donut_chart, toggle, host_toggle, empty, clock_time, context_chart, alert_list %}
+<div id="panel" data-section-order="today" hx-get="{{ panel.refresh_url }}" hx-trigger="every 30s" hx-swap="outerHTML">
+{% if not panel.available %}
+  <p class="down">The usage database is not answering yet. Retrying every 30 s.</p>
+{% else %}
+  <header class="top">
+    <h1>Spend at API prices</h1>
+    <span class="live {{ 'stale' if panel.stale else 'ok' }}">● {{ 'stale' if panel.stale else 'live' }} {{ clock_time(panel.read_at, display_tz) }}</span>
+  </header>
+
+  <div class="stats">
+    {{ stat("today", panel.spend.today | usd) }}
+    {{ stat("week", panel.spend.week | usd) }}
+    {{ stat("month", panel.spend.month | usd) }}
+    {{ stat("tokens today", panel.tokens.total | compact) }}
+  </div>
+
+  <figure class="spark">
+    <svg viewBox="0 0 {{ panel.spark.width }} {{ panel.spark.height }}" preserveAspectRatio="none" role="img" aria-label="spend per 5 minutes by model, last 6 hours">
+      {# Each band: an area filled by a gradient that fades down the whole chart (the D1001's
+         spark_chart.h: full color at the top, 45% at the bottom, by height so no seams), and a
+         crisp line along its top. #}
+      <defs>{% for layer in panel.spark.layers %}<linearGradient id="{{ layer.fade_id }}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="{{ panel.spark.height }}"><stop offset="0" class="m-{{ layer.color }}" stop-opacity="1"/><stop offset="1" class="m-{{ layer.color }}" stop-opacity=".45"/></linearGradient>{% endfor %}</defs>
+      {% for layer in panel.spark.layers %}<path class="area" fill="url(#{{ layer.fade_id }})" d="{{ layer.area }}"><title>{{ layer.label }} {{ layer.usd | usd }}</title></path>{% endfor %}
+      {% for layer in panel.spark.layers %}<path class="edge m-{{ layer.color }}" d="{{ layer.line }}"/>{% endfor %}
+    </svg>
+    <figcaption>
+      <span>last 6h · {{ panel.spark.rate_per_hour | usd }}/h now</span>
+      <span class="legend">{% for layer in panel.spark.layers %}<span class="key m-{{ layer.color }}">{{ layer.label }} {{ layer.usd | usd }}</span>{% endfor %}</span>
+    </figcaption>
+  </figure>
+
+  {% if panel.alerts %}
+  {% call section("needs a look", "past a limit today · limits in settings", move="alerts") %}
+    {{ alert_list(panel.alerts, display_tz, "today", "Insights") }}
+  {% endcall %}
+  {% endif %}
+
+  {% if panel.hosts %}
+  {% call section("hosts", "processor · memory, last " ~ panel.host_span.value, move="hosts") %}
+    <div class="host-controls">
+      <div class="host-controls-start">
+        <nav class="toggle" aria-label="Host chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}</nav>
+        <nav class="toggle" aria-label="Sort hosts">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}</nav>
+      </div>
+      <nav class="toggle host-toggles" aria-label="Show or hide hosts">{% for name in panel.host_names %}{{ host_toggle(name) }}{% endfor %}</nav>
+    </div>
+    <p class="legend host-legend"><span class="legend-group"><span>processor</span><span class="key b-user">apps</span><span class="key b-system">system</span><span class="key b-iowait">waiting on disk</span></span><span class="legend-group"><span>memory</span><span class="key b-used">in use</span><span class="key b-cache">cache</span><span class="key b-swap">on disk</span></span></p>
+    {% for h in panel.hosts %}
+    <div class="host" data-host="{{ h.host_short }}">
+      <span class="host-name">{{ h.host_short }}</span>
+      <div class="host-chart">
+        <span class="num">processor {{ h.cpu_label }} <span class="size">{{ h.cpu_size }}</span></span>
+        <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} processor, last {{ panel.host_span.value }}">
+          {% for b in h.cpu_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
+        </svg>
+      </div>
+      <div class="host-chart">
+        <span class="num">memory {{ h.mem_label }} <span class="size">{{ h.mem_size }}{% if h.swap_label %} · on disk {{ h.swap_label }}{% endif %}</span></span>
+        <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} memory, last {{ panel.host_span.value }}">
+          {% for b in h.mem_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
+          <polyline class="b-swap" points="{{ h.swap_points }}" />
+        </svg>
+      </div>
+    </div>
+    {% endfor %}
+  {% endcall %}
+  {% endif %}
+
+  {% call section("main vs subagent", "today", move="share") %}
+    {% if panel.share %}
+    <div class="share">
+      {% for s in panel.share %}<span class="seg seg-{{ loop.index }}" style="--w: {{ s.percent or 0 }}%" title="{{ s.source }} {{ s.usd | usd }}"></span>{% endfor %}
+    </div>
+    <p class="legend">{% for s in panel.share %}<span class="key seg-{{ loop.index }}">{{ s.source }} {{ s.percent | pct0 }}</span>{% endfor %}</p>
+    {% else %}{{ empty("no spend yet today") }}{% endif %}
+  {% endcall %}
+
+  {% call section("active now", "last 5 min · context, last hour", size="fit", move="active", keep_rows=2) %}
+    {% if panel.active %}
+    {% if panel.context %}{{ context_chart(panel.context, "each active agent's context over the last hour", "compact") }}{% endif %}
+    <ul class="rows active">
+      <li class="row head"><span>host</span><span>repo</span><span>model</span><span class="num wide">seen</span><span class="num">context</span><span class="num wide">hooks</span><span class="num">cost</span></li>
+      {% for a in panel.active %}
+      <li class="row"><span>{{ a.host_short }}</span><span class="clip">{{ a.repo }}</span><span class="model m-{{ a.model_color }}">{{ a.model_name }}</span><span class="num dim wide">{{ a.last_seen | age }}</span><span class="num{{ ' hot' if a.context_hot else '' }}">{% if a.main_seen %}{{ a.context_tokens | ktokens }}{% endif %}</span><span class="num dim wide">{{ a.hook_ms | duration }}</span><span class="num">{{ a.usd | usd }}</span></li>
+      {% for s in a.subagents %}
+      <li class="row sub"><span></span><span class="clip dim">↳ {{ s.label }}</span><span class="model m-{{ s.model_color }}">{{ s.model_name }}</span><span class="wide"></span><span class="num {{ 'hot' if s.context_hot else 'dim' }}">{{ s.context_tokens | ktokens }}</span><span class="wide"></span><span></span></li>
+      {% endfor %}
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("no session in the last 5 minutes") }}{% endif %}
+  {% endcall %}
+
+  {% call section("today by", size="fit", move="by") %}
+    <nav class="toggle">
+      {% for opt in panel.breakdown_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}
+    </nav>
+    {% if panel.breakdown %}
+    <div class="donut-by">
+      {{ donut_chart(panel.donut, panel.breakdown_total, "today", panel.donut_label) }}
+      <ul class="slices">
+        {% for b in panel.breakdown %}{{ slice_row(b.label, b.usd, b.percent, b.color) }}{% endfor %}
+      </ul>
+    </div>
+    {% else %}{{ empty("no spend yet today") }}{% endif %}
+  {% endcall %}
+
+  {# One of today's detail tables at a time, chosen by the toggle (four stacked would leave the
+     window no room for their rows). The aside says what the shown table is. #}
+  {% if panel.detail == "cache" %}
+    {% set aside = "" if panel.cache is none else (panel.cache.hit_percent | pct) ~ " from cache · " ~ (panel.cache.saved_usd | usd) ~ " saved" %}
+  {% elif panel.detail == "latency" %}{% set aside = "typical / slowest 1 in 20" %}
+  {% elif panel.detail == "tools" %}{% set aside = "most run time · typical / slow 1 in 10" %}
+  {% else %}{% set aside = "by repo" %}{% endif %}
+  {% call section("today", aside, size="fit", move="detail") %}
+    <nav class="toggle">
+      {% for opt in panel.detail_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}
+    </nav>
+    {% if panel.detail == "cache" %}
+      {% if panel.cache is none %}{{ empty("cache figures unavailable right now") }}
+      {% elif panel.cache.models %}
+      <ul class="rows cache">
+        <li class="row head"><span>model</span><span class="num">read</span><span class="num">from cache</span><span class="num">saved</span></li>
+        {% for c in panel.cache.models %}
+        <li class="row"><span class="model m-{{ c.model_color }}">{{ c.model_name }}</span><span class="num dim">{{ c.read_tokens | compact }}</span><span class="num">{{ c.hit_percent | pct }}</span><span class="num">{{ c.saved_usd | usd }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ empty("no request yet today") }}{% endif %}
+    {% elif panel.detail == "latency" %}
+      {% if panel.latency is none %}{{ empty("speed figures unavailable right now") }}
+      {% elif panel.latency %}
+      <ul class="rows latency">
+        <li class="row head"><span>model</span><span class="num">requests</span><span class="num">starts answering</span><span class="num">finishes</span></li>
+        {% for l in panel.latency %}
+        <li class="row"><span class="model m-{{ l.model_color }}">{{ l.model_name }}</span><span class="num dim">{{ l.requests | count }}</span><span class="num">{{ l.ttft_p50 | duration }} <span class="dim">/ {{ l.ttft_p95 | duration }}</span></span><span class="num">{{ l.took_p50 | duration }} <span class="dim">/ {{ l.took_p95 | duration }}</span></span></li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ empty("no request yet today") }}{% endif %}
+    {% elif panel.detail == "tools" %}
+      {% if panel.tools is none %}{{ empty("tool figures unavailable right now") }}
+      {% elif panel.tools %}
+      <ul class="rows tools">
+        <li class="row head"><span>tool</span><span class="num">runs</span><span class="num">rejected</span><span class="num">failed</span><span class="num">typical</span><span class="num">slow</span></li>
+        {% for t in panel.tools %}
+        <li class="row"><span class="clip{{ ' hot' if t.failing else '' }}">{{ t.tool }}</span><span class="num">{{ t.runs | count }}</span><span class="num dim">{{ t.rejected | count }}</span><span class="num{{ ' hot' if t.failing else ' dim' }}">{{ t.fail_percent | pct0 }}</span><span class="num">{{ t.p50_ms | duration }}</span><span class="num dim" title="slowest {{ t.slowest_ms | duration }}">{{ t.p90_ms | duration }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ empty("no tool run yet today") }}{% endif %}
+    {% else %}
+      {% if panel.code %}
+      <ul class="rows code">
+        <li class="row head"><span>repo</span><span class="num">added</span><span class="num">removed</span><span class="num">commits</span></li>
+        {% for c in panel.code %}
+        <li class="row"><span class="clip">{{ c.repo }}</span><span class="num">{{ c.lines_added | signed("+") }}</span><span class="num dim">{{ c.lines_removed | signed("−") }}</span><span class="num">{{ c.commits | count }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ empty("no code yet today") }}{% endif %}
+    {% endif %}
+  {% endcall %}
+
+  {% call section("last requests", size="fill", move="requests") %}
+    {% if panel.requests %}
+    <ul class="rows ticker">
+      <li class="row head"><span>time</span><span>model</span><span class="wide">host</span><span>repo</span><span class="num wide">context</span><span class="num wide">output</span><span class="num wide">seconds</span><span class="num">cost</span></li>
+      {% for r in panel.requests %}
+      <li class="row"><span class="dim mono">{{ clock_time(r.at, display_tz) }}</span><span class="model m-{{ r.model_color }}">{{ r.model_name }}</span><span class="dim wide">{{ r.host_short }}</span><span class="clip">{{ r.repo }}</span><span class="num dim wide">{{ r.context_tokens | ktokens }}</span><span class="num dim wide">{{ r.output_tokens | count }}</span><span class="num dim wide">{{ r.seconds | secs }}</span><span class="num">{{ r.usd | usd_fine }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("no request in the last hour") }}{% endif %}
+  {% endcall %}
+
+  <footer class="foot">
+    <p>tokens today {{ panel.tokens.cache_read | compact }} cache read · {{ panel.tokens.cache_creation | compact }} cache write · {{ panel.tokens.input | compact }} input · {{ panel.tokens.output | compact }} output{% if panel.tokens.other != 0 %} · {{ panel.tokens.other | compact }} of other types{% endif %}</p>
+    <p>{{ panel.activity.lines_added | signed("+") }} {{ panel.activity.lines_removed | signed("−") }} lines · {{ panel.activity.commits | count }} commits · {{ panel.activity.sessions | count }} sessions started today</p>
+    <p>{% if panel.hooks is none %}hook figures unavailable right now{% else %}hooks today {{ panel.hooks.ms | duration }} over {{ panel.hooks.runs | count }} runs{% endif %}</p>
+  </footer>
+{% endif %}
+</div>

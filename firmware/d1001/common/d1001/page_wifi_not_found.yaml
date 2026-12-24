@@ -1,0 +1,14 @@
+# active_screen == 10 — WIFI_NOT_FOUND: the saved network is not in range (or is off). The display runs
+# its setup access point again, so it can be given another; render_screen fills
+# wifi_notfound_ssid_lbl (the network it looked for) and the access point's QR code, name and
+# password.
+id: page_wifi_not_found
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: notfound, title: "WIFI NETWORK NOT FOUND", subtitle: "" } }
+  - !include
+      file: status_wifi.yaml
+      vars: { line: "The network is not in range", ssid_id: wifi_notfound_ssid_lbl, note: "Is the router on? Was it renamed?", right_note: "and choose another network", qr_id: wifi_notfound_qr_lvgl, ap_id: wifi_notfound_ap_ssid_lbl, pin_id: wifi_notfound_pin_lbl }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

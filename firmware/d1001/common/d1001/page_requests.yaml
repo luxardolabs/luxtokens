@@ -1,0 +1,43 @@
+# active_screen == 14 — LAST REQUESTS: the web page's "last requests" ticker as a whole screen at
+# web density (panel.html: time, model, host, repo, context, out, secs, cost), newest first.
+# paint_requests builds the rows (requests_view.h, table_widgets.h) in rq_table; a tap on a row
+# opens rq_detail with the request in full (whole model and host, time and age, output, cost).
+#
+# Ember dark until paint_requests repaints from the palette GET /config sends.
+id: requests_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: rq, title: "LAST REQUESTS", aside: "" } }
+  # The body: the table, the whole page under the top bar.
+  - obj:
+      id: rq_body
+      align: TOP_LEFT
+      x: 12
+      y: 76
+      width: 1256
+      height: 692
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+      widgets:
+        # A paint area: table_build lays its head and rows inside it.
+        - obj:
+            id: rq_table
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - label: { id: rq_empty, text: "no request in the last hour", hidden: true, align: TOP_LEFT, x: 0, y: 4, text_font: font_web_text, styles: th_dim }
+  - !include { file: web_detail.yaml, vars: { prefix: rq, on_close: "luxtokens_ui::requests_read().detail_key.clear();" } }

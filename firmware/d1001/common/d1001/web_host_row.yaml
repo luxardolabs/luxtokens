@@ -1,0 +1,26 @@
+# One HOSTS row, as the web page's .host grid (×1.7): the host's name, then its CPU and memory
+# charts, each under a line with its latest figure and size. paint_hosts fills it and sizes it to
+# the hosts shown (host_row_layout, host_columns: each chart at most HOST_CHART_MAX_H tall and
+# HOST_CHART_MAX_W wide), each chart an LVGL chart (area_chart.h) on its track; a row with no host
+# to show is hidden. The x and widths below are paint_hosts' starting place.
+#
+#   - !include { file: web_host_row.yaml, vars: { n: 0, y: 0 } }  (in page_hosts.yaml's hs_rows)
+obj:
+  id: hs_row_${n}
+  align: TOP_LEFT
+  x: 0
+  y: ${y}
+  width: 1256
+  height: 66
+  bg_opa: TRANSP
+  border_width: 0
+  pad_all: 0
+  styles: flat
+  scrollable: false
+  hidden: true
+  widgets:
+    - label: { id: "hs_name_${n}", text: "", align: TOP_LEFT, x: 0, y: 30, width: 88, long_mode: DOT, text_align: RIGHT, text_font: font_web_text, styles: th_text }
+    - label: { id: "hs_cpu_${n}", text: "", align: TOP_LEFT, x: 100, y: 0, width: 566, long_mode: DOT, text_font: font_web_text, recolor: true, styles: th_text }
+    - obj: { id: "hs_cpuc_${n}", align: TOP_LEFT, x: 100, y: 28, width: 600, height: 120, border_width: 0, pad_all: 0, radius: 0, styles: flat, scrollable: false }
+    - label: { id: "hs_mem_${n}", text: "", align: TOP_LEFT, x: 690, y: 0, width: 566, long_mode: DOT, text_font: font_web_text, recolor: true, styles: th_text }
+    - obj: { id: "hs_memc_${n}", align: TOP_LEFT, x: 690, y: 28, width: 600, height: 120, border_width: 0, pad_all: 0, radius: 0, styles: flat, scrollable: false }

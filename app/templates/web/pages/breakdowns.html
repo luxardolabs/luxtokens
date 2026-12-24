@@ -1,0 +1,81 @@
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header, section, link_option, filter_chip, stat_card, bar_row, date_input, submit_button %}
+{% block title %}Breakdowns{% endblock %}
+{% block content %}
+<div class="history page">
+{% if not view.available %}
+  <p class="down">The usage database is not answering ({{ view.reason }}). Reload to try again.</p>
+{% else %}
+  {{ page_header("breakdowns", status=view.period_label, status_class="live " ~ ("stale" if view.stale else "ok")) }}
+
+  <div class="history-controls">
+    <nav class="toggle" aria-label="Range">{% for o in view.range_options %}{{ link_option(o) }}{% endfor %}</nav>
+    <details class="drop custom-range">
+      <summary class="drop-button">custom</summary>
+      <form class="drop-menu custom-form" method="get" action="{{ view.custom.action }}">
+        {% for f in view.custom.hidden %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}
+        {{ date_input("from", "from", view.custom.first, view.custom.earliest, view.custom.latest) }}
+        {{ date_input("to", "to", view.custom.last, view.custom.earliest, view.custom.latest) }}
+        {{ submit_button("show") }}
+      </form>
+    </details>
+    {% if view.filter_groups %}
+    <details class="drop filters"{% if view.filters_open %} open{% endif %}>
+      <summary class="drop-button">filter</summary>
+      <div class="drop-menu filter-menu">
+        {% for g in view.filter_groups %}
+        <div class="filter-group">
+          <span class="settings-label">{{ g.dimension }}</span>
+          <nav class="toggle" aria-label="Filter by {{ g.dimension }}">{% for o in g.values %}{{ link_option(o) }}{% endfor %}</nav>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+
+  {% if view.repo_filter %}
+  <div class="filter-row">
+    <span class="settings-label">{{ view.repo_filter.dimension }}</span>
+    <nav class="toggle" aria-label="Filter by {{ view.repo_filter.dimension }}">{% for o in view.repo_filter.values %}{{ link_option(o) }}{% endfor %}</nav>
+  </div>
+  {% endif %}
+
+  {% if view.chips %}
+  <div class="chips">{% for c in view.chips %}{{ filter_chip(c) }}{% endfor %}<a class="text-button" href="{{ view.clear_url }}">clear all</a></div>
+  {% endif %}
+
+  {% if view.coverage_note %}<p class="note">{{ view.coverage_note }}</p>{% endif %}
+
+  <div class="cards">{% for s in view.stats %}{{ stat_card(s) }}{% endfor %}</div>
+  <p class="compare">{{ view.compare_label }}</p>
+
+  <div class="filter-row">
+    <span class="settings-label">by</span>
+    <nav class="toggle" aria-label="Break down by">{% for o in view.by_options %}{{ link_option(o) }}{% endfor %}</nav>
+  </div>
+  <div class="filter-row">
+    <span class="settings-label">then</span>
+    <nav class="toggle" aria-label="Split each by">{% for o in view.then_options %}{{ link_option(o) }}{% endfor %}</nav>
+  </div>
+
+  {% call section("share of spend", view.title) %}
+    {% if view.share %}
+    <ul class="bars">{% for s in view.share %}{{ bar_row(s.label, s.usd, s.percent) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Nothing in this range.</p>{% endif %}
+  {% endcall %}
+
+  {% call section(view.title, "a name filters the page to it and splits it by the next choice") %}
+    {% if view.rows %}
+    <div class="token-table">
+      <ul class="rows breakdown-rows">
+        <li class="row head">{% for h in view.heads %}<span{% if h.num %} class="num"{% endif %}>{% if h.url %}{{ link_option(h) }}{% else %}{{ h.label }}{% endif %}</span>{% endfor %}</li>
+        {% for r in view.rows %}<li class="row"><a class="clip" href="{{ r.drill_url }}"><span class="name-part">{{ r.value }}</span>{% if r.then is not none %}<span class="name-part dim">· {{ r.then }}</span>{% endif %}</a><span class="num">{{ r.usd | usd }}</span><span class="num card-change {{ r.trend }}">{{ r.change | change_pct }}</span><span class="num">{{ r.tokens | compact }}</span><span class="num dim">{{ r.input_tokens | compact }}</span><span class="num dim">{{ r.output_tokens | compact }}</span><span class="num dim">{{ r.cache_read_tokens | compact }}</span><span class="num dim">{{ r.cache_write_tokens | compact }}</span><span class="num">{{ r.sessions | compact }}</span><span class="num">{{ r.requests | compact }}</span><span class="num dim">{{ r.lines_added | compact }}</span><span class="num dim">{{ r.lines_removed | compact }}</span><span class="num">{{ r.commits | compact }}</span><span class="row-spark">{% if r.spark %}<svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ r.spark }}"/></svg>{% endif %}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% if view.requests_note %}<p class="note">{{ view.requests_note }}</p>{% endif %}
+    {% else %}<p class="empty">Nothing in this range.</p>{% endif %}
+  {% endcall %}
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{# Releases (bb-boutique's pages/releases/index.html, BOUTIQUE-159): one page, two tabs (Release
+   notes, app/release_notes/; Change log, app/change_logs/), and a version picker, ◀ Older and
+   Newer ▶ either side of the dropdown, that swaps the document in place
+   (partials/releases/content.html) and pushes its URL. Reached from the gear menu's foot.
+   Surface labels render as badges (app/core/templates.py). #}
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "macros/navigation.html" import tabs as tab_row %}
+{% block title %}{{ "Change log" if active_tab == "change_logs" else "Release notes" }}{% endblock %}
+{% block content %}
+<div class="page">
+{{ page_header("releases", "what changed in each release") }}
+<div id="release-tabs">{{ tab_row(release_tabs, "Releases") }}</div>
+
+{% if not entries %}
+  <p class="text-center text-neutral-400 py-16">{{ empty_label }}</p>
+{% else %}
+  {# The picker row (◀ Older, the version, Newer ▶) and the document swap together #}
+  <div id="release-content">
+    {% include "partials/releases/content.html" %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

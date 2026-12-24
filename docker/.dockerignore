@@ -1,0 +1,12 @@
+# The database image's build context (docker/): it copies nothing in, so nothing here may reach it.
+**/.git
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+**/*.env
+**/*credentials.json
+**/*.pem
+**/id_rsa*
+**/id_ecdsa*
+**/id_ed25519*

@@ -1,0 +1,40 @@
+# Saves a change made on the display panel (modal_settings.yaml) to the server: PATCH
+# /api/v1/devices/{id}/settings with this display's key and `body` (settings_panel.h brightness_body,
+# theme_body), as docs/API.md says. The panel's foot says whether it was saved (save_result). Saved,
+# the display reads its settings again at once (do_fetch_config): a new theme's palette repaints
+# every page and the panel. Not saved, the error goes to the recent errors, and the next settings
+# read puts back what the server holds. The key and the body are never logged.
+id: settings_save
+mode: queued
+max_runs: 4
+parameters:
+  body: string
+then:
+  - lambda: |-
+      std::string device_id = luxwx_nvs::read_string("device_id");
+      std::string api_key = luxwx_nvs::read_string("api_key");
+      // What the panel's foot says once the answer is in (save_result), and a saved change read back.
+      auto answered = [](int status) {
+        ESP_LOGI("settings", "Save: HTTP %d", status);
+        lv_label_set_text(id(settings_status_lbl), luxtokens_ui::save_result(status).c_str());
+        if (status == 200) id(do_fetch_config).execute();
+      };
+      if (device_id.empty() || api_key.empty()) {
+        answered(0);
+        return;
+      }
+      std::string url = id(api_base) + "/api/v1/devices/" + device_id + "/settings";
+      // On the usage task (usage_worker.h): the panel takes touch while the save is in flight.
+      luxtokens_net::usage_request("PATCH", url, api_key, body, 8192, [answered](const luxtokens_net::UsageResult &res) {
+        if (!res.ok()) {
+          id(log_error).execute("settings_save_failed", res.failure);
+          answered(0);
+          return;
+        }
+        if (res.status == 200) {
+          luxwx_status::resolve("settings_save_failed");
+        } else {
+          id(log_error).execute("settings_save_failed", "HTTP " + std::to_string(res.status));
+        }
+        answered(res.status);
+      });

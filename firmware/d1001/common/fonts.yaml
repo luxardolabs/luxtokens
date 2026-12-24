@@ -1,0 +1,184 @@
+# The D1001's fonts, every one open-licensed (firmware/d1001/fonts/*/, each with its licence):
+# Inter (SIL OFL) for text, as the web page's system-ui; JetBrains Mono (SIL OFL) for figures, as
+# the web page's monospace; Material Design Icons (Apache 2.0) for icons. Each is subset to the
+# glyphs its widgets draw, so the tables stay small. The onboarding fonts come from luxwx's D1001
+# build. Every font is 4 bits per pixel (bpp: 4), so letters are antialiased against the page.
+
+font:
+  - file: fonts/MaterialDesignIcons/materialdesignicons-webfont.ttf
+    id: font_battery
+    bpp: 4
+    size: 29
+    glyphs:
+      - "\U000F0079"
+      - "\U000F0081"
+      - "\U000F007F"
+      - "\U000F007D"
+      - "\U000F007B"
+      - "\U000F10CD"
+  # The top bar's pause button and gear (chrome.h): pause, play and cog.
+  - file: fonts/MaterialDesignIcons/materialdesignicons-webfont.ttf
+    id: font_control
+    bpp: 4
+    size: 26
+    glyphs:
+      - "\U000F03E4"
+      - "\U000F040A"
+      - "\U000F0493"
+  - file: fonts/MaterialDesignIcons/materialdesignicons-webfont.ttf
+    id: font_wifi
+    bpp: 4
+    size: 29
+    glyphs:
+      - "\U000F091F"
+      - "\U000F0922"
+      - "\U000F0925"
+      - "\U000F0928"
+      - "\U000F092B"
+  - file: fonts/Inter/Inter-Medium.ttf
+    id: font_info_body
+    bpp: 4
+    size: 35
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~°
+  - file: fonts/Inter/Inter-Bold.ttf
+    id: font_onb_title
+    bpp: 4
+    size: 72
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~°
+  # The claim code: monospaced, so every character sits alike in its cell (page_claim.yaml,
+  # 200 × 256 px); JetBrains Mono as the figures are.
+  - file: fonts/JetBrainsMono/JetBrainsMono-Bold.ttf
+    id: font_onb_hero
+    bpp: 4
+    size: 190
+    # The server's claim-code alphabet (device_core_service.CLAIM_ALPHABET: A-Z and 2-9 without
+    # O, I, 0, 1) and a space; tests/test_fonts.cpp holds it to that.
+    glyphs: "ABCDEFGHJKLMNPQRSTUVWXYZ23456789 "
+  - file: fonts/Inter/Inter-Bold.ttf
+    id: font_onb_section
+    bpp: 4
+    size: 56
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~°
+  - file: fonts/Inter/Inter-Medium.ttf
+    id: font_onb_label
+    bpp: 4
+    size: 24
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~°
+  - file: fonts/MaterialDesignIcons/materialdesignicons-webfont.ttf
+    id: font_onb_mdi_xl
+    bpp: 4
+    size: 180
+    glyphs:
+      - "\U000F0450"   # cloud-download (firmware update)
+      - "\U000F0709"   # restart (resetting)
+      - "\U000F10CD"   # battery-alert-variant-outline (low battery)
+      - "\U000F05D6"   # alert-circle-outline (reconnecting / auth fail / not found)
+      - "\U000F0156"   # check (success states)
+  - file: fonts/Inter/Inter-Bold.ttf
+    id: font_onb_card
+    bpp: 4
+    size: 40
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~°
+
+  # ─── Usage pages (luxtokens) ───────────────────────────────────────
+  # Figures: money, token counts, rates and times, in JetBrains Mono as on the web page.
+  - file: fonts/JetBrainsMono/JetBrainsMono-Bold.ttf
+    id: font_fig_xl
+    bpp: 4
+    size: 112
+    glyphs: "0123456789$.,:%/–-+ kKMBTPhnow·"
+  # TODAY BY's total in the middle of its donut (page_breakdown.yaml): $1,234.56 across the hole.
+  - file: fonts/JetBrainsMono/JetBrainsMono-Bold.ttf
+    id: font_fig_lg
+    bpp: 4
+    size: 60
+    glyphs: "0123456789$.,:%/–-+ kKMBTPhnow·"
+  # NOW's figures, one per full-width row (page_now.yaml).
+  - file: fonts/JetBrainsMono/JetBrainsMono-Bold.ttf
+    id: font_fig_xxl
+    bpp: 4
+    size: 144
+    glyphs: "0123456789$.,:%/–-+ kKMBTPhnow·"
+  # CLOCK's time (page_clock.yaml, clock_view.h clock_face): the digits and the colon, as large as
+  # "12:45" fits across the panel.
+  - file: fonts/JetBrainsMono/JetBrainsMono-Bold.ttf
+    id: font_clock
+    bpp: 4
+    size: 380
+    glyphs: "0123456789:–"
+  - file: fonts/JetBrainsMono/JetBrainsMono-Medium.ttf
+    id: font_fig_md
+    bpp: 4
+    size: 40
+    glyphs: "0123456789$.,:%/–-+ kKMBTPhnow·"
+  - file: fonts/JetBrainsMono/JetBrainsMono-Regular.ttf
+    id: font_fig_sm
+    bpp: 4
+    size: 26
+    glyphs: "0123456789$.,:%/–-+ kKMBTPhnow·"
+  # Labels: "today", "week", "last 6h", section names, in Inter as on the web page.
+  - file: fonts/Inter/Inter-Medium.ttf
+    id: font_label
+    bpp: 4
+    size: 26
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~·–●↳■¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſ—‘’“”•…€←↑→↓
+  - file: fonts/Inter/Inter-Bold.ttf
+    id: font_title
+    bpp: 4
+    size: 34
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~·–±▲▼
+
+  # ─── Web-density pages (HEADER, ACTIVE NOW): the web page's sizes ×1.7 ───────────────────
+  # The web page's 13 px base on a ~110 ppi monitor is the same physical size as 22 px on the
+  # D1001's ~189 ppi panel, so each web size is ×1.7 (app/static/css/app.css): section heads
+  # (h1/h2, .77-.85rem, uppercase) 19 px; row heads and stat labels (.77rem) 17 px; rows,
+  # captions and legends (.85-.92rem) 20 px; stat figures (1.54rem mono) 34 px. Their text comes
+  # from anywhere (repo, host and agent names), so each carries all of printable ASCII and the
+  # accented letters and prose punctuation of Latin-1 and Latin Extended-A (tests/test_fonts.cpp).
+  - file: fonts/Inter/Inter-Bold.ttf
+    id: font_web_h
+    bpp: 4
+    size: 19
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~·–¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſ—‘’“”•…€←↑→↓
+  - file: fonts/Inter/Inter-Medium.ttf
+    id: font_web_head
+    bpp: 4
+    size: 17
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~·–—±▲▼…¡¢£¤¥¦§¨©ª«¬®¯°²³´µ¶¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſ‘’“”•€←↑→↓
+  - file: fonts/Inter/Inter-Medium.ttf
+    id: font_web_text
+    bpp: 4
+    size: 20
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~·–—−●↳■…¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſ‘’“”•€←↑→↓
+  - file: fonts/JetBrainsMono/JetBrainsMono-Regular.ttf
+    id: font_web_mono
+    bpp: 4
+    size: 20
+    glyphs: >-
+      ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+      0123456789!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~·–−●…¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſ—‘’“”•€←↑→↓
+  - file: fonts/JetBrainsMono/JetBrainsMono-Bold.ttf
+    id: font_web_stat
+    bpp: 4
+    size: 34
+    glyphs: "0123456789$.,:%/–-+ kKMBTPhnow·WFSadeiprtu"

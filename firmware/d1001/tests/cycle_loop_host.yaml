@@ -1,0 +1,70 @@
+# The D1001's self-scheduling scripts as ESPHome runs them, on the host platform (`make cycle-check`):
+# state_operational's cycle ends by executing state_idle, which waits and executes
+# state_operational again from its own last action; state_claiming retries by executing itself;
+# state_low_battery waits and runs state_operational, which hands back to it.
+# The cycle here, like the device's when its HTTP calls answer, runs through without yielding, so
+# it reaches state_idle while state_idle is still in that last action. The scripts take their
+# modes from base-d1001.yaml (passed in by the Makefile); after 8 s the program prints how many
+# cycles, claim tries and low-battery rounds ran and exits.
+esphome:
+  name: cycle-loop
+  on_boot:
+    then:
+      - script.execute: state_operational
+      - script.execute: state_claiming
+      - script.execute: low_operational
+
+host:
+
+logger:
+  level: INFO
+
+globals:
+  - id: cycles
+    type: int
+    initial_value: "0"
+  - id: claims
+    type: int
+    initial_value: "0"
+  - id: lows
+    type: int
+    initial_value: "0"
+
+script:
+  - id: state_operational
+    mode: ${operational_mode}
+    then:
+      - lambda: "id(cycles)++;"
+      - script.execute: state_idle
+  - id: state_idle
+    mode: ${idle_mode}
+    then:
+      - delay: 200ms
+      - script.execute: state_operational
+  - id: state_claiming
+    mode: ${claiming_mode}
+    then:
+      - lambda: "id(claims)++;"
+      - delay: 200ms
+      - script.execute: state_claiming
+  # On a low battery state_operational hands over to state_low_battery and stops; it waits, then
+  # runs state_operational, which finds the battery still low.
+  - id: low_operational
+    mode: ${operational_mode}
+    then:
+      - script.execute: state_low_battery
+      - script.stop: low_operational
+  - id: state_low_battery
+    mode: ${low_battery_mode}
+    then:
+      - lambda: "id(lows)++;"
+      - delay: 200ms
+      - script.execute: low_operational
+
+interval:
+  - interval: 8s
+    then:
+      - lambda: |-
+          printf("cycles=%d claims=%d lows=%d\n", id(cycles), id(claims), id(lows));
+          fflush(stdout);
+          exit(0);

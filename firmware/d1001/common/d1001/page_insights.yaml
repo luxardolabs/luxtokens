@@ -1,0 +1,82 @@
+# active_screen == 26 — INSIGHTS (page id `insights`, insights_view.h): the web's Insights over the
+# last day at a glance. What needs a look (Today's alert lines, in warn) over four sections two by
+# two: the hooks by time, the tools by runs, the subagent types and the skills, each a web section
+# (web_half.yaml) whose rows fill its table over a bar against the section's largest; the day's
+# compactions in the top bar's aside. paint_insights fills them from insights_read().
+#
+# Ember dark until paint_insights repaints from the palette GET /config sends.
+id: insights_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: in, title: "INSIGHTS", aside: "last day" } }
+  # The body: the alert lines over the two rows of sections.
+  - obj:
+      id: in_body
+      align: TOP_LEFT
+      x: 12
+      y: 76
+      width: 1256
+      height: 692
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 8
+      widgets:
+        # What needs a look: a line each, in warn; hidden when nothing does.
+        - obj:
+            id: in_alerts
+            width: 100%
+            height: SIZE_CONTENT
+            hidden: true
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 2
+            widgets:
+              - label: { id: in_alert_0, text: "", width: 100%, long_mode: DOT, text_font: font_web_text }
+              - label: { id: in_alert_1, text: "", width: 100%, long_mode: DOT, text_font: font_web_text }
+              - label: { id: in_alert_2, text: "", width: 100%, long_mode: DOT, text_font: font_web_text }
+        - obj:
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 24
+            widgets:
+              - !include { file: web_half.yaml, vars: { prefix: ih, title: "HOOKS" } }
+              - !include { file: web_half.yaml, vars: { prefix: it, title: "TOOLS" } }
+        - obj:
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 24
+            widgets:
+              - !include { file: web_half.yaml, vars: { prefix: ia, title: "SUBAGENTS" } }
+              - !include { file: web_half.yaml, vars: { prefix: ik, title: "SKILLS" } }

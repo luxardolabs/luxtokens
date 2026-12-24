@@ -1,0 +1,88 @@
+"""How the page and the usage reads name a model's family and order the hosts: one rule for both."""
+
+import re
+from collections.abc import Collection
+
+from app.crud import usage_crud
+from app.models.enum_model import HostBand, HostSort
+from app.schemas.usage_schema import BandSeries, HostMetrics, MetricPoint
+
+OTHER_LABEL = "other"
+# The model of a chart point that sums the models its read did not keep apart.
+MERGED_MODEL = usage_crud.MERGED
+
+
+def merged_label(shown: Collection[str], merged: int) -> str:
+    """The label of `merged` values drawn as one: the first of "other", "others", "<n> others"
+    that no value shown beside it already has (then "+" added until none has it)."""
+    for label in (OTHER_LABEL, OTHER_LABEL + "s", f"{merged} {OTHER_LABEL}s"):
+        if label not in shown:
+            return label
+    label = f"{merged} {OTHER_LABEL}s+"
+    while label in shown:
+        label += "+"
+    return label
+
+
+def model_family(model: str) -> str:
+    """`claude-opus-5-5` -> `opus`; anything else is shown as given."""
+    for family in ("opus", "sonnet", "haiku", "fable"):
+        if family in model:
+            return family
+    return model
+
+
+def latest_sum(bands: list[BandSeries]) -> float | None:
+    """The bands' sum at their latest time (CPU busy: user + system + iowait), or None when
+    the host sent none."""
+    times = [p.at for b in bands for p in b.points]
+    if not times:
+        return None
+    last = max(times)
+    return sum(p.value for b in bands for p in b.points if p.at == last)
+
+
+def _name_key(host: str) -> tuple[tuple[int, int | str], ...]:
+    """A host name's natural order: its digit runs compare as numbers (host9 before host10)."""
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in re.findall(r"\d+|\D+", host)
+    )
+
+
+def _latest_use(metrics: HostMetrics, by: HostSort) -> float | None:
+    """What `by` ranks a host on: CPU busy, or memory in use, at the latest time."""
+    if by == HostSort.CPU:
+        return latest_sum(metrics.cpu)
+    used = band_points(metrics.mem, HostBand.USED)
+    return used[-1].value if used else None
+
+
+def sorted_hosts(hosts: list[HostMetrics], by: HostSort) -> list[HostMetrics]:
+    """The hosts in `by`'s order: by name, or the busiest first, with a host that sent nothing
+    last; ties go by name."""
+    by_name = sorted(hosts, key=lambda h: _name_key(h.host))
+    if by == HostSort.NAME:
+        return by_name
+
+    def busiest(h: HostMetrics) -> tuple[bool, float]:
+        use = _latest_use(h, by)
+        return (use is None, -(use or 0.0))
+
+    return sorted(by_name, key=busiest)  # stable: ties keep name order
+
+
+def band_points(bands: list[BandSeries], band: HostBand) -> list[MetricPoint]:
+    """One band's points (none when the host did not send it)."""
+    return next((b.points for b in bands if b.band == band), [])
+
+
+# Each model family has one color everywhere it appears (chart band, legend, names, bars): the
+# index of its `--m-N` token in app.css. Anything else, the chart's "other" band included, is grey.
+MODEL_COLORS: dict[str, int] = {"opus": 1, "sonnet": 2, "haiku": 3, "fable": 4}
+OTHER_COLOR = 5
+
+
+def model_color(model: str | None) -> int:
+    """The color index of a model's family: `claude-opus-5-5` -> 1 (opus)."""
+    return MODEL_COLORS.get(model_family(model or ""), OTHER_COLOR)

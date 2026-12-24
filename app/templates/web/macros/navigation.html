@@ -1,0 +1,13 @@
+{# Navigation (luxcapital's macros/navigation.html, in luxtokens' classes). The links come from
+   `layout` (app/services/views/layout_view_service.py), which every render carries; a page draws
+   no navigation of its own. #}
+
+{# One page in the top bar (a NavLink). #}
+{% macro nav_link(link) %}
+<a class="nav-link{{ ' on' if link.active else '' }}" href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label }}</a>
+{% endmacro %}
+
+{# A section's pages as a row of tabs under the top bar (NavLinks), the current one marked. #}
+{% macro tabs(links, label) %}
+<nav class="toggle tabs" aria-label="{{ label }}">{% for link in links %}<a class="{{ 'on' if link.active else '' }}" href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label }}</a>{% endfor %}</nav>
+{% endmacro %}

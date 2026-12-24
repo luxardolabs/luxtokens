@@ -1,0 +1,14 @@
+{# The admin's sign-in, in luxtokens' layout: one card around the session layer's login form
+   (partials/session_login_form.html, emitted; its fields styled in input.css), docs/DESIGN.md §7, §10. #}
+{% extends "layouts/auth.html" %}
+{% from "macros/cards.html" import section_card %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="single-card">
+{% call(part) section_card("Sign in", "to see your Claude Code usage", "arrow-right-on-rectangle") %}
+  {% if part == 'body' %}
+  <div class="p-4">{% include "partials/session_login_form.html" %}</div>
+  {% endif %}
+{% endcall %}
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{# Claiming a display (luxwx's claim flow, on the admin's cards): one centred card
+   (docs/DESIGN.md §10). Step 1, the code on its screen: a QR link fills it in and asks the admin
+   to confirm it matches. Step 2, the display that holds the code and the name it is given. #}
+{% extends "layouts/base.html" %}
+{% from "macros/cards.html" import section_card %}
+{% from "macros/forms.html" import input, checkbox %}
+{% from "macros/buttons.html" import button %}
+{% from "macros/badges.html" import info_box %}
+{% from "macros/ui.html" import page_header %}
+{% block title %}Claim a display{% endblock %}
+{% block content %}
+<div class="page gap-4">
+
+{{ page_header("claim", "link a display to this server with the code on its screen") }}
+
+<div class="claim single-card flex flex-col gap-4">
+{% if step == "code" %}
+{% call(part) section_card("Step 1", "The code on its screen", "qr-code") %}
+    {% if part == 'body' %}
+    <form method="post" action="{{ verify_url }}" class="p-4 flex flex-col gap-4">
+        {% if error %}<p role="alert" class="note warn">{{ error }}</p>{% endif %}
+        {{ input("claim_code", "Claim code", value=prefill_code, maxlength=code_length, required=true, autocomplete="off", autofocus=not prefill_code, code=true, class="claim-code", placeholder="WX7K3M", help="The " ~ code_length ~ "-character code a display shows until it is claimed.") }}
+        {% if prefill_code %}
+        <input type="hidden" name="prefilled" value="1">
+        {{ checkbox("code_confirmed", "This code matches the one on the display in front of me") }}
+        {% endif %}
+        {{ button("Check code", type="submit", full_width=true, icon_left="check") }}
+    </form>
+    {% endif %}
+{% endcall %}
+{% else %}
+{% call(part) section_card("Step 2", "Name the display", "tv") %}
+    {% if part == 'body' %}
+    <div class="p-4 flex flex-col gap-4">
+        {% call info_box("Display found", "check-circle", "success") %}
+            <dl class="claim-facts">
+                <dt>Model</dt><dd>{{ display.hardware_model.value | upper }}</dd>
+                <dt>MAC address</dt><dd class="mono">{{ display.mac_address }}</dd>
+                <dt>Firmware</dt><dd class="mono">{{ display.firmware_version or "–" }}</dd>
+                <dt>Code shown</dt><dd>{{ display.code_asked_at | timeago }}</dd>
+            </dl>
+        {% endcall %}
+        {% if display.registered_again %}
+        <p class="m-0 text-sm text-fg-subtle">This display was claimed before and registered again: it keeps its name and screens.</p>
+        {% endif %}
+        {% if from_link_warning %}<p role="alert" class="note warn">{{ from_link_warning }}</p>{% endif %}
+        {% if error %}<p role="alert" class="note warn">{{ error }}</p>{% endif %}
+        <form method="post" action="{{ claim_url }}" class="flex flex-col gap-4">
+            <input type="hidden" name="claim_code" value="{{ claim_code }}">
+            {% if prefilled %}<input type="hidden" name="prefilled" value="1">{% endif %}
+            {{ input("name", "Name", value=name, maxlength=name_max, autocomplete="off", autofocus=true, placeholder="Desk") }}
+            {{ button("Claim display", type="submit", full_width=true, icon_left="check") }}
+            <p class="m-0 text-sm text-center"><a href="{{ claim_url }}">Not this display? Enter another code</a></p>
+        </form>
+    </div>
+    {% endif %}
+{% endcall %}
+{% endif %}
+</div>
+
+</div>
+{% endblock %}

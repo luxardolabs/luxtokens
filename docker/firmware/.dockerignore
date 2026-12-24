@@ -1,0 +1,14 @@
+# The firmware image's context holds the release build (d1001/<build>/) and nothing else reaches it.
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+**/*.env
+**/*credentials.json
+**/*.pem
+**/id_rsa*
+**/id_ecdsa*
+**/id_ed25519*
+**/.git
+Dockerfile
+.dockerignore

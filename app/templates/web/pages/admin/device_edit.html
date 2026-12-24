@@ -1,0 +1,74 @@
+{# A display's settings (luxwx's display edit, as a page): General, Schedule, Appearance and
+   Updates, each a card of fields side by side. Its screens are its playlist's: picked here,
+   changed on the Playlists tab. #}
+{% extends "layouts/base.html" %}
+{% from "macros/cards.html" import section_card %}
+{% from "macros/forms.html" import input, select, checkbox %}
+{% from "macros/buttons.html" import button %}
+{% from "macros/themes.html" import theme_picker %}
+{% from "macros/ui.html" import page_header %}
+{% block title %}Edit {{ title }}{% endblock %}
+{% block content %}
+<div class="page gap-4">
+
+{% call page_header("edit " ~ title, subtitle) %}
+    {{ button("Back to the display", href=device_url, variant="secondary", size="sm", icon_left="arrow-left") }}
+{% endcall %}
+
+{% for e in errors %}<p role="alert" class="notice warn">{{ e }}</p>{% endfor %}
+
+<form method="post" action="{{ save_url }}" class="flex flex-col gap-4">
+    {% call(part) section_card("General", "What it is called, what it shows and how it tells the time", "tv") %}
+        {% if part == 'body' %}
+        <div class="p-4 flex flex-wrap items-start gap-4">
+            <div class="w-72 max-w-full">{{ input("name", "Name", value=values.name, maxlength=name_max, placeholder="Desk") }}</div>
+            <div class="w-72 max-w-full">
+                {{ select("playlist_id", playlist_options, "Playlist", value=values.playlist_id) }}
+                <p class="mt-1 pl-1 mb-0 text-xs text-neutral-400">The screens it shows, in order. <a href="{{ playlists_url }}">Manage playlists</a></p>
+            </div>
+            <div class="w-64 max-w-full">
+                <div class="w-52">{{ select("time_format", clock_options, "Clock", value=values.time_format) }}</div>
+                {{ checkbox("clock_flip", "Flip clock", values.clock_flip, class="mt-3 pl-1") }}
+                <p class="mt-1 pl-1 mb-0 text-xs text-neutral-400">The clock's digits flip like a vintage split-flap clock when the time changes.</p>
+            </div>
+        </div>
+        {% endif %}
+    {% endcall %}
+
+    {% call(part) section_card("Schedule", "Brightness by day and at night", "moon") %}
+        {% if part == 'body' %}
+        <div class="p-4 flex flex-wrap items-start gap-4">
+            <div class="w-36">{{ input("brightness_day", "Day brightness (%)", type="number", value=values.brightness_day, min=0, max=100, step=1) }}</div>
+            <div class="w-36">{{ input("brightness_night", "Night brightness (%)", type="number", value=values.brightness_night, min=0, max=100, step=1) }}</div>
+            <div class="w-44">{{ select("night_start_hour", hour_options, "Night starts", value=values.night_start_hour) }}</div>
+            <div class="w-44">{{ select("night_end_hour", hour_options, "Night ends", value=values.night_end_hour) }}</div>
+            <div class="w-56">{{ select("night_mode", night_options, "At night", value=values.night_mode) }}</div>
+        </div>
+        <p class="px-4 pb-4 mt-0 mb-0 text-xs text-neutral-400">A brightness of 0 turns the screen off; a touch lights it for 30 s.</p>
+        {% endif %}
+    {% endcall %}
+
+    {% call(part) section_card("Appearance", "Its colors: a theme pack, dark or light", "swatch") %}
+        {% if part == 'body' %}
+        <div class="p-4">
+            {{ theme_picker(pack_options, values.theme_pack, scheme_options, values.theme_scheme) }}
+        </div>
+        {% endif %}
+    {% endcall %}
+
+    {% call(part) section_card("Updates", "Firmware the server offers", "arrow-up-tray") %}
+        {% if part == 'body' %}
+        <div class="p-4">
+            {{ checkbox("auto_update", "Update its firmware over WiFi", values.auto_update) }}
+            <p class="mt-2 mb-0 text-xs text-neutral-400">The newest version is installed when it next checks in, within five minutes. <a href="{{ firmware_page_url }}">Firmware</a> lists the versions.</p>
+        </div>
+        {% endif %}
+    {% endcall %}
+
+    <div class="flex items-center justify-end gap-3">
+        {{ button("Cancel", href=device_url, variant="secondary") }}
+        {{ button("Save settings", type="submit", icon_left="check") }}
+    </div>
+</form>
+</div>
+{% endblock %}

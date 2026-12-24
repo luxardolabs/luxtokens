@@ -1,0 +1,74 @@
+# The two cards a WiFi problem page shows (WIFI_AUTH_FAIL, WIFI_NOT_FOUND), sharing the page under its
+# top bar (chrome_header.yaml): on the left what went wrong and the network's name (the state
+# machine fills ssid_id); on the right the display's own WiFi to put it right, its QR code, name and
+# password (qr_id, ap_id, pin_id). Each card a column centred in its half. Ember dark, as
+# chrome_header.yaml.
+#
+#   - !include
+#       file: status_wifi.yaml
+#       vars: { line: "...", ssid_id: ..., note: "...", right_note: "...", qr_id: ..., ap_id: ..., pin_id: ... }
+obj:
+  align: TOP_LEFT
+  x: 12
+  y: 60
+  width: 1256
+  height: 696
+  bg_opa: TRANSP
+  border_width: 0
+  pad_all: 0
+  styles: flat
+  scrollable: false
+  layout:
+    type: FLEX
+    flex_flow: ROW
+    pad_column: 24
+  widgets:
+    - obj:
+        flex_grow: 1
+        height: 100%
+        pad_all: 24
+        styles: [cell_grouped, th_card]
+        scrollable: false
+        layout:
+          type: FLEX
+          flex_flow: COLUMN
+          flex_align_main: CENTER
+          flex_align_cross: CENTER
+          flex_align_track: CENTER
+          pad_row: 14
+        widgets:
+          - label: { text: "\U000F05D6", text_font: font_onb_mdi_xl, styles: th_warn_text }
+          - label: { text: "${line}", width: 520, long_mode: WRAP, text_align: CENTER, text_font: font_onb_card, styles: th_text }
+          - label: { id: "${ssid_id}", text: "", width: 520, long_mode: DOT, text_align: CENTER, text_font: font_onb_card, styles: th_warn_text }
+          - label: { text: "${note}", text_font: font_label, styles: th_dim }
+    - obj:
+        flex_grow: 1
+        height: 100%
+        pad_all: 24
+        styles: [cell_grouped, th_card]
+        scrollable: false
+        layout:
+          type: FLEX
+          flex_flow: COLUMN
+          flex_align_main: CENTER
+          flex_align_cross: CENTER
+          flex_align_track: CENTER
+          pad_row: 14
+        widgets:
+          - label: { text: "Join the display's WiFi", text_font: font_onb_card, styles: th_text }
+          - label: { text: "${right_note}", text_font: font_label, styles: th_dim }
+          - obj:
+              width: 252
+              height: 252
+              bg_opa: COVER
+              bg_color: 0xFFFFFF
+              border_width: 0
+              radius: 12
+              pad_all: 0
+              styles: cell_grouped
+              widgets:
+                - qrcode: { id: "${qr_id}", align: CENTER, size: 224, text: "WIFI:T:WPA;S:luxtokens-Setup;P:00000000;;", dark_color: 0x000000, light_color: 0xFFFFFF }
+          - label: { text: "network", text_font: font_label, styles: th_dim }
+          - label: { id: "${ap_id}", text: "", width: 520, long_mode: DOT, text_align: CENTER, text_font: font_onb_card, styles: th_text }
+          - label: { text: "password", text_font: font_label, styles: th_dim }
+          - label: { id: "${pin_id}", text: "", text_font: font_fig_md, styles: th_accent_text }

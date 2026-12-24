@@ -1,0 +1,113 @@
+# Paint INSIGHTS (page_insights.yaml) from insights_read() (fetch_insights fills it) and the
+# palette: the alert lines in warn, and the four sections (insights_view.h) in table_widgets.h
+# tables, each row over a bar against its section's largest, as many rows as the section's table
+# holds (the last saying how many more), or the web page's line when its list is empty.
+id: paint_insights
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      const InsightsRead &in = insights_read();
+      // Where this paint's time goes, logged at its end (paint_timing.h).
+      PaintTiming pt(millis());
+      const std::string &pal = id(palette_json);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t ok = colour(pal, "ok", 0x4fc08d);
+      uint32_t track = colour(pal, "track", line);
+      uint32_t accent = colour(pal, "accent", 0xe8a54b);
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+      auto set = [](lv_obj_t *o, const std::string &s) {
+        if (s != lv_label_get_text(o)) lv_label_set_text(o, s.c_str());
+      };
+      const lv_font_t *head_f = id(font_web_head)->get_lv_font();
+      const lv_font_t *text_f = id(font_web_text)->get_lv_font();
+      const lv_font_t *mono_f = id(font_web_mono)->get_lv_font();
+      static const int ROWS = (int)INSIGHT_ROWS_MAX;
+
+      // Each section's columns (laid out for a 616 px half; table_fit stretches them to its width):
+      // its name, its figure, and the figure beside it.
+      static const Column hook_cols[3] = {
+          {0, 360, false, false, "HOOK"}, {370, 110, true, true, "TIME"}, {490, 110, true, true, "RUNS"} };
+      static const Column tool_cols[3] = {
+          {0, 360, false, false, "TOOL"}, {370, 110, true, true, "RUNS"}, {490, 110, true, true, "FAILED"} };
+      static const Column agent_cols[3] = {
+          {0, 360, false, false, "AGENT TYPE"}, {370, 110, true, true, "RUNS"}, {490, 110, true, true, "TYPICAL"} };
+      static const Column skill_cols[2] = {
+          {0, 480, false, false, "SKILL"}, {490, 110, true, true, "USED"} };
+      static Table tables[4];
+      lv_obj_t *boxes[4] = {id(ih_table), id(it_table), id(ia_table), id(ik_table)};
+      lv_obj_t *empties[4] = {id(ih_empty), id(it_empty), id(ia_empty), id(ik_empty)};
+      lv_obj_t *asides[4] = {id(ih_aside), id(it_aside), id(ia_aside), id(ik_aside)};
+      const Column *cols[4] = {hook_cols, tool_cols, agent_cols, skill_cols};
+      const int ncols[4] = {3, 3, 3, 2};
+      for (int s = 0; s < 4; s++) {
+        table_build(tables[s], boxes[s], cols[s], ncols[s], ROWS, laid_out_width(boxes[s]), head_f, text_f, mono_f, nullptr);
+        table_add_bars(tables[s]);
+      }
+      const uint32_t bar_colours[5] = {accent, fade(accent, track, 0.6), accent, ok, warn};
+
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      live_paint(id(in_live), live_marker(in.read_at, in.stale, tz_off), in.stale, ok, warn);
+      set(id(in_aside), insight_top_aside(in));
+
+      // What needs a look, a line each in warn, at most three.
+      lv_obj_t *alert_labels[3] = {id(in_alert_0), id(in_alert_1), id(in_alert_2)};
+      auto alerts = insight_alerts(in.alerts, 3);
+      bool any_alert = !alerts.empty();
+      if (lv_obj_is_hidden(id(in_alerts)) == any_alert) lv_obj_set_hidden(id(in_alerts), !any_alert);
+      for (int i = 0; i < 3; i++) {
+        bool shown = (size_t)i < alerts.size();
+        if (lv_obj_is_hidden(alert_labels[i]) == shown) lv_obj_set_hidden(alert_labels[i], !shown);
+        if (shown) {
+          one_line(alert_labels[i]);
+          set(alert_labels[i], alerts[i]);
+          paint(alert_labels[i], warn);
+        }
+      }
+      pt.mark("setup", millis());
+
+      // The sections: as many rows as each table holds below its head (the alerts above take their
+      // share of the height first), filling it as bands, each over its bar.
+      lv_obj_update_layout(id(in_body));
+      static const lv_coord_t BAND_GAP = 14;
+      for (int s = 0; s < 4; s++) {
+        InsightSection sec = (InsightSection)s;
+        Table &table = tables[s];
+        set(asides[s], insight_aside(sec));
+        lv_coord_t h = laid_out_height(boxes[s]);
+        size_t room = h > TABLE_HEAD_H ? (size_t)((h - TABLE_HEAD_H) / TABLE_PITCH) : 0;
+        auto lines = insight_lines(insight_rows(in, sec), sec, std::min(room, (size_t)ROWS));
+        bool show = !lines.empty();
+        table_heads(table, show, dim);
+        if (show) {
+          lv_obj_set_hidden(empties[s], true);
+        } else {
+          set(empties[s], in.read_once ? insight_empty(sec) : "reading…");
+          lv_obj_set_hidden(empties[s], false);
+        }
+        for (int r = 0; r < ROWS; r++) {
+          if ((size_t)r >= lines.size()) {
+            table_row(table, r, nullptr, nullptr);
+            continue;
+          }
+          const InsightLine &l = lines[r];
+          const std::string cells[3] = {l.name, l.figure, l.second};
+          const uint32_t colours[3] = {l.more ? dim : (l.hot ? warn : text), l.hot ? warn : text,
+                                       l.second_hot ? warn : dim};
+          table_row(table, r, cells, colours);
+          table_bar(table, r, insight_bar(l), track, bar_colours);
+        }
+        table_fit_rows(table, (int)lines.size());
+        table_bands(table, (int)lines.size(), h, BAND_GAP);
+      }
+      pt.mark("sections", millis());
+      ESP_LOGD("paint", "%s", pt.line(id(active_screen), millis()).c_str());
+  - lvgl.update:

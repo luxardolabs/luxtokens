@@ -1,0 +1,13 @@
+# active_screen == 6 — RESETTING: a reset gesture was held (base-d1001.yaml, monitor_reset_hold);
+# the display forgets what that reset clears and restarts.
+id: page_resetting
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: reset, title: "RESETTING", subtitle: "" } }
+  - !include
+      file: status_message.yaml
+      vars: { icon: "\U000F0709", icon_style: th_accent_text, title: "Resetting", value_id: resetting_value_lbl,
+              value_font: font_onb_card, value_style: th_text, value_hidden: "true", note: "It restarts in a moment." }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

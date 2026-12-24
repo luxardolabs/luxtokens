@@ -1,0 +1,139 @@
+# luxtokens — one compose file; the env file picks the lane and the profile picks the edge.
+#   dev : DOCKER_HOST=ssh://devhost docker compose --env-file .env.dev -f compose.yml --profile dev up -d
+#   prod: `make prod-deploy` installs compose.yml and .env.prod (as .env) in PROD_DIR on PROD_NODE,
+#         then docker compose -f compose.yml --profile prod up -d there (.env is compose's own env file).
+# Compose never builds: the app's image is built, scanned and pushed by the Makefile, and TAG pins
+# it; the database's is TimescaleDB's own public one, pinned here.
+# No service publishes a host port: the front is the app itself (front = "app"), reached by the
+# dev edge at 172.30.0.35 and the prod edge at 172.30.1.35, plain HTTP on 8000. The
+# database is on the stack's own network only.
+name: luxtokens
+
+x-logging: &logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app: &app
+  image: ${REGISTRY:-ghcr.io}/luxardolabs/luxtokens:${TAG:?set TAG in the env file (.env.dev here; .env on the prod node, written by make prod-deploy)}
+  container_name: luxtokens_app
+  restart: unless-stopped
+  oom_score_adj: -500
+  stop_grace_period: 20s
+  expose:
+    - "8000"
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    # The fleet's one probe (scripts/healthcheck.py): readiness, one raw GET, 2xx or unhealthy.
+    test: ["CMD", "python", "-I", "-S", "/app/scripts/healthcheck.py", "http", "/health/ready"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 15s
+  logging: *logging
+
+services:
+  app-dev:
+    <<: *app
+    profiles: [dev]
+    env_file: [.env.dev]
+    # Dev's firmware folder takes new builds (make firmware-dev) and nothing else: nocopy keeps the
+    # image's release build out of it, so dev offers its displays only what was put there. Prod
+    # offers the image's own.
+    volumes:
+      - type: volume
+        source: firmware_dev
+        target: /app/firmware
+        volume:
+          nocopy: true
+    networks:
+      backend:
+      dev-edge:
+        ipv4_address: 172.30.0.35
+
+  app:
+    <<: *app
+    profiles: [prod]
+    env_file: [.env]
+    networks:
+      backend:
+      prod-edge:
+        ipv4_address: 172.30.1.35
+
+  # The store Claude Code's OTLP lands in. PostgreSQL 18 keeps its cluster under
+  # /var/lib/postgresql/18/, so the volume is mounted at /var/lib/postgresql. A newer TimescaleDB
+  # here needs `ALTER EXTENSION timescaledb UPDATE` once (docs/deployment/upgrading.md).
+  db:
+    image: timescale/timescaledb:2.32.2-pg18
+    # It sends no telemetry. PostgreSQL's 8 worker processes are too few when TimescaleDB's jobs all
+    # come due at once, as at the first start, and one then does not start: 16 for its jobs, 8 for
+    # parallel queries and 3 for PostgreSQL itself.
+    command: ["postgres", "-c", "timescaledb.telemetry_level=off", "-c", "max_worker_processes=27"]
+    profiles: [dev, prod]
+    container_name: luxtokens_db
+    restart: unless-stopped
+    environment:
+      # PostgreSQL's own memory settings: the image otherwise sizes them to the whole machine when
+      # the database is created.
+      NO_TS_TUNE: "true"
+      POSTGRES_DB: luxtokens
+      POSTGRES_USER: luxtokens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file}
+    # Over TCP with the real role: over the socket pg_isready answers while initdb's
+    # temporary server is still up, before the role exists.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U luxtokens -d luxtokens"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *logging
+    # The OOM killer takes this last: the database outranks every other service.
+    oom_score_adj: -900
+    volumes:
+      - luxtokens_timescaledb:/var/lib/postgresql
+    networks:
+      - backend
+
+  # The test suite's database (make test): per run, data on tmpfs, gone with the run.
+  timescaledb-test:
+    image: timescale/timescaledb:2.32.2-pg18
+    profiles: [test]
+    # Each test worker has a database of its own, and TimescaleDB takes a background worker for each
+    # one's scheduler and for each job it runs: enough for every database's jobs to run, as a
+    # deployment's one database's do.
+    command: ["postgres", "-c", "timescaledb.max_background_workers=80", "-c", "max_worker_processes=100", "-c", "timescaledb.telemetry_level=off"]
+    tmpfs:
+      - /var/lib/postgresql
+    environment:
+      NO_TS_TUNE: "true"
+      POSTGRES_DB: luxtokens_test
+      POSTGRES_USER: luxtokens_test
+      POSTGRES_PASSWORD: luxtokens_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U luxtokens_test -d luxtokens_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    restart: "no"
+    # Throwaway per-run test data: the OOM killer takes it before any other service.
+    oom_score_adj: 500
+    logging: *logging
+
+volumes:
+  luxtokens_timescaledb:
+    name: luxtokens_timescaledb
+  firmware_dev:
+    name: luxtokens_firmware_dev
+
+networks:
+  # The app and its database, and nothing else.
+  backend:
+    internal: true
+  dev-edge:
+    external: true
+  prod-edge:
+    external: true

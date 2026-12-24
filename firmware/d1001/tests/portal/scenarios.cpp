@@ -1,0 +1,140 @@
+// The setup portal (captive_portal.cpp, dns_server_esp32_idf.cpp, portal_input.h) and the YAML's WiFi
+// lambdas, cut from their files by run.sh, over the stand-ins in stub/. With an argument, only the
+// scan list read while scans finish, under the address sanitizer.
+#include "captive_portal.h"
+#include "portal_input.h"
+#include <thread>
+#include <atomic>
+#include <algorithm>
+#include <map>
+#include <unistd.h>
+using namespace esphome;
+static int failures = 0;
+static void result(bool ok, const char *kind, const std::string &what) { if (!ok) { printf("FAIL [%s] %s\n", kind, what.c_str()); fflush(stdout); failures++; } }
+static captive_portal::CaptivePortal *portal() { static web_server_base::WebServerBase b; static auto *p = new captive_portal::CaptivePortal(&b); return p; }
+static void reset() { radio = Radio(); nvs.clear(); g_log.clear(); *&wifi::global_wifi_component->saved_ssid = ""; wifi::global_wifi_component->saved_psk = ""; wifi::global_wifi_component->saves = 0; portal()->deferred.clear(); wifi::global_wifi_component->clear_sta(); g_main_loop = [] { portal()->run_deferred(); }; }
+static std::string save(const std::string &ssid, const std::string &psk, const std::string &server = "https://lux.example.com") {
+  AsyncWebServerRequest r; r.url = "/wifisave"; r.args = {{"ssid", ssid}, {"psk", psk}, {"server", server}}; portal()->handleRequest(&r); portal()->run_deferred(); return r.body; }
+static bool ok(const std::string &b) { return b.find("true") != std::string::npos; }
+
+static void t_lengths() {
+  const std::string s31(31, 'a'), s32(32, 'a'), p63(63, 'p'), hex64(64, 'b');
+  reset(); radio.nets = {{s31, "password1"}}; result(ok(save(s31, "password1")), "control", "portal joins a 31-byte network name");
+  reset(); radio.nets = {{s32, "password1"}}; std::string b = save(s32, "password1"); result(ok(b), "edge", "portal joins a 32-byte network name: " + b);
+  reset(); radio.nets = {{"Home", p63}}; result(ok(save("Home", p63)), "control", "portal joins with a 63-character password");
+  reset(); radio.nets = {{"Home", hex64}}; b = save("Home", hex64); result(ok(b), "edge", "portal joins with a 64-digit hex key: " + b);
+  reset(); radio.nets = {{"Home", p63}}; b = save("Home", p63 + "X"); auto *w = wifi::global_wifi_component;
+  result(!ok(b) || w->saved_psk == p63, "edge", "password with one character too many: tested cut to 63 (" + b + "), saved as " + std::to_string(w->saved_psk.size()) + " characters");
+}
+
+namespace luxwx_nvs { static std::string read_string(const char *k) { return nvs[k]; } static void write_string(const char *k, const std::string &v) { nvs[k] = v; } static uint8_t read_u8(const char *k) { return atoi(nvs[k].c_str()); } }
+#define id(x) x
+static std::string saved_ssid, ap_pin;
+// state_machine's two reads of the saved network's name, and the 30 s wait's, cut from the YAML.
+static std::string boot_reads_ssid(bool has_sta) {
+  wifi::global_wifi_component->sta = has_sta; saved_ssid.clear();
+  {
+#include "saved_first.inc"
+  }
+  std::string first = saved_ssid;
+  {
+#include "saved_again.inc"
+  }
+  return first == saved_ssid ? first : first + " then " + saved_ssid;
+}
+static void t_password_shown() {
+  // ESPHome's own save (improv over USB, wifi_component_esp_idf.cpp:448-449): both fields memcpy'd at full size, no NUL after 32.
+  auto improv = [](const std::string &s, const std::string &p) { reset(); memcpy(radio.sta.sta.ssid, s.data(), s.size()); memcpy(radio.sta.sta.password, p.data(), p.size()); };
+  improv(std::string(31, 'a'), "hunter2-secret"); std::string s = boot_reads_ssid(true);
+  result(s == std::string(31, 'a') && g_log.find("hunter2") == std::string::npos, "control", "31-byte name read back alone: " + s);
+  improv(std::string(32, 'a'), "hunter2-secret"); s = boot_reads_ssid(true);
+  result(s == std::string(32, 'a') && g_log.find("hunter2") == std::string::npos, "edge", "32-byte name read back alone; screen text and log: " + g_log);
+}
+
+// on_boot's two PIN lambdas, before WiFi's setup starts the access point from its settings, then the portal.
+static void boot_makes_pin() {
+  {
+#include "pin.inc"
+  }
+  {
+#include "pin_set.inc"
+  }
+}
+static std::string ap_password_at_start() { wifi::global_wifi_component->ap_ = {"luxtokens-Setup", "00000000"}; boot_makes_pin();
+  memset(&radio.ap, 0, sizeof radio.ap); strcpy((char *) radio.ap.ap.password, wifi::global_wifi_component->ap_.password.c_str()); radio.ap.ap.authmode = WIFI_AUTH_WPA2_PSK; portal()->start(); return field(radio.ap.ap.password, 64); }
+static void t_default_pin() {
+  reset(); nvs["ap_pin"] = "48151623"; std::string p = ap_password_at_start(); result(p == "48151623" && ap_pin == p, "control", "a later boot's AP password is the PIN: " + p);
+  result(wifi::global_wifi_component->ap_.password == "48151623", "control", "ESPHome's own access point settings hold the PIN: " + wifi::global_wifi_component->ap_.password);
+  reset(); p = ap_password_at_start(); result(!g_random_on && p.size() == 8 && p != "00000000" && p == nvs["ap_pin"] && ap_pin == p, "first boot", "the AP starts with the PIN the screen shows: AP " + p + ", kept '" + nvs["ap_pin"] + "'");
+  result(g_log.find(p) == std::string::npos || p == "00000000", "first boot", "the PIN is not logged: " + g_log);
+}
+
+// A display whose saved network is away (state 5, portal up): ESPHome keeps trying it from the main loop
+// (WIFI_COOLDOWN_WITH_AP_ACTIVE_MS 30 s between rounds) with wifi_sta_connect_ (wifi_component_esp_idf.cpp:488-520): get_config, compare, disconnect, set_config, connect.
+static void t_retry_clobbers() {
+  auto *w = wifi::global_wifi_component;
+  auto esphome_retry = [w] { if (!w->has_sta()) return; wifi_config_t c{}, cur; strcpy((char *) c.sta.ssid, w->sta_.ssid.c_str()); strcpy((char *) c.sta.password, w->sta_.password.c_str()); c.sta.scan_method = 1; esp_wifi_get_config(WIFI_IF_STA, &cur);
+    if (memcmp(&cur, &c, sizeof c)) esp_wifi_disconnect(); esp_wifi_set_config(WIFI_IF_STA, &c); esp_wifi_connect(); };
+  auto away = [w] { reset(); radio.mode = WIFI_MODE_APSTA; nvs["server_url"] = "https://lux.example.com"; nvs["claimed"] = "1"; w->set_sta({"OldNet", "oldpass1"}); };
+  for (bool retry : {false, true}) {
+    away(); radio.nets = {{"NewNet", "newpass1", 4000}};
+    bool done = false; if (retry) radio.tick = [&] { if (radio.now >= 2000 && !done) { done = true; esphome_retry(); } };
+    std::string b = save("NewNet", "newpass1", ""); result(ok(b), retry ? "retry" : "control", std::string("right password, ESPHome retry during the test=") + (retry ? "yes" : "no") + ": " + b);
+  }
+  away(); radio.nets = {{"OldNet", "oldpass1", 6000}}; int n = 0;
+  radio.tick = [&] { if (radio.now >= 7000 && n++ == 0) esphome_retry(); };
+  std::string b = save("NewNet", "WRONGpass", ""); result(!ok(b) && w->saves == 0, "retry", "wrong password while the old network comes back: " + b + " saved " + w->saved_ssid);
+  away(); radio.nets = {}; radio.tick = [&] { if (radio.now >= 1000) { radio.linked = true; radio.linked_ssid = "OldNet"; } };
+  b = save("NewNet", "WRONGpass", ""); result(!ok(b) && w->saves == 0, "retry", "an address held on the old network is no success: " + b);
+  away(); radio.nets = {}; w->scanning = true; b = save("NewNet", "WRONGpass", ""); w->scanning = false;
+  result(!ok(b) && w->has_sta() && w->sta_.ssid == "OldNet", "retry", "saved while ESPHome scans: the saved network is kept: '" + w->sta_.ssid + "'");
+  away(); radio.nets = {}; w->scanning = true; radio.tick = [&] { if (radio.now >= 2000) w->scanning = false; }; b = save("NewNet", "WRONGpass", "");
+  result(!ok(b) && w->has_sta() && w->sta_.ssid == "OldNet", "retry", "the scan ends during the wait: the saved network is put back: '" + w->sta_.ssid + "'");
+  away(); radio.nets = {}; b = save("NewNet", "WRONGpass", "");
+  result(w->has_sta() && w->sta_.ssid == "OldNet" && w->sta_.password == "oldpass1", "retry", "after a failed test the old network is tried again: '" + w->sta_.ssid + "'");
+}
+
+static void t_dns() {
+  auto *d = new captive_portal::DNSServer; d->start({}); int sv[2]; socketpair(AF_UNIX, SOCK_DGRAM, 0, sv); socket::last->fd = sv[0];
+  auto ask = [&](std::vector<uint8_t> q) { socket::last->sent.clear(); (void) !write(sv[1], q.data(), q.size()); d->process_next_request(); return socket::last->sent; };
+  std::vector<uint8_t> q = {1,2,1,0,0,1,0,0,0,0,0,0, 1,'a',0, 0,1,0,1}; auto r = ask(q);
+  result(r.size() == q.size() + 16 && r[11] == 0, "control", "plain A query: answer's record counts match its " + std::to_string(r.size()) + " bytes");
+  auto e = q; e[11] = 1; for (uint8_t c : {0,0,41,16,0,0,0,0,0,0,0}) e.push_back(c); r = ask(e);
+  result(r[11] == 0, "edge", "query with EDNS0: answer says " + std::to_string(r[11]) + " additional record(s) and carries none");
+  srand(1); for (int i = 0; i < 300000; i++) { std::vector<uint8_t> f(1 + rand() % 220); for (auto &c : f) c = rand() % 4 ? rand() % 5 : rand(); if (f.size() > 12) { f[2] &= 1; f[4] = 0; f[5] = 1; } ask(f); }
+  result(true, "edge", "300000 fuzzed DNS packets under ASan");
+}
+
+// The on-screen list, filled by d1001.yaml's own lambda. LVGL's dropdown makes a row of each line.
+static std::vector<std::string> wifi_modal_scan_ssids; static std::string g_options; struct Dd { int obj; }; static Dd dd, *wifi_modal_ssid_dd = &dd;
+static void lv_dropdown_set_options(int, const char *o) { g_options = o; }
+static void fill_list() {
+#include "list.inc"
+}
+struct Seen { std::string ssid; int rssi; };
+static void t_dropdown() {
+  auto run = [](std::vector<Seen> seen, const char *want, const char *kind) {
+    auto &v = wifi::global_wifi_component->scan_result_; v.clear(); v.init(seen.size()); for (auto &e : seen) v.emplace_back(e.ssid.data(), e.ssid.size(), (int8_t) e.rssi, true);
+    fill_list(); v.clear();
+    std::vector<std::string> rows(1); for (char c : g_options) if (c == '\n') rows.emplace_back(); else rows.back() += c;
+    size_t idx = 0; for (size_t i = 0; i < rows.size(); i++) if (rows[i].rfind(std::string(want) + "  (", 0) == 0) idx = i;
+    std::string got = idx < wifi_modal_scan_ssids.size() ? wifi_modal_scan_ssids[idx] : "(the hidden-name field)";
+    result(got == want && rows.size() - 1 == wifi_modal_scan_ssids.size(), kind, std::string("tap '") + rows[idx] + "' joins '" + got + "', " + std::to_string(rows.size()) + " rows for " + std::to_string(wifi_modal_scan_ssids.size()) + " networks and Other");
+    for (auto &e : seen) if (std::find(wifi_modal_scan_ssids.begin(), wifi_modal_scan_ssids.end(), e.ssid) == wifi_modal_scan_ssids.end()) result(false, kind, "the exact name is kept for joining");
+  };
+  run({{"Cafe", -30}, {"Home", -50}, {"Evil", -55}}, "Home", "control"); run({{"Ca\nfe", -30}, {"Home", -50}, {"Evil", -55}}, "Home", "newline");
+}
+
+static void t_config_json() { reset(); auto &v = wifi::global_wifi_component->scan_result_; v.init(3); const char n[] = "<img src=x onerror=1>\"\\\n%s%n"; v.emplace_back(n, strlen(n), (int8_t) -40, true);
+  AsyncWebServerRequest r; r.url = "/config.json"; portal()->handleRequest(&r); result(r.body.find("\\\"\\\\\\u000a%s%n") != std::string::npos, "edge", "hostile name stays inside its JSON string: " + r.body); v.clear(); }
+
+// The httpd task reads the scan list while the main loop takes a finished scan (wifi_component_esp_idf.cpp:1246-1306, under ScanResultsLock).
+static void t_scan_race() {
+  auto *w = wifi::global_wifi_component; std::atomic<bool> stop{false};
+  std::thread http([&] { for (int i = 0; i < 4000; i++) { AsyncWebServerRequest r; r.url = "/config.json"; portal()->handleRequest(&r); } stop = true; });
+  while (!stop) { { wifi::ScanResultsLock lock(w); w->scan_result_.clear(); size_t wanted = 20; if (w->scan_result_.capacity() < wanted) w->scan_result_.try_init(wanted);
+      for (int i = 0; i < 20; i++) w->scan_result_.emplace_back("a-network-name-past-18-ch", 25, (int8_t) -50, true); } std::this_thread::yield(); }
+  http.join(); result(true, "scan-race", "4000 reads of the scan list while scans finish: no memory error");
+}
+int main(int c, char **v) { (void) v; if (c > 1) { t_scan_race(); return 0; } t_lengths(); t_password_shown(); t_default_pin(); t_retry_clobbers(); t_dropdown(); t_config_json(); t_dns();
+  if (failures) { printf("portal: %d failed\n", failures); return 1; } printf("portal: all passed\n"); return 0; }

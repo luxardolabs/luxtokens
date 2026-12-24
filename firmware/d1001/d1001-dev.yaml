@@ -1,0 +1,6 @@
+# The dev build of the D1001 firmware (`make compile`, `make flash`): the published config
+# (d1001.yaml) and ESPHome's native API and LAN update (common/lan_access.yaml), behind the secrets
+# in secrets.yaml. Never published: its image holds those secrets.
+packages:
+  device: !include d1001.yaml
+  lan_access: !include common/lan_access.yaml

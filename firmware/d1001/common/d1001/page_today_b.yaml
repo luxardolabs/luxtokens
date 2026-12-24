@@ -1,0 +1,46 @@
+# active_screen == 16 — TODAY · TOOLS and CODE: the web page's other two "today" tables side by
+# side at web density (panel.html: tools by run time with rejections, failures, average and
+# slowest run; code by repo), and its footer's hooks line under them. paint_today fills them from
+# today_read() (today_view.h).
+id: today_b_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: tb, title: "TODAY", aside: "" } }
+  # The body: the two sections side by side over the footer's hooks line.
+  - obj:
+      id: tb_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 8
+      widgets:
+        - obj:
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 24
+            widgets:
+              - !include { file: web_half.yaml, vars: { prefix: tt, title: "TOOLS" } }
+              - !include { file: web_half.yaml, vars: { prefix: tk, title: "CODE" } }
+        - obj: { id: tb_foot_rule, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+        - label: { id: tb_hooks, text: "", text_font: font_web_text, styles: th_dim }

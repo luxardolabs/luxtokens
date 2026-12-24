@@ -1,0 +1,7 @@
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import popout %}
+{% block title %}Claude usage{% endblock %}
+{% block appbar_actions %}{{ popout(panel.page_url) }}{% endblock %}
+{% block content %}
+{% include "partials/panel.html" %}
+{% endblock %}

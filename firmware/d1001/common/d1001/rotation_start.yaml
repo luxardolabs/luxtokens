@@ -1,0 +1,63 @@
+# Start the rotation, or rebuild it from a new config (pages, page_seconds, page_show_seconds,
+# rotate_seconds, show_countdown), keeping the page shown (state_operational runs it every config cycle). The first start also
+# hooks a swipe on the touch input, read on every usage screen (rotation.h swipe_delta): left the
+# next page, right the previous, wrapping, each holding the page as a touch does. Not while a pop-up is
+# open: a drag on the display panel's slider is the slider's.
+id: rotation_start
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      Rotation &r = rotation();
+      int shown = id(active_screen);
+      std::vector<Slot> old = r.slots;
+      r.slots = rotation_slots(id(pages_csv), id(page_seconds_json), id(page_show_json));
+      r.rotate_seconds = rotate_seconds_from(id(rotate_seconds));
+      r.show_countdown = id(show_countdown);
+      static bool hooked = false;
+      if (!hooked) {
+        hooked = true;
+        // On the touch input itself, so every usage screen swipes and nothing on a page (a scroll
+        // it starts, a widget under the finger) can take the swipe.
+        static lv_point_t down = {0, 0};
+        // A touch that went down on a dark screen only wakes it (wake.h): it is never a swipe.
+        static bool down_dark = false;
+        auto swipe = [](lv_event_t *e) {
+          lv_indev_t *indev = lv_indev_active();
+          if (indev == nullptr) return;
+          lv_point_t at;
+          lv_indev_get_point(indev, &at);
+          if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+            down = at;
+            down_dark = wake().dark;
+            return;
+          }
+          if (down_dark) return;
+          // The night clock stays: no swipe moves it.
+          if (rotation().night_clock) return;
+          if (!is_usage_screen(id(active_screen))) return;
+          if (popup_open({id(settings_modal), id(wifi_modal), id(error_modal)})) return;
+          int delta = swipe_delta(at.x - down.x, at.y - down.y);
+          if (delta == 0) return;
+          // The swipe is not also a click on what the finger went down on.
+          lv_indev_reset(indev, nullptr);
+          Rotation &rot = rotation();
+          rot.held = true;
+          rot.held_until = millis() + TOUCH_HOLD_MS;
+          id(rotation_show).execute((int)slot_after(rot, delta));
+        };
+        for (lv_indev_t *indev = lv_indev_get_next(nullptr); indev != nullptr; indev = lv_indev_get_next(indev)) {
+          if (lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) continue;
+          lv_indev_add_event_cb(indev, swipe, LV_EVENT_PRESSED, nullptr);
+          lv_indev_add_event_cb(indev, swipe, LV_EVENT_RELEASED, nullptr);
+        }
+      }
+      if (!r.started) {
+        r.started = true;
+        id(rotation_show).execute(0);
+      } else {
+        // rotation.h rebuilt_place: the page shown keeps its place, and the night clock its screen.
+        RotationPlace place = rebuilt_place(old, r.index, r.slots, shown, r.night_clock);
+        if (place.show) id(rotation_show).execute((int)place.index);
+        else r.index = place.index;
+      }

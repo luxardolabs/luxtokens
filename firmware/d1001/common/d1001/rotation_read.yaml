@@ -1,0 +1,31 @@
+# Read the usage route of the page the rotation shows (docs/API.md), whose fetch script paints it.
+# Not while the device is disabled or unclaimed: it shows no usage then.
+id: rotation_read
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      Rotation &r = rotation();
+      if (r.slots.empty() || id(device_disabled)) return;
+      r.read_at = millis();
+      const std::string &page = r.slots[r.index % r.slots.size()].page;
+      if (page == "overview") id(fetch_overview).execute();
+      else if (page == "sessions") id(fetch_sessions).execute();
+      else if (page == "requests") id(fetch_requests).execute();
+      else if (page == "today") id(fetch_today).execute();
+      else if (page == "breakdown") id(fetch_breakdown).execute();
+      else if (page == "hosts") id(fetch_hosts).execute();
+      else if (page == "trends") id(fetch_trends).execute();
+      // The big cards read the answers they show (big_cards.h).
+      else if (page == "spark") id(fetch_overview).execute();
+      else if (page == "now") {
+        id(fetch_overview).execute();
+        id(fetch_sessions).execute();
+      }
+      // The clock shows the overview's spend under the time.
+      else if (page == "clock") id(fetch_overview).execute();
+      else if (page == "insights") id(fetch_insights).execute();
+      else if (page == "month") {
+        id(fetch_month).execute();
+        id(fetch_overview).execute();
+      }

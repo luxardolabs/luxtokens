@@ -1,0 +1,39 @@
+# GET /api/v1/usage/sessions (docs/API.md), read by answers.h parse_sessions into sessions_read(),
+# then paint_sessions. A failed read keeps the last rows on screen and marks them stale.
+id: fetch_sessions
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string url = id(api_base) + "/api/v1/usage/sessions";
+      // SESSIONS_MAX sessions with SUBAGENTS_MAX subagents each, and the hour's context (the server
+      // holds it to 900 points, the whole answer under 32 KB), fit well inside 64 KB.
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 65536, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            luxtokens_ui::sessions_read().stale = true;
+            id(log_error).execute("usage_fetch_failed", res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          SessionsRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_sessions(env, fresh);
+          });
+          if (!parsed) {
+            luxtokens_ui::sessions_read().stale = true;
+            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+            return;
+          }
+          SessionsRead &read = sessions_read();
+          read.sessions = std::move(fresh.sessions);
+          read.dropped = fresh.dropped;
+          read.read_at = fresh.read_at;
+          read.stale = fresh.stale;
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_sessions).execute();
+        id(paint_cards).execute();
+      });

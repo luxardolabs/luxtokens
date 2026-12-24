@@ -1,0 +1,27 @@
+{# A display's colors on its edit page, as the web's Display settings pick them: its scheme (Dark or
+   Light) and its theme pack as swatches, each drawn in that pack's own colors for the scheme
+   chosen (themes.css; input.css's .theme-picker swaps the dark and light previews with no
+   script). Both are radio buttons of the edit form: `theme_scheme` and `theme_pack`.
+   packs and schemes: [{value, label}]; pack and scheme: the values chosen. #}
+{% macro theme_picker(packs, pack, schemes, scheme) %}
+<div class="theme-picker">
+    <div class="theme-schemes" role="radiogroup" aria-label="Scheme">
+        {% for s in schemes %}
+        <label class="theme-scheme"><input type="radio" name="theme_scheme" value="{{ s.value }}"{% if s.value == scheme %} checked{% endif %}><span>{{ s.label }}</span></label>
+        {% endfor %}
+    </div>
+    <div class="theme-packs" role="radiogroup" aria-label="Theme pack">
+        {% for p in packs %}
+        <label class="theme-choice" title="{{ p.label }} theme">
+            <input type="radio" name="theme_pack" value="{{ p.value }}"{% if p.value == pack %} checked{% endif %}>
+            {% for s in schemes %}
+            <span class="theme-preview" data-theme="{{ p.value }}" data-scheme="{{ s.value }}">
+                <span class="swatch-dots" aria-hidden="true"><i class="dot d-1"></i><i class="dot d-2"></i><i class="dot d-3"></i><i class="dot d-4"></i><i class="dot d-5"></i></span>
+                <span class="swatch-name">{{ p.label }}</span>
+            </span>
+            {% endfor %}
+        </label>
+        {% endfor %}
+    </div>
+</div>
+{% endmacro %}

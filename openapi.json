@@ -1,0 +1,6792 @@
+{
+  "components": {
+    "schemas": {
+      "Activity": {
+        "description": "Today's other counters.",
+        "properties": {
+          "commits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commits"
+          },
+          "lines_added": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Added"
+          },
+          "lines_removed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Removed"
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessions"
+          }
+        },
+        "required": [
+          "lines_added",
+          "lines_removed",
+          "commits",
+          "sessions"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
+      "AgentStrip": {
+        "description": "One agent's context over the last hour, as web Today's strip draws it: for each minute it\nmade a request, [the minute's index from UsageSessions.context_start, its largest context in\nthousands of tokens, rounded], oldest first. A minute with no request is not sent. `model`\nis the agent's model (its line's colour), null when the store has not named one.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "main": {
+            "title": "Main",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "main",
+          "model",
+          "points"
+        ],
+        "title": "AgentStrip",
+        "type": "object"
+      },
+      "Band": {
+        "description": "One band of a host chart: the mean percent in each bucket from `start` (null: no point).",
+        "properties": {
+          "bucket_seconds": {
+            "title": "Bucket Seconds",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "bucket_seconds",
+          "values"
+        ],
+        "title": "Band",
+        "type": "object"
+      },
+      "Body_admin_devices_claim_admin_devices_claim_post": {
+        "properties": {
+          "claim_code": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Claim Code",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Name",
+            "type": "string"
+          },
+          "prefilled": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Prefilled",
+            "type": "string"
+          }
+        },
+        "title": "Body_admin_devices_claim_admin_devices_claim_post",
+        "type": "object"
+      },
+      "Body_admin_devices_claim_verify_admin_devices_claim_verify_post": {
+        "properties": {
+          "claim_code": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Claim Code",
+            "type": "string"
+          },
+          "code_confirmed": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Code Confirmed",
+            "type": "string"
+          },
+          "prefilled": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Prefilled",
+            "type": "string"
+          }
+        },
+        "title": "Body_admin_devices_claim_verify_admin_devices_claim_verify_post",
+        "type": "object"
+      },
+      "Body_admin_devices_delete_admin_devices__device_id__delete_post": {
+        "properties": {
+          "confirmed": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Confirmed",
+            "type": "string"
+          }
+        },
+        "title": "Body_admin_devices_delete_admin_devices__device_id__delete_post",
+        "type": "object"
+      },
+      "Body_admin_devices_new_key_admin_devices__device_id__key_post": {
+        "properties": {
+          "confirmed": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Confirmed",
+            "type": "string"
+          }
+        },
+        "title": "Body_admin_devices_new_key_admin_devices__device_id__key_post",
+        "type": "object"
+      },
+      "Body_admin_playlists_delete_admin_playlists__playlist_id__delete_post": {
+        "properties": {
+          "confirmed": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Confirmed",
+            "type": "string"
+          }
+        },
+        "title": "Body_admin_playlists_delete_admin_playlists__playlist_id__delete_post",
+        "type": "object"
+      },
+      "BreakdownDimension": {
+        "description": "What today's spend is broken down by: each value names one metric tag.",
+        "enum": [
+          "repo",
+          "host",
+          "model",
+          "skill",
+          "mcp",
+          "effort",
+          "user"
+        ],
+        "title": "BreakdownDimension",
+        "type": "string"
+      },
+      "BreakdownRow": {
+        "description": "Today's spend for one value of the breakdown tag; a missing tag is NONE_LABEL.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "merged": {
+            "default": 0,
+            "title": "Merged",
+            "type": "integer"
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd"
+          }
+        },
+        "required": [
+          "label",
+          "usd"
+        ],
+        "title": "BreakdownRow",
+        "type": "object"
+      },
+      "BreakdownSort": {
+        "description": "What the breakdowns table is ordered by: a figure (the largest first), the change in\nspend against the period before (the largest rise first), or the name.",
+        "enum": [
+          "usd",
+          "change",
+          "tokens",
+          "sessions",
+          "requests",
+          "lines",
+          "commits",
+          "name"
+        ],
+        "title": "BreakdownSort",
+        "type": "string"
+      },
+      "Brightness": {
+        "description": "Backlight percent by day and by night; night runs from `night_start_hour` to\n`night_end_hour`, local time.",
+        "properties": {
+          "day": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Day",
+            "type": "integer"
+          },
+          "night": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Night",
+            "type": "integer"
+          },
+          "night_end_hour": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Night End Hour",
+            "type": "integer"
+          },
+          "night_start_hour": {
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Night Start Hour",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "night",
+          "night_start_hour",
+          "night_end_hour"
+        ],
+        "title": "Brightness",
+        "type": "object"
+      },
+      "CacheFigures": {
+        "description": "Prompt tokens by how they were sent, the share read from cache (0-100), and the USD\ncaching saved.",
+        "properties": {
+          "hit_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Percent"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "read": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read"
+          },
+          "saved_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Usd"
+          },
+          "write_1h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write 1H"
+          },
+          "write_5m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write 5M"
+          }
+        },
+        "required": [
+          "input",
+          "read",
+          "write_5m",
+          "write_1h",
+          "hit_percent",
+          "saved_usd"
+        ],
+        "title": "CacheFigures",
+        "type": "object"
+      },
+      "CacheModel": {
+        "properties": {
+          "hit_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Percent"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "read": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read"
+          },
+          "saved_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Usd"
+          },
+          "write_1h": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write 1H"
+          },
+          "write_5m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write 5M"
+          }
+        },
+        "required": [
+          "input",
+          "read",
+          "write_5m",
+          "write_1h",
+          "hit_percent",
+          "saved_usd",
+          "model"
+        ],
+        "title": "CacheModel",
+        "type": "object"
+      },
+      "CalendarDay": {
+        "description": "One day's figure of the measure; `has_data` is false before the first day with data.",
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "has_data": {
+            "title": "Has Data",
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "date",
+          "value",
+          "has_data"
+        ],
+        "title": "CalendarDay",
+        "type": "object"
+      },
+      "ClaimCode": {
+        "description": "A fresh claim code for an unclaimed device.",
+        "properties": {
+          "claim_code": {
+            "title": "Claim Code",
+            "type": "string"
+          },
+          "claim_code_expires_at": {
+            "format": "date-time",
+            "title": "Claim Code Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_code",
+          "claim_code_expires_at"
+        ],
+        "title": "ClaimCode",
+        "type": "object"
+      },
+      "CpuBands": {
+        "properties": {
+          "iowait": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "system": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "user": {
+            "$ref": "#/components/schemas/Band"
+          }
+        },
+        "required": [
+          "user",
+          "system",
+          "iowait"
+        ],
+        "title": "CpuBands",
+        "type": "object"
+      },
+      "DataResponse_ClaimCode_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ClaimCode"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[ClaimCode]",
+        "type": "object"
+      },
+      "DataResponse_DeviceConfig_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeviceConfig"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[DeviceConfig]",
+        "type": "object"
+      },
+      "DataResponse_DeviceRegistration_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeviceRegistration"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[DeviceRegistration]",
+        "type": "object"
+      },
+      "DataResponse_TelemetryAck_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TelemetryAck"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[TelemetryAck]",
+        "type": "object"
+      },
+      "DataResponse_UsageBreakdown_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageBreakdown"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageBreakdown]",
+        "type": "object"
+      },
+      "DataResponse_UsageHosts_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageHosts"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageHosts]",
+        "type": "object"
+      },
+      "DataResponse_UsageInsights_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageInsights"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageInsights]",
+        "type": "object"
+      },
+      "DataResponse_UsageOverview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageOverview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageOverview]",
+        "type": "object"
+      },
+      "DataResponse_UsageRequests_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageRequests"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageRequests]",
+        "type": "object"
+      },
+      "DataResponse_UsageSessions_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageSessions"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageSessions]",
+        "type": "object"
+      },
+      "DataResponse_UsageToday_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageToday"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageToday]",
+        "type": "object"
+      },
+      "DataResponse_UsageTrends_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UsageTrends"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "DataResponse[UsageTrends]",
+        "type": "object"
+      },
+      "DetailView": {
+        "description": "Which of today's detail tables the panel shows under its toggle.",
+        "enum": [
+          "cache",
+          "latency",
+          "tools",
+          "code"
+        ],
+        "title": "DetailView",
+        "type": "string"
+      },
+      "DeviceConfig": {
+        "description": "What a device shows and how often it reads, from its config call.",
+        "properties": {
+          "brightness": {
+            "$ref": "#/components/schemas/Brightness"
+          },
+          "claim_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Code"
+          },
+          "claim_code_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Code Expires At"
+          },
+          "clock_flip": {
+            "title": "Clock Flip",
+            "type": "boolean"
+          },
+          "config_seconds": {
+            "title": "Config Seconds",
+            "type": "integer"
+          },
+          "config_version": {
+            "title": "Config Version",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "firmware_md5": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Md5"
+          },
+          "firmware_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Url"
+          },
+          "firmware_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Version"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "night_mode": {
+            "$ref": "#/components/schemas/NightMode"
+          },
+          "page_seconds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DevicePage"
+            },
+            "title": "Page Seconds",
+            "type": "object"
+          },
+          "page_show_seconds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/DevicePage"
+            },
+            "title": "Page Show Seconds",
+            "type": "object"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/DevicePage"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "palette": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Palette",
+            "type": "object"
+          },
+          "rotate_seconds": {
+            "title": "Rotate Seconds",
+            "type": "integer"
+          },
+          "server_time_utc": {
+            "format": "date-time",
+            "title": "Server Time Utc",
+            "type": "string"
+          },
+          "show_countdown": {
+            "title": "Show Countdown",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeviceStatus"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/Theme"
+          },
+          "theme_packs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Theme Packs",
+            "type": "array"
+          },
+          "time_format": {
+            "$ref": "#/components/schemas/TimeFormat"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "timezone_offset_minutes": {
+            "title": "Timezone Offset Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "device_id",
+          "status",
+          "name",
+          "message",
+          "claim_code",
+          "claim_code_expires_at",
+          "pages",
+          "page_seconds",
+          "page_show_seconds",
+          "brightness",
+          "theme",
+          "palette",
+          "theme_packs",
+          "timezone",
+          "timezone_offset_minutes",
+          "server_time_utc",
+          "config_seconds",
+          "rotate_seconds",
+          "show_countdown",
+          "time_format",
+          "night_mode",
+          "clock_flip",
+          "firmware_version",
+          "firmware_url",
+          "firmware_md5",
+          "config_version"
+        ],
+        "title": "DeviceConfig",
+        "type": "object"
+      },
+      "DeviceCrash": {
+        "description": "The crash a display holds until the server has stored it: its crash handler's log lines.",
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "DeviceCrash",
+        "type": "object"
+      },
+      "DeviceError": {
+        "description": "One error the device reports.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "code": {
+            "maxLength": 50,
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "DeviceError",
+        "type": "object"
+      },
+      "DevicePage": {
+        "description": "The pages a desk display swipes between, each reading its own usage route.",
+        "enum": [
+          "overview",
+          "sessions",
+          "requests",
+          "breakdown",
+          "hosts",
+          "today",
+          "trends",
+          "spark",
+          "now",
+          "month",
+          "insights",
+          "clock"
+        ],
+        "title": "DevicePage",
+        "type": "string"
+      },
+      "DeviceRegisterRequest": {
+        "description": "A device registering itself (first boot, or after a 401).",
+        "properties": {
+          "firmware_version": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Firmware Version",
+            "type": "string"
+          },
+          "hardware_model": {
+            "$ref": "#/components/schemas/HardwareModel"
+          },
+          "mac_address": {
+            "maxLength": 17,
+            "minLength": 17,
+            "title": "Mac Address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mac_address",
+          "hardware_model",
+          "firmware_version"
+        ],
+        "title": "DeviceRegisterRequest",
+        "type": "object"
+      },
+      "DeviceRegistration": {
+        "description": "A registration's answer. `api_key` is shown here once and never again.",
+        "properties": {
+          "api_key": {
+            "title": "Api Key",
+            "type": "string"
+          },
+          "claim_code": {
+            "title": "Claim Code",
+            "type": "string"
+          },
+          "claim_code_expires_at": {
+            "format": "date-time",
+            "title": "Claim Code Expires At",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "uuid",
+            "title": "Device Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "api_key",
+          "claim_code",
+          "claim_code_expires_at"
+        ],
+        "title": "DeviceRegistration",
+        "type": "object"
+      },
+      "DeviceStatus": {
+        "description": "Where a desk display is in its life: registered and showing its claim code, claimed by an\nadmin and showing usage, or turned off by an admin.",
+        "enum": [
+          "unclaimed",
+          "active",
+          "disabled"
+        ],
+        "title": "DeviceStatus",
+        "type": "string"
+      },
+      "DeviceTelemetryIn": {
+        "description": "A device's report; every field optional, an out-of-range reading kept as null.",
+        "properties": {
+          "battery_voltage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Battery Voltage"
+          },
+          "crash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeviceCrash"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_page": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevicePage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "firmware_updated": {
+            "default": false,
+            "title": "Firmware Updated",
+            "type": "boolean"
+          },
+          "firmware_version": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firmware Version"
+          },
+          "free_heap_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Heap Bytes"
+          },
+          "is_charging": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Charging"
+          },
+          "min_heap_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Heap Bytes"
+          },
+          "on_ac": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Ac"
+          },
+          "page_frames": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PageFrames"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Frames"
+          },
+          "reset_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResetReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uptime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptime Seconds"
+          },
+          "vsys_pg": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vsys Pg"
+          },
+          "wake_reason": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wake Reason"
+          },
+          "wifi_rssi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wifi Rssi"
+          }
+        },
+        "title": "DeviceTelemetryIn",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "Every error body of the JSON API, at every status.",
+        "properties": {
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "FieldError": {
+        "description": "One invalid field of a rejected request: where it is and what kind of error, never its value.",
+        "properties": {
+          "loc": {
+            "title": "Loc",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "type"
+        ],
+        "title": "FieldError",
+        "type": "object"
+      },
+      "HardwareModel": {
+        "description": "The desk displays the device API serves, and the chip family ESP Web Tools flashes.",
+        "enum": [
+          "d1001"
+        ],
+        "title": "HardwareModel",
+        "type": "string"
+      },
+      "HealthStatus": {
+        "properties": {
+          "commit": {
+            "title": "Commit",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "commit"
+        ],
+        "title": "HealthStatus",
+        "type": "object"
+      },
+      "HistoryDimension": {
+        "description": "A metric tag the history can be filtered and split by. The order is the order of a day\nfact's tag values (`DayFact.tags`).",
+        "enum": [
+          "repo",
+          "host",
+          "model",
+          "skill",
+          "mcp",
+          "effort",
+          "source",
+          "user"
+        ],
+        "title": "HistoryDimension",
+        "type": "string"
+      },
+      "HostSort": {
+        "description": "The order of the host charts: by name, or the busiest first by the latest CPU or memory\nin use.",
+        "enum": [
+          "name",
+          "cpu",
+          "mem"
+        ],
+        "title": "HostSort",
+        "type": "string"
+      },
+      "HostSpan": {
+        "description": "How far back the host CPU and memory charts reach: each value is its own label.",
+        "enum": [
+          "1h",
+          "3h",
+          "6h",
+          "12h",
+          "24h"
+        ],
+        "title": "HostSpan",
+        "type": "string"
+      },
+      "HourWeek": {
+        "description": "Spend by weekday (Monday first) and hour of the display zone, summed over the range's\nlast days (`clipped`: the range was longer than that).",
+        "properties": {
+          "clipped": {
+            "title": "Clipped",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "values",
+          "clipped"
+        ],
+        "title": "HourWeek",
+        "type": "object"
+      },
+      "InsightAgent": {
+        "description": "A subagent type over the last day: its runs, and a typical and slow run.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p90_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Ms"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "runs",
+          "p50_ms",
+          "p90_ms"
+        ],
+        "title": "InsightAgent",
+        "type": "object"
+      },
+      "InsightCount": {
+        "description": "How often something was used.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "InsightCount",
+        "type": "object"
+      },
+      "InsightHook": {
+        "description": "A hook over the last day: its runs, their time in all, a typical (p50) and slow (p90) run,\nand whether it is past a threshold (settings.thresholds).",
+        "properties": {
+          "hot": {
+            "title": "Hot",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p90_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Ms"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "runs",
+          "total_ms",
+          "p50_ms",
+          "p90_ms",
+          "hot"
+        ],
+        "title": "InsightHook",
+        "type": "object"
+      },
+      "InsightRange": {
+        "description": "How far back the insights page reaches: today (the display zone's day so far, the span\nToday's alerts count), a day, a week or a month (the raw events are kept 30 days).",
+        "enum": [
+          "today",
+          "24h",
+          "7d",
+          "30d"
+        ],
+        "title": "InsightRange",
+        "type": "string"
+      },
+      "InsightTool": {
+        "description": "A tool over the last day: its runs and failures, a typical and slow run, and whether it\nfails past the threshold.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "hot": {
+            "title": "Hot",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p90_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Ms"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "runs",
+          "failed",
+          "p50_ms",
+          "p90_ms",
+          "hot"
+        ],
+        "title": "InsightTool",
+        "type": "object"
+      },
+      "LatencyRow": {
+        "description": "Today's request times for one model: time to first token and whole request (None when\nno request reported that time).",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "took_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Spread"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ttft_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Spread"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "requests",
+          "ttft_ms",
+          "took_ms"
+        ],
+        "title": "LatencyRow",
+        "type": "object"
+      },
+      "MemBands": {
+        "properties": {
+          "cache": {
+            "$ref": "#/components/schemas/Band"
+          },
+          "used": {
+            "$ref": "#/components/schemas/Band"
+          }
+        },
+        "required": [
+          "used",
+          "cache"
+        ],
+        "title": "MemBands",
+        "type": "object"
+      },
+      "NightMode": {
+        "description": "What a desk display does in its night hours: dims to the night level (the default), turns\nits screen off (a touch lights it for 30 s), or shows only the clock at the night level,\ndrawn in the theme's colors or in one dim red.",
+        "enum": [
+          "dim",
+          "off",
+          "clock",
+          "red_clock"
+        ],
+        "title": "NightMode",
+        "type": "string"
+      },
+      "PageFrames": {
+        "description": "One screen's frame timings, as the display measured them (docs/API.md, \"page_frames\").",
+        "properties": {
+          "drawing_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawing Ms"
+          },
+          "entry_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Ms"
+          },
+          "first_ms": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "First Ms",
+            "type": "integer"
+          },
+          "flip_drawing_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Drawing Ms"
+          },
+          "flip_frames": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Frames"
+          },
+          "flip_longest_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Longest Ms"
+          },
+          "flip_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Ms"
+          },
+          "frames": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frames"
+          },
+          "longest_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Ms"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevicePage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "screen": {
+            "maximum": 255.0,
+            "minimum": 0.0,
+            "title": "Screen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "screen",
+          "first_ms"
+        ],
+        "title": "PageFrames",
+        "type": "object"
+      },
+      "PanelBrightness": {
+        "additionalProperties": false,
+        "description": "The brightness a display's gear panel sets: either level, 0-100 (0 turns the screen off).\nThe night hours are Admin's.",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "night": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Night"
+          }
+        },
+        "title": "PanelBrightness",
+        "type": "object"
+      },
+      "PanelSettings": {
+        "additionalProperties": false,
+        "description": "What a display may change on itself (PATCH /devices/{id}/settings): its brightness and\nits theme, nothing else. A field left out (or null) keeps its stored value; a body that sets\nnothing is refused.",
+        "properties": {
+          "brightness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PanelBrightness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PanelTheme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PanelSettings",
+        "type": "object"
+      },
+      "PanelTheme": {
+        "additionalProperties": false,
+        "description": "The theme a display's gear panel sets: a pack the stylesheet has, and a scheme.",
+        "properties": {
+          "pack": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pack"
+          },
+          "scheme": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThemeScheme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PanelTheme",
+        "type": "object"
+      },
+      "RangePreset": {
+        "description": "The span of days a history page shows: the last N days to today, this month so far,\nlast month, every day with data, or the days the viewer picked (`from`, `to`).",
+        "enum": [
+          "7d",
+          "30d",
+          "90d",
+          "mtd",
+          "last-month",
+          "all",
+          "custom"
+        ],
+        "title": "RangePreset",
+        "type": "string"
+      },
+      "RepoCode": {
+        "description": "Today's code output in one repo (NONE_LABEL: sessions outside a repo).",
+        "properties": {
+          "commits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commits"
+          },
+          "lines_added": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Added"
+          },
+          "lines_removed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Removed"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "lines_added",
+          "lines_removed",
+          "commits"
+        ],
+        "title": "RepoCode",
+        "type": "object"
+      },
+      "RequestRow": {
+        "description": "One `api_request` event, reduced to the fields the ticker shows.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "context_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Context Tokens"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd"
+          }
+        },
+        "required": [
+          "at",
+          "model",
+          "host",
+          "repo",
+          "usd",
+          "output_tokens",
+          "duration_ms"
+        ],
+        "title": "RequestRow",
+        "type": "object"
+      },
+      "ResetReason": {
+        "description": "Why a display last restarted, as ESP-IDF's esp_reset_reason() names it.",
+        "enum": [
+          "power_on",
+          "external",
+          "software",
+          "panic",
+          "interrupt_watchdog",
+          "task_watchdog",
+          "other_watchdog",
+          "deep_sleep",
+          "brownout",
+          "sdio",
+          "usb",
+          "jtag",
+          "efuse",
+          "power_glitch",
+          "cpu_lockup",
+          "unknown"
+        ],
+        "title": "ResetReason",
+        "type": "string"
+      },
+      "SessionAgent": {
+        "description": "A subagent of a session: its context size at its latest request.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "required": [
+          "label",
+          "model",
+          "tokens",
+          "at"
+        ],
+        "title": "SessionAgent",
+        "type": "object"
+      },
+      "ShareRow": {
+        "description": "Today's spend for one `query_source` (main, subagent, auxiliary, ...).",
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd"
+          }
+        },
+        "required": [
+          "source",
+          "usd"
+        ],
+        "title": "ShareRow",
+        "type": "object"
+      },
+      "Spark": {
+        "description": "The last 6 h of spend, by model family, over equal buckets from `start`.",
+        "properties": {
+          "bucket_seconds": {
+            "title": "Bucket Seconds",
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/SparkModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "start",
+          "bucket_seconds",
+          "models"
+        ],
+        "title": "Spark",
+        "type": "object"
+      },
+      "SparkModel": {
+        "description": "One model family's spend in each bucket (null: a dirty point summed into it).",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "usd": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Usd",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model",
+          "usd"
+        ],
+        "title": "SparkModel",
+        "type": "object"
+      },
+      "SpendNow": {
+        "description": "USD spent in each Chicago calendar window, and in the last hour.",
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "rate_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Hour"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
+          },
+          "week": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week"
+          }
+        },
+        "required": [
+          "today",
+          "week",
+          "month",
+          "rate_hour"
+        ],
+        "title": "SpendNow",
+        "type": "object"
+      },
+      "SpendWindows": {
+        "description": "The UTC start instant of each spend window.",
+        "properties": {
+          "month": {
+            "format": "date-time",
+            "title": "Month",
+            "type": "string"
+          },
+          "today": {
+            "format": "date-time",
+            "title": "Today",
+            "type": "string"
+          },
+          "week": {
+            "format": "date-time",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "week",
+          "month"
+        ],
+        "title": "SpendWindows",
+        "type": "object"
+      },
+      "Spread": {
+        "description": "A time's typical (p50) and worst (p95) value, in milliseconds.",
+        "properties": {
+          "p50": {
+            "title": "P50",
+            "type": "integer"
+          },
+          "p95": {
+            "title": "P95",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "p50",
+          "p95"
+        ],
+        "title": "Spread",
+        "type": "object"
+      },
+      "StackBy": {
+        "description": "What a bar is split by: the measure's own parts (spend by model family, tokens by type),\nor the model, repo, host or user it came from.",
+        "enum": [
+          "parts",
+          "model",
+          "repo",
+          "host",
+          "user"
+        ],
+        "title": "StackBy",
+        "type": "string"
+      },
+      "TelemetryAck": {
+        "description": "A report the server took: `crash_stored` is true only when the report carried a crash\nand the server stored it, the one answer on which the display clears its crash.",
+        "properties": {
+          "crash_stored": {
+            "default": false,
+            "title": "Crash Stored",
+            "type": "boolean"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "TelemetryAck",
+        "type": "object"
+      },
+      "Theme": {
+        "description": "The web page's theme pack and scheme the device draws with.",
+        "properties": {
+          "pack": {
+            "title": "Pack",
+            "type": "string"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/ThemeScheme"
+          }
+        },
+        "required": [
+          "pack",
+          "scheme"
+        ],
+        "title": "Theme",
+        "type": "object"
+      },
+      "ThemeScheme": {
+        "description": "A theme pack's two schemes.",
+        "enum": [
+          "dark",
+          "light"
+        ],
+        "title": "ThemeScheme",
+        "type": "string"
+      },
+      "TimeFormat": {
+        "description": "How a desk display writes a time of day: 12-hour with AM/PM (the default), or 24-hour.",
+        "enum": [
+          "12h",
+          "24h"
+        ],
+        "title": "TimeFormat",
+        "type": "string"
+      },
+      "TokenTotals": {
+        "description": "Today's tokens by type.",
+        "properties": {
+          "cache_creation": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Creation"
+          },
+          "cache_read": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0,
+            "title": "Other"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          }
+        },
+        "required": [
+          "input",
+          "output",
+          "cache_read",
+          "cache_creation"
+        ],
+        "title": "TokenTotals",
+        "type": "object"
+      },
+      "TrendBar": {
+        "description": "One day, week or month: its first day, its total, each part, and whether today is in it.",
+        "properties": {
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "parts": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Parts",
+            "type": "object"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "start",
+          "total",
+          "parts",
+          "partial"
+        ],
+        "title": "TrendBar",
+        "type": "object"
+      },
+      "TrendCalendar": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarDay"
+            },
+            "title": "Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "TrendCalendar",
+        "type": "object"
+      },
+      "TrendCard": {
+        "description": "One total over the range, the same total over the period before it (null: nothing to\ncompare), and the change in percent (null: no change can be stated).",
+        "properties": {
+          "change_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "previous",
+          "change_percent"
+        ],
+        "title": "TrendCard",
+        "type": "object"
+      },
+      "TrendCards": {
+        "properties": {
+          "cache_hit_percent": {
+            "$ref": "#/components/schemas/TrendCard"
+          },
+          "cache_saved_usd": {
+            "$ref": "#/components/schemas/TrendCard"
+          },
+          "commits": {
+            "$ref": "#/components/schemas/TrendCard"
+          },
+          "lines_added": {
+            "$ref": "#/components/schemas/TrendCard"
+          },
+          "sessions": {
+            "$ref": "#/components/schemas/TrendCard"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/TrendCard"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/TrendCard"
+          }
+        },
+        "required": [
+          "spend",
+          "tokens",
+          "sessions",
+          "lines_added",
+          "commits",
+          "cache_hit_percent",
+          "cache_saved_usd"
+        ],
+        "title": "TrendCards",
+        "type": "object"
+      },
+      "TrendGroup": {
+        "description": "What one bar of the Trends chart covers: a day, a week (Monday first) or a calendar\nmonth.",
+        "enum": [
+          "day",
+          "week",
+          "month"
+        ],
+        "title": "TrendGroup",
+        "type": "string"
+      },
+      "TrendMeasure": {
+        "description": "What the daily chart draws: spend by model family, tokens by type, or sessions.",
+        "enum": [
+          "usd",
+          "tokens",
+          "sessions"
+        ],
+        "title": "TrendMeasure",
+        "type": "string"
+      },
+      "TrendPulse": {
+        "description": "A fixed comparison: this week against the same days last week, or this month so far\nagainst the same days last month.",
+        "properties": {
+          "cards": {
+            "$ref": "#/components/schemas/TrendCards"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "previous_end": {
+            "format": "date",
+            "title": "Previous End",
+            "type": "string"
+          },
+          "previous_start": {
+            "format": "date",
+            "title": "Previous Start",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "start",
+          "end",
+          "previous_start",
+          "previous_end",
+          "cards"
+        ],
+        "title": "TrendPulse",
+        "type": "object"
+      },
+      "TrendRange": {
+        "description": "The days the answer covers (Chicago days, both ends included).",
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "days"
+        ],
+        "title": "TrendRange",
+        "type": "object"
+      },
+      "TrendSeries": {
+        "description": "One stacked part of every bar: the key its values are found by in `parts`, its label, and\nits color as a palette key (`m-1`, `seg-2`, ...).",
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "color"
+        ],
+        "title": "TrendSeries",
+        "type": "object"
+      },
+      "UsageBreakdown": {
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/BreakdownDimension"
+          },
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "by",
+          "rows"
+        ],
+        "title": "UsageBreakdown",
+        "type": "object"
+      },
+      "UsageHooks": {
+        "properties": {
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "runs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runs"
+          }
+        },
+        "required": [
+          "runs",
+          "ms"
+        ],
+        "title": "UsageHooks",
+        "type": "object"
+      },
+      "UsageHost": {
+        "properties": {
+          "cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cores"
+          },
+          "cpu": {
+            "$ref": "#/components/schemas/CpuBands"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "mem": {
+            "$ref": "#/components/schemas/MemBands"
+          },
+          "mem_total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mem Total Bytes"
+          },
+          "mem_used_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mem Used Bytes"
+          },
+          "swap": {
+            "$ref": "#/components/schemas/Band"
+          }
+        },
+        "required": [
+          "host",
+          "cores",
+          "mem_used_bytes",
+          "mem_total_bytes",
+          "cpu",
+          "mem",
+          "swap"
+        ],
+        "title": "UsageHost",
+        "type": "object"
+      },
+      "UsageHosts": {
+        "properties": {
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/UsageHost"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "sort": {
+            "$ref": "#/components/schemas/HostSort"
+          },
+          "span": {
+            "$ref": "#/components/schemas/HostSpan"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "span",
+          "sort",
+          "hosts"
+        ],
+        "title": "UsageHosts",
+        "type": "object"
+      },
+      "UsageInsights": {
+        "description": "The last day of the agents' work, as the web's Insights shows it: the hooks with the most\ntime, the tools, subagent types and skills used most, the compactions, and one line for each\nthing past a threshold (as Today says it).",
+        "properties": {
+          "agent_types": {
+            "items": {
+              "$ref": "#/components/schemas/InsightAgent"
+            },
+            "title": "Agent Types",
+            "type": "array"
+          },
+          "alerts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "compactions": {
+            "title": "Compactions",
+            "type": "integer"
+          },
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "hooks": {
+            "items": {
+              "$ref": "#/components/schemas/InsightHook"
+            },
+            "title": "Hooks",
+            "type": "array"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/InsightCount"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/InsightTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "hooks",
+          "tools",
+          "agent_types",
+          "skills",
+          "compactions",
+          "alerts"
+        ],
+        "title": "UsageInsights",
+        "type": "object"
+      },
+      "UsageOverview": {
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/Activity"
+          },
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "share": {
+            "items": {
+              "$ref": "#/components/schemas/ShareRow"
+            },
+            "title": "Share",
+            "type": "array"
+          },
+          "spark": {
+            "$ref": "#/components/schemas/Spark"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/SpendNow"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/TokenTotals"
+          },
+          "windows": {
+            "$ref": "#/components/schemas/SpendWindows"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "spend",
+          "windows",
+          "tokens",
+          "activity",
+          "share",
+          "spark"
+        ],
+        "title": "UsageOverview",
+        "type": "object"
+      },
+      "UsageRequests": {
+        "properties": {
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RequestRow"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "requests"
+        ],
+        "title": "UsageRequests",
+        "type": "object"
+      },
+      "UsageSession": {
+        "properties": {
+          "context": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AgentStrip"
+            },
+            "title": "Context",
+            "type": "array"
+          },
+          "context_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Tokens"
+          },
+          "hook_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hook Ms"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "subagents": {
+            "items": {
+              "$ref": "#/components/schemas/SessionAgent"
+            },
+            "title": "Subagents",
+            "type": "array"
+          },
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd"
+          }
+        },
+        "required": [
+          "session_id",
+          "host",
+          "repo",
+          "model",
+          "usd",
+          "last_seen",
+          "context_tokens",
+          "hook_ms",
+          "subagents"
+        ],
+        "title": "UsageSession",
+        "type": "object"
+      },
+      "UsageSessions": {
+        "properties": {
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "context_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Start"
+          },
+          "context_step_seconds": {
+            "default": 60,
+            "title": "Context Step Seconds",
+            "type": "integer"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/UsageSession"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "sessions"
+        ],
+        "title": "UsageSessions",
+        "type": "object"
+      },
+      "UsageToday": {
+        "properties": {
+          "cache": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CacheModel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache"
+          },
+          "cache_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CacheFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code": {
+            "items": {
+              "$ref": "#/components/schemas/RepoCode"
+            },
+            "title": "Code",
+            "type": "array"
+          },
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "hooks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageHooks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latency": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LatencyRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UsageTool"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "cache",
+          "cache_total",
+          "latency",
+          "tools",
+          "hooks",
+          "code"
+        ],
+        "title": "UsageToday",
+        "type": "object"
+      },
+      "UsageTool": {
+        "properties": {
+          "failed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "ran": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ran"
+          },
+          "rejected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected"
+          },
+          "slowest_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowest Ms"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "ran",
+          "rejected",
+          "failed",
+          "ms",
+          "slowest_ms"
+        ],
+        "title": "UsageTool",
+        "type": "object"
+      },
+      "UsageTrends": {
+        "properties": {
+          "avg7": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Avg7",
+            "type": "array"
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/TrendBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "calendar": {
+            "$ref": "#/components/schemas/TrendCalendar"
+          },
+          "cards": {
+            "$ref": "#/components/schemas/TrendCards"
+          },
+          "config_version": {
+            "default": "",
+            "title": "Config Version",
+            "type": "string"
+          },
+          "filter_values": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/HistoryDimension"
+            },
+            "title": "Filter Values",
+            "type": "object"
+          },
+          "filters": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/HistoryDimension"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "group": {
+            "$ref": "#/components/schemas/TrendGroup"
+          },
+          "hour_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HourWeek"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line_label": {
+            "title": "Line Label",
+            "type": "string"
+          },
+          "measure": {
+            "$ref": "#/components/schemas/TrendMeasure"
+          },
+          "period_label": {
+            "title": "Period Label",
+            "type": "string"
+          },
+          "pulse": {
+            "items": {
+              "$ref": "#/components/schemas/TrendPulse"
+            },
+            "title": "Pulse",
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/TrendRange"
+          },
+          "read_at": {
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "run_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Rate"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/TrendSeries"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "stack": {
+            "$ref": "#/components/schemas/StackBy"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "read_at",
+          "stale",
+          "range",
+          "period_label",
+          "measure",
+          "group",
+          "stack",
+          "unit",
+          "filters",
+          "filter_values",
+          "cards",
+          "pulse",
+          "run_rate",
+          "series",
+          "bars",
+          "avg7",
+          "line_label",
+          "hour_week",
+          "calendar"
+        ],
+        "title": "UsageTrends",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "luxtokens",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "web_dashboard__get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BreakdownDimension",
+              "default": "repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DetailView",
+              "default": "cache"
+            }
+          },
+          {
+            "in": "query",
+            "name": "span",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSpan",
+              "default": "6h"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSort",
+              "default": "name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Dashboard"
+      }
+    },
+    "/admin/": {
+      "get": {
+        "description": "Admin's landing: the one display's page when there is one, else the display list.",
+        "operationId": "admin_index_admin__get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Index"
+      }
+    },
+    "/admin/components": {
+      "get": {
+        "description": "The component catalogue: every macro of the app, drawn live in the reader's theme. A\ndeveloper's page: not found on production.",
+        "operationId": "admin_components_admin_components_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Components"
+      }
+    },
+    "/admin/database": {
+      "get": {
+        "description": "The store's health: its size and connections, each table's size, rows and compression,\nthe TimescaleDB jobs, and the rows each recent day added.",
+        "operationId": "admin_database_admin_database_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Database"
+      }
+    },
+    "/admin/devices/claim": {
+      "get": {
+        "description": "Step 1: the code. A display's QR code opens this with ``?code=``.",
+        "operationId": "admin_devices_claim_admin_devices_claim_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Claim"
+      },
+      "post": {
+        "description": "Claim the display, then back to the device list naming it.",
+        "operationId": "admin_devices_claim_admin_devices_claim_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_devices_claim_admin_devices_claim_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Claim"
+      }
+    },
+    "/admin/devices/claim/verify": {
+      "post": {
+        "description": "Step 2: the display holding the code, and its name, to confirm. Each check of a code\ncounts against one limit shared with the claim.",
+        "operationId": "admin_devices_claim_verify_admin_devices_claim_verify_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_devices_claim_verify_admin_devices_claim_verify_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Claim Verify"
+      }
+    },
+    "/admin/devices/claim/{code}": {
+      "get": {
+        "description": "Step 1 with the code in the path: what a display's QR code opens. A signed-out phone is\nsent to sign in with the page's path and no query (the session gate carries no query), so the\ncode survives signing in only in the path.",
+        "operationId": "admin_devices_claim_code_admin_devices_claim__code__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Claim Code"
+      }
+    },
+    "/admin/devices/{device_id}": {
+      "get": {
+        "description": "A display's settings, its latest readings and its last day's reports.",
+        "operationId": "admin_devices_detail_admin_devices__device_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Detail"
+      },
+      "post": {
+        "description": "Store the settings form; the display reads it at its next config call.",
+        "operationId": "admin_devices_update_admin_devices__device_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Update"
+      }
+    },
+    "/admin/devices/{device_id}/delete": {
+      "post": {
+        "description": "Delete the display and its reports, then back to the device list.",
+        "operationId": "admin_devices_delete_admin_devices__device_id__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_devices_delete_admin_devices__device_id__delete_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Delete"
+      }
+    },
+    "/admin/devices/{device_id}/disable": {
+      "post": {
+        "description": "Turn a claimed display off: it shows its message and reads nothing.",
+        "operationId": "admin_devices_disable_admin_devices__device_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Disable"
+      }
+    },
+    "/admin/devices/{device_id}/edit": {
+      "get": {
+        "description": "A display's settings: its name, playlist, clock, brightness, theme and updates.",
+        "operationId": "admin_devices_edit_admin_devices__device_id__edit_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Edit"
+      }
+    },
+    "/admin/devices/{device_id}/enable": {
+      "post": {
+        "description": "Turn a claimed display on.",
+        "operationId": "admin_devices_enable_admin_devices__device_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Enable"
+      }
+    },
+    "/admin/devices/{device_id}/key": {
+      "post": {
+        "description": "Replace the display's key: it registers again and is claimed again.",
+        "operationId": "admin_devices_new_key_admin_devices__device_id__key_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_devices_new_key_admin_devices__device_id__key_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.New Key"
+      }
+    },
+    "/admin/firmware": {
+      "get": {
+        "description": "The firmware the server offers, and where each display stands against it.",
+        "operationId": "admin_firmware_admin_firmware_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Firmware"
+      }
+    },
+    "/admin/install": {
+      "get": {
+        "description": "The browser installer: flash a display over USB with this server written into it.",
+        "operationId": "admin_install_admin_install_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Install"
+      }
+    },
+    "/admin/install/lxcfg.bin": {
+      "get": {
+        "description": "The config block naming the address the browser called.",
+        "operationId": "admin_install_block_admin_install_lxcfg_bin_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Install.Block"
+      }
+    },
+    "/admin/install/{model}/{version}/firmware.factory.bin": {
+      "get": {
+        "description": "The offered build's factory image, which the installer's manifest names.",
+        "operationId": "admin_install_factory_admin_install__model___version__firmware_factory_bin_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HardwareModel"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maxLength": 50,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Install.Factory"
+      }
+    },
+    "/admin/install/{model}/{version}/manifest.json": {
+      "get": {
+        "description": "The ESP Web Tools manifest, a file in that tool's format beside the two it names: the\nfactory image at 0x0 and this server's config block at 0xC20000.",
+        "operationId": "admin_install_manifest_admin_install__model___version__manifest_json_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HardwareModel"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "maxLength": 50,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Install.Manifest"
+      }
+    },
+    "/admin/playlists": {
+      "get": {
+        "description": "Every playlist, the screens it holds and the displays showing it.",
+        "operationId": "admin_playlists_admin_playlists_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Playlists"
+      },
+      "post": {
+        "description": "Create a playlist, then its page.",
+        "operationId": "admin_playlists_create_admin_playlists_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Playlists.Create"
+      }
+    },
+    "/admin/playlists/new": {
+      "get": {
+        "description": "A new playlist, starting from the standard screens.",
+        "operationId": "admin_playlists_new_admin_playlists_new_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Playlists.New"
+      }
+    },
+    "/admin/playlists/{playlist_id}": {
+      "get": {
+        "description": "A playlist: its name, default show time and its screens in order.",
+        "operationId": "admin_playlists_edit_admin_playlists__playlist_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Playlists.Edit"
+      },
+      "post": {
+        "description": "Store a playlist; every display showing it reads it at its next config call.",
+        "operationId": "admin_playlists_update_admin_playlists__playlist_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Playlists.Update"
+      }
+    },
+    "/admin/playlists/{playlist_id}/delete": {
+      "post": {
+        "description": "Delete a playlist no display shows, then back to the list.",
+        "operationId": "admin_playlists_delete_admin_playlists__playlist_id__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playlist_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Playlist Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_admin_playlists_delete_admin_playlists__playlist_id__delete_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Playlists.Delete"
+      }
+    },
+    "/api/v1/devices/register": {
+      "post": {
+        "description": "Register a device (or re-register it): its id, its key (shown once) and a claim code.\nLike every answer outside /static, it carries `Cache-Control: no-store`.",
+        "operationId": "api_devices_register_api_v1_devices_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_DeviceRegistration_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Devices.Register"
+      }
+    },
+    "/api/v1/devices/{device_id}/config": {
+      "get": {
+        "description": "What the device shows, how often it reads, and the firmware it should run. An update's\nlink is on the address the device called: the app answers only ALLOWED_HOSTS, and takes\nthe scheme from the edge proxy's forwarded header alone.",
+        "operationId": "api_devices_config_api_v1_devices__device_id__config_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "firmware_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Firmware Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_DeviceConfig_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Devices.Config"
+      }
+    },
+    "/api/v1/devices/{device_id}/firmware/{version}": {
+      "get": {
+        "description": "The OTA image `/config` offered this device (its MD5 in `X-MD5`), whole, as luxwx's\ndownload sends it; 404 for any other version, or a device that is not claimed and\nactive.",
+        "operationId": "api_devices_firmware_api_v1_devices__device_id__firmware__version__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Devices.Firmware"
+      }
+    },
+    "/api/v1/devices/{device_id}/refresh-claim-code": {
+      "post": {
+        "description": "A fresh claim code; 409 when the device is already claimed or turned off.",
+        "operationId": "api_devices_refresh_claim_code_api_v1_devices__device_id__refresh_claim_code_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_ClaimCode_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Devices.Refresh Claim Code"
+      }
+    },
+    "/api/v1/devices/{device_id}/settings": {
+      "patch": {
+        "description": "Save what the display's gear panel changed (its brightness, its theme) and answer the\nconfig it now reads, as GET /config would. 409 unless the display is claimed and on; 422\nfor a theme pack the stylesheet does not have, or a body that sets nothing else.",
+        "operationId": "api_devices_settings_api_v1_devices__device_id__settings_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_DeviceConfig_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Devices.Settings"
+      }
+    },
+    "/api/v1/devices/{device_id}/telemetry": {
+      "post": {
+        "description": "Store the device's report; `crash_stored` says whether the crash it carried is stored.",
+        "operationId": "api_devices_telemetry_api_v1_devices__device_id__telemetry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTelemetryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_TelemetryAck_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Devices.Telemetry"
+      }
+    },
+    "/api/v1/otlp/v1/logs": {
+      "post": {
+        "operationId": "api_otlp_logs_api_v1_otlp_v1_logs_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Otlp.Logs"
+      }
+    },
+    "/api/v1/otlp/v1/metrics": {
+      "post": {
+        "operationId": "api_otlp_metrics_api_v1_otlp_v1_metrics_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Otlp.Metrics"
+      }
+    },
+    "/api/v1/usage/breakdown": {
+      "get": {
+        "description": "Today's spend by one tag, largest first.",
+        "operationId": "api_usage_breakdown_api_v1_usage_breakdown_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BreakdownDimension",
+              "default": "repo"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageBreakdown_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Breakdown"
+      }
+    },
+    "/api/v1/usage/hosts": {
+      "get": {
+        "description": "Each host's CPU and memory over the span, in equal buckets.",
+        "operationId": "api_usage_hosts_api_v1_usage_hosts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "span",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSpan",
+              "default": "6h"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSort",
+              "default": "name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageHosts_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Hosts"
+      }
+    },
+    "/api/v1/usage/insights": {
+      "get": {
+        "description": "The last day of the agents' work: the hooks with the most time, the tools, subagent types\nand skills used most (each a typical and slow run where timed), the compactions, and what is\npast a threshold.",
+        "operationId": "api_usage_insights_api_v1_usage_insights_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageInsights_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Insights"
+      }
+    },
+    "/api/v1/usage/overview": {
+      "get": {
+        "description": "Spend today, this week and this month, the last hour's rate, today's tokens and activity,\nthe share by query source, and the last 6 h of spend by model family.",
+        "operationId": "api_usage_overview_api_v1_usage_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageOverview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Overview"
+      }
+    },
+    "/api/v1/usage/requests": {
+      "get": {
+        "description": "The latest requests, newest first.",
+        "operationId": "api_usage_requests_api_v1_usage_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageRequests_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Requests"
+      }
+    },
+    "/api/v1/usage/sessions": {
+      "get": {
+        "description": "The sessions active in the last few minutes, with their cost and context sizes.",
+        "operationId": "api_usage_sessions_api_v1_usage_sessions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageSessions_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Sessions"
+      }
+    },
+    "/api/v1/usage/today": {
+      "get": {
+        "description": "Today's cache use, request times, tools, hooks and code output (Chicago day).",
+        "operationId": "api_usage_today_api_v1_usage_today_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageToday_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Today"
+      }
+    },
+    "/api/v1/usage/trends": {
+      "get": {
+        "description": "The Trends page's figures for a preset range: totals against the period before, this\nweek and month against the same days before, the bars, their 7-day average, spend by hour of\nthe week and the calendar. Each filter keeps only its values.",
+        "operationId": "api_usage_trends_api_v1_usage_trends_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RangePreset",
+              "default": "30d"
+            }
+          },
+          {
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrendMeasure",
+              "default": "usd"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrendGroup",
+              "default": "day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StackBy",
+              "default": "parts"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skill",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Skill"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mcp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mcp"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Effort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataResponse_UsageTrends_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Api.Usage.Trends"
+      }
+    },
+    "/breakdowns": {
+      "get": {
+        "operationId": "web_breakdowns_breakdowns_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RangePreset",
+              "default": "30d"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HistoryDimension",
+              "default": "repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "then",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HistoryDimension"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Then"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BreakdownSort",
+              "default": "usd"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skill",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Skill"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mcp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mcp"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Effort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Breakdowns"
+      }
+    },
+    "/docs": {
+      "get": {
+        "description": "The overview.",
+        "operationId": "docs_index_docs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Docs.Index"
+      }
+    },
+    "/docs/{slug}": {
+      "get": {
+        "description": "One guide by its slug.",
+        "operationId": "docs_guide_docs__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 20,
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Docs.Guide"
+      }
+    },
+    "/health/live": {
+      "get": {
+        "description": "The process is up and serving.",
+        "operationId": "health_live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Health.Live"
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "The app can serve now: its database answers (the emitted db-wait's bounded ping), and the\npage can serve live figures (shared by every probe for 5 s).",
+        "operationId": "health_ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Health.Ready"
+      }
+    },
+    "/insights": {
+      "get": {
+        "operationId": "web_insights_insights_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/InsightRange",
+              "default": "24h"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Insights"
+      }
+    },
+    "/panel": {
+      "get": {
+        "operationId": "web_dashboard_panel_panel_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BreakdownDimension",
+              "default": "repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DetailView",
+              "default": "cache"
+            }
+          },
+          {
+            "in": "query",
+            "name": "span",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSpan",
+              "default": "6h"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSort",
+              "default": "name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Dashboard.Panel"
+      }
+    },
+    "/releases": {
+      "get": {
+        "description": "Release notes tab - latest release + version picker.",
+        "operationId": "releases_notes_releases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Releases.Notes"
+      }
+    },
+    "/releases/change-logs": {
+      "get": {
+        "description": "Change log tab - latest entry + version picker.",
+        "operationId": "releases_changes_releases_change_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Releases.Changes"
+      }
+    },
+    "/releases/change-logs/content": {
+      "get": {
+        "description": "HTMX partial for the Change log picker.",
+        "operationId": "releases_changes_content_releases_change_logs_content_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Releases.Changes.Content"
+      }
+    },
+    "/releases/content": {
+      "get": {
+        "description": "HTMX partial for the Release notes picker.",
+        "operationId": "releases_notes_content_releases_content_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "V"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Releases.Notes.Content"
+      }
+    },
+    "/report": {
+      "get": {
+        "description": "This month's report.",
+        "operationId": "web_report_current_report_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Report.Current"
+      }
+    },
+    "/report/{month}": {
+      "get": {
+        "description": "One calendar month's report; 404 for a month not written YYYY-MM, before the year the data\nstarts in, or not started yet.",
+        "operationId": "web_report_report__month__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Report"
+      }
+    },
+    "/trends": {
+      "get": {
+        "operationId": "web_trends_trends_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RangePreset",
+              "default": "30d"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrendMeasure",
+              "default": "usd"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrendGroup",
+              "default": "day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stack",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StackBy",
+              "default": "parts"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Repo"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skill",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Skill"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mcp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mcp"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Effort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Trends"
+      }
+    }
+  }
+}

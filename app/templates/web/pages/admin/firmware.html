@@ -1,0 +1,68 @@
+{# The firmware the server offers (read from its firmware folder; the newest build of a model is
+   offered) and where each display stands against it, on the admin's cards. Read-only: a
+   release's image ships the release's build, and dev's folder takes new builds (docs/ADMIN.md,
+   "Firmware"). The tables fit the page: an MD5 is shown short (the whole value on hover), and
+   the image sizes fold away on a narrow screen. #}
+{% extends "layouts/base.html" %}
+{% from "macros/cards.html" import section_card %}
+{% from "macros/tables.html" import data_table, table_row, th, th_right, td, td_mono %}
+{% from "macros/badges.html" import badge %}
+{% from "macros/ui.html" import empty, page_header %}
+{% block title %}Firmware{% endblock %}
+{% block content %}
+<div class="page gap-4">
+
+{{ page_header("firmware", "the versions this server offers: a display with updates on takes the newest over WiFi") }}
+
+{% for m in models %}
+{% call(part) section_card(m.title, "On this server", "cpu-chip") %}
+    {% if part == 'body' %}
+    {% if m.releases %}
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Version") }}{{ th("Offered") }}{{ th_right("Update size", class="hidden md:table-cell") }}{{ th_right("Full install size", class="hidden md:table-cell") }}{{ th("Built") }}</tr></thead>
+        <tbody>
+        {% for r in m.releases %}
+        {% call table_row(loop.index) %}
+            {% call td(class="font-mono text-xs") %}{{ r.version }}{% endcall %}
+            {% call td() %}{% if r.offered == "yes" %}{{ badge("offered", "brand") }}{% else %}<span class="text-neutral-400">–</span>{% endif %}{% endcall %}
+            {% call td_mono(class="hidden md:table-cell") %}{{ r.ota_size }}{% endcall %}
+            {% call td_mono(class="hidden md:table-cell") %}{{ r.factory_size }}{% endcall %}
+            {% call td(class="whitespace-nowrap") %}{{ r.built_at | timeago }}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% else %}
+    <div class="p-4">{{ empty("No version on this server: displays are offered no update.") }}</div>
+    {% endif %}
+    {% endif %}
+{% endcall %}
+{% endfor %}
+
+{% call(part) section_card("Displays", "What each runs, and whether it takes the offered version", "tv") %}
+    {% if part == 'body' %}
+    {% if displays %}
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Display") }}{{ th("Runs") }}{{ th("Update") }}</tr></thead>
+        <tbody>
+        {% for d in displays %}
+        {% call table_row(loop.index) %}
+            {% call td() %}
+            <a href="{{ d.url }}" class="no-underline">
+                <span class="block text-sm font-medium text-white">{{ d.name }}</span>
+            </a>
+            {% endcall %}
+            {% call td(class="font-mono text-xs") %}{{ d.runs }}{% endcall %}
+            {% call td() %}{{ badge(d.standing, d.standing_badge) }}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% else %}
+    <div class="p-4">{{ empty("No device has registered yet.") }}</div>
+    {% endif %}
+    {% endif %}
+{% endcall %}
+
+</div>
+{% endblock %}

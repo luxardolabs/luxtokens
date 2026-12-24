@@ -1,0 +1,224 @@
+# active_screen == 19 — TRENDS: the web page's Trends (app/templates/web/pages/trends.html) at web
+# density: the range buttons with the month's run rate, the seven cards against the previous period,
+# the pulse rows under them (this week, this month), and the chart with its
+# measure, group and stack buttons, its gridlines, 7-day average and legend. WHEN (20) shows the
+# hour-of-the-week heatmap and the calendar. A button reads the trends again with that choice
+# (fetch_trends); paint_trends fills both pages from trends_read() (trends_view.h).
+#
+# Ember dark until paint_trends repaints from the palette GET /config sends.
+id: trends_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: tr, title: "TRENDS", aside: "" } }
+
+  # The body: the range line, the cards and their pulse rows, then the chart's section, whose plot
+  # takes the height the rest leaves.
+  - obj:
+      id: tr_body
+      align: TOP_LEFT
+      x: 12
+      y: 70
+      width: 1256
+      height: 698
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 12
+      widgets:
+        # ── The range buttons, and the web page's compare line's run rate right of them ─────────────
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+              flex_align_cross: CENTER
+            widgets:
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    pad_column: 6
+                  widgets:
+                    - !include { file: web_choice.yaml, vars: { id: tr_range_0, text: "7d", action: "luxtokens_ui::trends_pick(\"range\", \"7d\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_range_1, text: "30d", action: "luxtokens_ui::trends_pick(\"range\", \"30d\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_range_2, text: "90d", action: "luxtokens_ui::trends_pick(\"range\", \"90d\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_range_3, text: "mtd", action: "luxtokens_ui::trends_pick(\"range\", \"mtd\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_range_4, text: "last month", action: "luxtokens_ui::trends_pick(\"range\", \"last-month\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_range_5, text: "all", action: "luxtokens_ui::trends_pick(\"range\", \"all\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - obj: { width: 12, height: 1, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat }
+                    - !include { file: web_choice.yaml, vars: { id: tr_filter, text: "filter", action: "luxtokens_ui::trends_read().menu_open = !luxtokens_ui::trends_read().menu_open; id(paint_trends).execute();" } }
+              - label: { id: tr_run_rate, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+
+        # ── The repo row (the web page's filter-row: "all", then each repo the range has, a tap
+        # adding it to the filter or taking it out) and the chips of the filters chosen, each a tap
+        # that takes it out, then "clear all". paint_trends makes their buttons and hides a row
+        # with nothing in it ────────────────────────────────────────────────────────────────────────
+        - obj:
+            id: tr_repo_row
+            hidden: true
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW_WRAP
+              flex_align_cross: CENTER
+              pad_column: 6
+              pad_row: 6
+            widgets:
+              - label: { id: tr_repo_h, text: "REPO", width: 90, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+        # (Its row-wrap layout is set by paint_trends, which makes everything in it.)
+        - obj:
+            id: tr_chips
+            hidden: true
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+
+        # ── The seven cards, and under each its pulse figures (this week, this month so far, each
+        # against the same days before), in the cards' columns ────────────────────────────────────
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 4
+            widgets:
+              - obj:
+                  width: 100%
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  pad_bottom: 6
+                  styles: flat
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    pad_column: 14
+                  widgets:
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 0, label: "SPEND" } }
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 1, label: "TOKENS" } }
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 2, label: "SESSIONS" } }
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 3, label: "LINES" } }
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 4, label: "COMMITS" } }
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 5, label: "CACHE HIT" } }
+                    - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 6, label: "CACHE SAVED" } }
+              - !include { file: web_pulse_row.yaml, vars: { row: 0 } }
+              - !include { file: web_pulse_row.yaml, vars: { row: 1 } }
+
+        # ── The chart's section: a rule, its title, and its buttons ───────────────────────────────
+        - obj: { id: tr_rule, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+              flex_align_cross: CENTER
+            widgets:
+              - label: { id: tr_chart_h, text: "SPEND PER DAY", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    pad_column: 6
+                  widgets:
+                    - !include { file: web_choice.yaml, vars: { id: tr_measure_0, text: "spend", action: "luxtokens_ui::trends_pick(\"measure\", \"usd\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_measure_1, text: "tokens", action: "luxtokens_ui::trends_pick(\"measure\", \"tokens\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_measure_2, text: "sessions", action: "luxtokens_ui::trends_pick(\"measure\", \"sessions\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - obj: { width: 12, height: 1, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat }
+                    - !include { file: web_choice.yaml, vars: { id: tr_group_0, text: "day", action: "luxtokens_ui::trends_pick(\"group\", \"day\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_group_1, text: "week", action: "luxtokens_ui::trends_pick(\"group\", \"week\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_group_2, text: "month", action: "luxtokens_ui::trends_pick(\"group\", \"month\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - obj: { width: 12, height: 1, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat }
+                    - !include { file: web_choice.yaml, vars: { id: tr_stack_0, text: "parts", action: "luxtokens_ui::trends_pick(\"stack\", \"parts\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_stack_1, text: "model", action: "luxtokens_ui::trends_pick(\"stack\", \"model\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_stack_2, text: "repo", action: "luxtokens_ui::trends_pick(\"stack\", \"repo\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_stack_3, text: "host", action: "luxtokens_ui::trends_pick(\"stack\", \"host\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+                    - !include { file: web_choice.yaml, vars: { id: tr_stack_4, text: "user", action: "luxtokens_ui::trends_pick(\"stack\", \"user\"); id(paint_trends).execute(); id(fetch_trends).execute();" } }
+
+        # ── The plot, as the web page's .plot: a paint area, the bars and the average line on LVGL
+        # charts in tr_chart, and right of them a gutter holding the two gridline labels, each
+        # right-aligned and level with its gridline (paint_trends sizes and places them) ────────────
+        - obj:
+            id: tr_plot
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - obj: { id: tr_chart, align: TOP_LEFT, x: 0, y: 0, width: 100%, height: 100%, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
+              - label: { id: tr_tick_top, text: "", align: TOP_LEFT, x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: tr_tick_mid, text: "", align: TOP_LEFT, x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: tr_empty, text: "Nothing in this range.", hidden: true, align: TOP_LEFT, x: 0, y: 14, text_font: font_web_text, styles: th_dim }
+        # The x labels (five, spread over the bars, as the web page's; paint_trends places them).
+        - obj:
+            id: tr_xlabels
+            width: 100%
+            height: 30
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - label: { id: tr_x_0, text: "", x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: tr_x_1, text: "", x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: tr_x_2, text: "", x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: tr_x_3, text: "", x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: tr_x_4, text: "", x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+        # The legend.
+        - label: { id: tr_legend, text: "", width: 100%, long_mode: DOT, text_font: font_web_text, recolor: true, styles: th_text }
+  - !include { file: web_filters.yaml }

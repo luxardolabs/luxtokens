@@ -1,0 +1,62 @@
+# ESPHome toolchain for the D1001 firmware: driven by this directory's Makefile; never run
+# esphome directly. Ported from luxwx's eink/compose.yml.
+#
+# The Makefile runs each service one-shot (`docker compose run --rm`), which ignores the restart
+# policy. -500 is the least OOM protection a non-test service may have: a toolchain is taken
+# before the app's dev stack when memory runs out.
+
+# Every service logs through this block: json-file capped at 5 files of 10 MB.
+name: luxtokens-firmware
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # The device build. P4, esp32_hosted, the SEEED-RETERMINAL-D1001 mipi_dsi model and gsl3670
+  # touch ship in the stable release. Pinned to a release, never `latest`; move it with
+  # MIRROR_VERSION in the Makefile.
+  esphome:
+    logging: *logging
+    image: ghcr.io/esphome/esphome:2026.11.1
+    restart: unless-stopped
+    oom_score_adj: -500
+    # Never root: as root, ESP-IDF's tool unpacking chowns each file, the checkout's share
+    # refuses it, and the chmod after it is skipped, so cmake/gcc land without +x.
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      - HOME=/tmp
+    volumes:
+      - .:/config
+      # Patched post_build.py.script: fixes the merge_factory_bin relative-path bug that
+      # produces "Detected overlap at 0x10000" + *** Error 2 on every D1001 build
+      # (flasher_args.json paths are build_dir-relative; upstream treats them as cwd-relative).
+      - type: bind
+        source: ./tooling/post_build_esp32_patched.py.script
+        target: /esphome/esphome/components/esp32/post_build.py.script
+        read_only: true
+        bind:
+          create_host_path: false
+    working_dir: /config
+
+  # Host simulator: the D1001's LVGL pages rendered natively through SDL, for layout work and
+  # screenshots without a device. It runs luxwx's published simulator image (ESPHome + SDL2 +
+  # Xvfb + imagemagick, built from luxwx's eink/Dockerfile.host), the same tool for both repos.
+  esphome-host:
+    logging: *logging
+    profiles: ["host"]
+    image: ${REGISTRY:-}/luxardolabs/luxwx-eink-host:${HOST_TAG:?set HOST_TAG}
+    restart: unless-stopped
+    oom_score_adj: -500
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - .:/config
+    working_dir: /config
+    environment:
+      - SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-x11}
+      - HOME=/tmp
+    # Never the host's network or its /tmp/.X11-unix: a snapshot draws on an X server of its own, which
+    # is found through both, and on a shared one could take another run's page.
+    network_mode: bridge

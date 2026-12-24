@@ -1,0 +1,46 @@
+{# The Playlists tab (luxwx's playlist list): every playlist, the screens it holds and the
+   displays showing it. A display picks its playlist on its Edit page. #}
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "macros/cards.html" import section_card, icon_box, empty_state %}
+{% from "macros/tables.html" import data_table, table_row, th, th_right, td %}
+{% from "macros/buttons.html" import button %}
+{% block title %}Playlists{% endblock %}
+{% block content %}
+<div class="page">
+{{ page_header("playlists", "the screens a display shows, in order") }}
+{% if deleted %}<p role="status" class="notice">Deleted.</p>{% endif %}
+
+{% call(part) section_card("Playlists", (playlists | length) ~ " playlist" ~ ("" if playlists | length == 1 else "s"), "list-bullet") %}
+    {% if part == 'actions' %}
+    {{ button("New playlist", href=new_url, size="sm", icon_left="plus") }}
+    {% elif part == 'body' %}
+    {% if playlists %}
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Playlist") }}{{ th("Screens") }}{{ th("Displays") }}{{ th("Created") }}{{ th_right("") }}</tr></thead>
+        <tbody>
+        {% for p in playlists %}
+        {% call table_row(loop.index) %}
+            {% call td() %}
+            <a href="{{ p.url }}" class="flex items-center gap-3 no-underline">
+                {{ icon_box("list-bullet", "brand", "sm") }}
+                <span class="text-sm font-medium text-white">{{ p.name }}</span>
+            </a>
+            {% endcall %}
+            {% call td() %}{{ p.screens }} screen{{ "" if p.screens == 1 else "s" }}{% endcall %}
+            {% call td() %}{% if p.displays %}{{ p.displays }} display{{ "" if p.displays == 1 else "s" }}{% else %}<span class="text-neutral-400">none</span>{% endif %}{% endcall %}
+            {% call td() %}{{ p.created_at | timeago }}{% endcall %}
+            {% call td(align="right") %}{{ button("", variant="icon-square-primary", href=p.url, icon_left="pencil-square", title="Edit " ~ p.name) }}{% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% else %}
+    {% call empty_state("No playlists yet", "A playlist is the screens a display shows, in order. Make one, then pick it on a display's Edit page.", "list-bullet") %}
+    <div class="mt-6">{{ button("New playlist", href=new_url, icon_left="plus") }}</div>
+    {% endcall %}
+    {% endif %}
+    {% endif %}
+{% endcall %}
+</div>
+{% endblock %}

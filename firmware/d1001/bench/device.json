@@ -1,0 +1,47 @@
+{
+  "firmware": "2026.12.14+1d8cd1d",
+  "screens": {
+    "12": {
+      "full": 20.23,
+      "frame": 9.97,
+      "device_first_ms": 130,
+      "device_frame_ms": 3.4
+    },
+    "18": {
+      "full": 23.48,
+      "frame": 12.17,
+      "device_first_ms": 150,
+      "device_frame_ms": 6.7
+    },
+    "19": {
+      "full": 21.88,
+      "frame": 9.77,
+      "device_first_ms": 161,
+      "device_frame_ms": 5.2
+    },
+    "20": {
+      "full": 22.85,
+      "frame": 16.72,
+      "device_first_ms": 153,
+      "device_frame_ms": 7.0
+    },
+    "21": {
+      "full": 20.44,
+      "frame": 12.18,
+      "device_first_ms": 126,
+      "device_frame_ms": 4.0
+    },
+    "23": {
+      "full": 17.99,
+      "frame": 12.88,
+      "device_first_ms": 135,
+      "device_frame_ms": 4.9
+    },
+    "24": {
+      "full": 26.04,
+      "frame": 13.36,
+      "device_first_ms": 178,
+      "device_frame_ms": 2.9
+    }
+  }
+}

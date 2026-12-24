@@ -1,0 +1,9 @@
+#pragma once
+#define USE_HOST
+#define ESPHOME_BOARD "host"
+#define ESPHOME_VARIANT "host"
+#define ESPHOME_COMPONENT_COUNT 64
+#define ESPHOME_THREAD_MULTI_ATOMICS
+#define ESPHOME_LOG_LEVEL 0
+#define ESPHOME_PROJECT_NAME "x"
+#define ESPHOME_PROJECT_VERSION_30 "1"

@@ -1,0 +1,13 @@
+# Report
+
+One calendar month on one page, at `/report`. It opens on this month; **Previous month** and **Next month** step through the others. Each month has an address of its own, such as `/report/2026-12`.
+
+## What is on it
+
+- **The month's figures,** each against the month before: spend, tokens, requests, sessions, cost per session, saved by caching, cache hit rate, lines added and removed, commits.
+- **Top repos, models and hosts:** the five that cost most. A name opens the month on [Trends](trends.md), filtered to it.
+- **Busiest days:** the five days that cost most, and a calendar. A day opens on Trends.
+
+The current month runs to today, and is compared with the same number of days of the month before, so a half month is never set against a whole one.
+
+Links beside the figures open the same month on Trends and [Breakdowns](breakdowns.md).

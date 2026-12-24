@@ -1,0 +1,148 @@
+# Paint the big card on screen (SPARK 21, NOW 22, MONTH 23: page_spark/now/month.yaml) from what
+# the reads keep (the usage_* globals, sessions_read(), month_read()) and the palette. Nothing for
+# any other screen: each fetch that feeds a card asks for this, and only the card shown repaints.
+id: paint_cards
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      int screen = id(active_screen);
+      if (screen < 21 || screen > 23) return;
+      const std::string &pal = id(palette_json);
+      uint32_t bg = colour(pal, "bg", 0x0d1014);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t accent = colour(pal, "accent", 0xe8a54b);
+      uint32_t ok = colour(pal, "ok", 0x4fc08d);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+      auto fill = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_bg_color(o, lv_color_hex(c), 0); };
+      auto set = [](lv_obj_t *o, const std::string &s) { lv_label_set_text(o, s.c_str()); };
+      // A big figure, compact when the room its page leaves it is too narrow (label_fit).
+      auto fit = [](lv_obj_t *o, const std::string &s, lv_coord_t room) { label_fit(o, s, room); };
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      uint32_t m[6] = {0,
+                       colour(pal, "m-1", 0xe8a54b), colour(pal, "m-2", 0x6fc3ea),
+                       colour(pal, "m-3", 0x9be08b), colour(pal, "m-4", 0xc670c0),
+                       colour(pal, "m-5", 0x7d8a98)};
+
+      if (screen == 21) {
+        // The page, its rules and its dim text carry the theme's styles (style_definitions.yaml th_*).
+        live_paint(id(sp_live), live_marker(id(usage_read_at), id(usage_stale), tz_off), id(usage_stale), ok, warn);
+        fit(id(sp_rate), sane_usd(id(usage_rate)) ? usd(id(usage_rate)) + "/h" : std::string(UNKNOWN), 610);
+        paint(id(sp_rate), accent);
+        size_t buckets = (size_t)id(usage_spark_buckets);
+        auto bands = spark_bands(id(usage_spark_models), id(usage_spark_usd), buckets);
+        double total = spark_total(bands);
+        fit(id(sp_total), usd(total), 610);
+        paint(id(sp_total), text);
+        static AreaChart *spark = nullptr;
+        if (spark == nullptr) spark = area_make(id(sp_spark), SPARK_MAX_BANDS);
+        paint_spark(spark, bands, buckets, m, bg);
+        area_fill_in(spark);
+        bool empty = !(total > 0);
+        lv_obj_set_hidden(id(sp_empty), !(empty && !id(usage_read_at).empty()));
+        lv_obj_t *keys[5] = {id(sp_key_0), id(sp_key_1), id(sp_key_2), id(sp_key_3), id(sp_key_4)};
+        for (size_t k = 0; k < 5; k++) {
+          if (k < bands.size()) {
+            set(keys[k], coloured(m[bands[k].colour], "■") + " " + coloured(text, bands[k].family) + " " +
+                             coloured(dim, usd(bands[k].total())));
+            lv_obj_set_hidden(keys[k], false);
+          } else {
+            lv_obj_set_hidden(keys[k], true);
+          }
+        }
+        legend_fit(id(sp_legend), keys, 5, 520, 0);
+      } else if (screen == 22) {
+        // The page, its rules and its dim text carry the theme's styles (style_definitions.yaml th_*).
+        const SessionsRead &sr = sessions_read();
+        bool stale = id(usage_stale) || sr.stale;
+        // The older of the two reads is what the card is as fresh as.
+        std::string at = sr.read_at.empty() || (!id(usage_read_at).empty() && id(usage_read_at) < sr.read_at)
+                             ? id(usage_read_at) : sr.read_at;
+        live_paint(id(nw_live), live_marker(at, stale, tz_off), stale, ok, warn);
+        NowFigures f = now_figures(sr);
+        fit(id(nw_sessions), count(f.sessions), 940);
+        paint(id(nw_sessions), text);
+        fit(id(nw_today), usd(id(usage_today)), 940);
+        paint(id(nw_today), accent);
+        fit(id(nw_rate), sane_usd(id(usage_rate)) ? usd(id(usage_rate)) + "/h" : std::string(UNKNOWN), 940);
+        paint(id(nw_rate), accent);
+        fit(id(nw_ctx), ktokens(f.context), 672);
+        paint(id(nw_ctx), f.hot ? warn : text);
+        paint(id(nw_ctx_lbl), f.hot ? warn : dim);
+        one_line(id(nw_ctx_where));
+        set(id(nw_ctx_where), std::isfinite(f.context) ? f.where : std::string(sr.read_at.empty() ? "" : "no session active"));
+      } else {
+        // The page, its rules and its dim text carry the theme's styles (style_definitions.yaml th_*).
+        const MonthRead &r = month_read();
+        live_paint(id(mo_live), live_marker(r.read_at, r.stale, tz_off), r.stale, ok, warn);
+        fit(id(mo_month), usd(month_so_far(r, id(usage_month))), 790);
+        paint(id(mo_month), accent);
+        // The change as the web page's card: ▲ 12% in warn when spend rose, ok when it fell.
+        std::string against = month_against(r.previous_start, r.previous_end);
+        if (std::isfinite(r.change)) {
+          std::string t = trend(r.change, "spend");
+          uint32_t c = t == "bad" ? warn : t == "good" ? ok : dim;
+          set(id(mo_change), coloured(c, change_pct(r.change)) + " " + coloured(dim, against));
+        } else {
+          set(id(mo_change), r.read_once ? coloured(dim, "nothing to compare yet") : std::string(""));
+        }
+        set(id(mo_aside), month_span(r.month_start, r.month_end));
+        fit(id(mo_run), usd(r.run_rate), 436);
+        MonthDays d = month_days(r.bars);
+        fit(id(mo_avg), usd(d.average), 436);
+        fit(id(mo_best), usd(d.best), 436);
+        set(id(mo_best_lbl), d.best_day.empty() ? std::string("BEST DAY") : "BEST DAY · " + short_day(d.best_day));
+        // "LAST 30 DAYS  Nov 5 – Dec 4": the bars' days, first to last, beside the title.
+        std::string bars_title = r.read_once && r.days > 0 ? "LAST " + std::to_string(r.days) + " DAYS" : std::string("LAST 30 DAYS");
+        if (!r.bars.empty()) {
+          bars_title += "  " + coloured(dim, short_day(r.bars.front().start) + " – " + short_day(r.bars.back().start));
+        }
+        set(id(mo_bars_h), bars_title);
+        for (lv_obj_t *o : {id(mo_run), id(mo_avg), id(mo_best)}) paint(o, text);
+        double top = month_top(r.bars);
+        // The bars in pixels of mo_bars as the page lays it out.
+        lv_obj_update_layout(id(mo_bars));
+        const int bars_h = std::max(1, (int)lv_obj_get_content_height(id(mo_bars)));
+        std::vector<int> heights = month_heights(r.bars, top, bars_h);
+        // LVGL's stacked bar chart: a day's bar in the first series, today's (still filling)
+        // in the second, so each bar takes its series' colour; gridlines at the top, half way
+        // and the foot; each bar 70% of its slot.
+        static lv_obj_t *mo_chart = nullptr;
+        static std::vector<lv_chart_series_t *> mo_series;
+        if (mo_chart == nullptr) mo_chart = chart_make(id(mo_bars), LV_CHART_TYPE_STACKED, 2, mo_series);
+        chart_grid(mo_chart, 3, line);
+        lv_chart_set_series_color(mo_chart, mo_series[0], lv_color_hex(accent));
+        lv_chart_set_series_color(mo_chart, mo_series[1], lv_color_hex(mix_rgb(accent, bg, 0.55)));
+        uint32_t points = heights.empty() ? 1 : (uint32_t)heights.size();
+        lv_chart_set_point_count(mo_chart, points);
+        lv_chart_set_axis_range(mo_chart, LV_CHART_AXIS_PRIMARY_Y, 0, bars_h);
+        chart_bar_fill(mo_chart, points, 70);
+        for (uint32_t i = 0; i < points; i++) {
+          int v = i < heights.size() ? heights[i] : 0;
+          bool today = i < r.bars.size() && r.bars[i].partial;
+          lv_chart_set_series_value_by_id(mo_chart, mo_series[0], i, stacked_part(today ? 0 : v));
+          lv_chart_set_series_value_by_id(mo_chart, mo_series[1], i, stacked_part(today ? v : 0));
+        }
+        lv_chart_refresh(mo_chart);
+        // The bars drawn once into a picture and uncovered from the foot as the page comes up
+        // (picture.h): scaling the chart's axis instead redraws every bar on every frame.
+        static Picture mo_picture;
+        lv_anim_delete(mo_chart, motion_axis);
+        if (picture_take(mo_picture, mo_chart, true)) {
+          picture_fill_in(mo_picture, 0, RISE_MS, 0);
+        } else {
+          rise_chart(mo_chart, bars_h);
+        }
+        // The scale compact, as TRENDS' (usage_format.h compact).
+        set(id(mo_tick_top), top > 0 ? "$" + compact(top) : std::string(""));
+        lv_obj_set_hidden(id(mo_empty), !(r.read_once && top == 0));
+      }
+  - lvgl.update:

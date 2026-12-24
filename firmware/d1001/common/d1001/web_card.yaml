@@ -1,0 +1,39 @@
+# One of the web page's cards (.card): a figure under its label, and a line under the figure (on
+# Trends its change against the previous period; on WHEN an insight's note). paint_trends fills it.
+# The cards of a row share its width (a body row laid out by FLEX, its pad_column between them);
+# the figure and the line run the card's width inside its 14 px insets.
+#
+#   - !include { file: web_card.yaml, vars: { prefix: tr_card, n: 0, label: "SPEND" } }
+obj:
+  id: ${prefix}_${n}
+  width: 0
+  flex_grow: 1
+  height: 100
+  pad_all: 0
+  pad_left: 14
+  pad_right: 14
+  styles: th_card
+  scrollable: false
+  widgets:
+    - label: { id: "${prefix}_${n}_lbl", text: "${label}", align: TOP_LEFT, x: 0, y: 10, text_font: font_web_head, text_letter_space: 1, styles: th_dim }
+    - label:
+        id: "${prefix}_${n}_val"
+        text: "–"
+        align: TOP_LEFT
+        x: 0
+        y: 32
+        width: 100%
+        long_mode: DOT
+        text_font: font_web_stat
+        text_color: 0xe8a54b
+    - label:
+        id: "${prefix}_${n}_chg"
+        text: ""
+        align: TOP_LEFT
+        x: 0
+        y: 72
+        width: 100%
+        long_mode: DOT
+        text_font: font_web_head
+        recolor: true
+        styles: th_text

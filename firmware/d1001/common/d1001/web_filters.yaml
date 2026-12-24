@@ -1,0 +1,30 @@
+# TRENDS' filter menu (the web page's filter drop-down, app/templates/web/pages/trends.html): a
+# panel over the page under the range row, opened and closed by the "filter" button. paint_trends
+# fills it with one row per dimension the answer offers values for (trends_view.h filter_menu),
+# each value a choice button; a tap adds the value to that filter or takes it out, and the page
+# reads again. The panel stays open while filters are picked, as the web page's does.
+#
+# Include it as TRENDS' last widget:
+#   - !include { file: web_filters.yaml }
+obj:
+  id: tr_menu
+  hidden: true
+  align: TOP_LEFT
+  x: 12
+  y: 120
+  width: 1256
+  height: SIZE_CONTENT
+  bg_opa: COVER
+  bg_color: 0x141920
+  border_width: 2
+  border_color: 0x222a33
+  radius: 10
+  pad_all: 20
+  styles: flat
+  scrollable: false
+  layout:
+    type: FLEX
+    flex_flow: COLUMN
+    pad_row: 12
+  widgets:
+    - label: { id: tr_menu_empty, text: "Nothing else to filter by in this range.", text_font: font_web_text, styles: th_dim }

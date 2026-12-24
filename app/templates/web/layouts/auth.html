@@ -1,0 +1,23 @@
+{# The pages before signing in (sign-in and the first admin's setup, as luxcapital's login page):
+   one card in the middle of the window, in the reader's theme, with no navigation. Every other
+   page is in layouts/base.html. #}
+{% from "macros/ui.html" import brand_mark %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Sign in{% endblock %} · luxtokens</title>
+  <meta name="color-scheme" content="dark light">
+  <script src="/static/js/display.js?v={{ static_version }}"></script>
+  <link rel="stylesheet" href="/static/css/app.css?v={{ static_version }}">
+</head>
+<body>
+  <main class="wrap auth">
+    <header class="appbar">
+      <span class="brand">{{ brand_mark() }}<span class="brand-name">luxtokens</span></span>
+    </header>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

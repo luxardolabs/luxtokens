@@ -1,0 +1,99 @@
+# active_screen == 17 — TODAY BY: where today's spend went, one dimension at a time. Under the
+# dimension toggle, a donut of the day's spend (the four largest a slice each in --m-1 to --m-4, the
+# rest one "other" slice in --m-5; the day's total in its middle) beside the ranked list of every
+# row, each with its slice's swatch, its spend and its share. A tap on a dimension reads that split
+# (fetch_breakdown); a tap on a row opens bd_detail (its whole label, spend, share to one place,
+# rank). paint_breakdown draws the donut (donut_chart.h) and builds the rows (breakdown_view.h).
+#
+# Ember dark until paint_breakdown repaints from the palette GET /config sends.
+id: breakdown_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: bd, title: "TODAY BY", aside: "" } }
+  # The body: the toggle, and the bars under it taking the rest of the page.
+  - obj:
+      id: bd_body
+      align: TOP_LEFT
+      x: 12
+      y: 76
+      width: 1256
+      height: 692
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 16
+      widgets:
+        # The toggle: the web page's buttons, one per dimension, the shown one filled in the accent.
+        - obj:
+            id: bd_toggle
+            width: SIZE_CONTENT
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 8
+            widgets:
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_0, text: "repo", action: "luxtokens_ui::breakdown_pick(\"repo\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_1, text: "host", action: "luxtokens_ui::breakdown_pick(\"host\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_2, text: "model", action: "luxtokens_ui::breakdown_pick(\"model\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_3, text: "skill", action: "luxtokens_ui::breakdown_pick(\"skill\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_4, text: "mcp", action: "luxtokens_ui::breakdown_pick(\"mcp\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_5, text: "effort", action: "luxtokens_ui::breakdown_pick(\"effort\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+              - !include { file: web_choice.yaml, vars: { id: bd_dim_6, text: "user", action: "luxtokens_ui::breakdown_pick(\"user\"); id(paint_breakdown).execute(); id(fetch_breakdown).execute();" } }
+        # The body under the toggle: paint_breakdown sizes the donut square to its height on the
+        # left, and the list takes the rest of the width beside it.
+        - obj:
+            id: bd_main
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              # The donut's picture is drawn into this (donut_chart.h), the total and its caption
+              # over its middle.
+              - obj:
+                  id: bd_donut
+                  align: TOP_LEFT
+                  x: 0
+                  y: 0
+                  width: 600
+                  height: 600
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+                  widgets:
+                    - label: { id: bd_total, text: "", align: CENTER, y: -18, text_font: font_fig_lg, styles: th_accent_text }
+                    - label: { id: bd_total_cap, text: "today", align: CENTER, y: 36, text_font: font_label, styles: th_dim }
+              # A paint area beside the donut: paint_breakdown builds the rows in it.
+              - obj:
+                  id: bd_bars
+                  align: TOP_LEFT
+                  x: 640
+                  y: 0
+                  width: 616
+                  height: 600
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+                  widgets:
+                    - label: { id: bd_empty, text: "no spend yet today", hidden: true, align: TOP_LEFT, x: 0, y: 4, text_font: font_web_text, styles: th_dim }
+  - !include { file: web_detail.yaml, vars: { prefix: bd, on_close: "luxtokens_ui::breakdown_read().detail_label.clear();" } }

@@ -1,0 +1,48 @@
+# Trends
+
+Spend, tokens and sessions over time, at `/trends`.
+
+Everything you choose is in the page's address, so you can bookmark a view or go back to it.
+
+## Choose what to see
+
+- **Range:** the last 7, 30 or 90 days, this month, last month, all of it, or **custom** for your own dates. Today is included.
+- **Repo:** click one or more to see only those.
+- **filter:** the same for host, model, skill, MCP server, effort, source and user. Several values of one kind mean any of them; different kinds must all match.
+- Each filter in use shows as a chip. Click it to remove it, or **clear all**.
+
+A menu offers the 12 biggest spenders of each kind.
+
+## The figures
+
+Two lines at the top compare **this week** with the same days of last week, and **this month** with the same days of last month.
+
+The cards under them cover your range, each against the period just before it. **Month on pace for** carries this month's spend so far to the month's end.
+
+## The chart
+
+Three rows of choices:
+
+- **What:** spend, tokens or sessions.
+- **One bar per:** day, week or month.
+- **Split by:** type (model family for spend, token type for tokens), model, repo, host or user. The six largest get their own colour; the rest are **other**.
+
+Daily bars also carry a 7-day average line.
+
+## Tokens
+
+Choosing **tokens** adds:
+
+- **Token cards:** each token type, the cache hit rate, what caching saved, tokens per dollar and output per session.
+- **Saved by caching** and **tokens per dollar** over time.
+- **Tokens by repo, model and host:** the 10 largest of each. A name filters the page to it.
+
+"At least" beside a saving means it is a lower bound ([how](../reference/figures.md#saved-by-caching)).
+
+## When
+
+Spend by hour of the week, so you can see when you work. It covers at most the last 90 days of your range.
+
+## By day
+
+A calendar of at least a year. Darker is more. Click a day to open it alone.

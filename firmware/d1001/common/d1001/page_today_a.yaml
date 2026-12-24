@@ -1,0 +1,30 @@
+# active_screen == 15 — TODAY · CACHE and LATENCY: two of the web page's "today" tables side by
+# side at web density (panel.html: cache by model with its hit rate and what caching saved;
+# latency by model, first token and whole request, p50 / p95). paint_today fills them from
+# today_read() (today_view.h). TODAY · TOOLS and CODE (16) shows the other two.
+id: today_a_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: ta, title: "TODAY", aside: "" } }
+  # The body: the two sections side by side, each half the width.
+  - obj:
+      id: ta_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: ROW
+        pad_column: 24
+      widgets:
+        - !include { file: web_half.yaml, vars: { prefix: tc, title: "CACHE" } }
+        - !include { file: web_half.yaml, vars: { prefix: tl, title: "LATENCY" } }

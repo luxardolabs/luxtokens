@@ -1,0 +1,67 @@
+{#
+    Badge Macros - Status indicators and labels for LuxWX templates.
+    Colours: the reader's theme pack (tailwind.config.js maps every scale onto it).
+
+    5-Color Semantic System:
+      - brand   (primary actions, UI highlights)
+      - success (active, enabled, complete)
+      - warning (pending, attention needed)
+      - danger  (errors, disabled, destructive)
+      - neutral (default, inactive, secondary)
+
+    Usage:
+        {% from "macros/badges.html" import badge, info_box %}
+#}
+
+
+{# Generic badge - 5 semantic colors only #}
+
+{% macro badge(text, variant="default", icon=none) %}
+{% from "macros/icons.html" import icon as icon_macro %}
+{% set variants = {
+    'default': 'bg-neutral-600/50 text-neutral-300',
+    'brand': 'bg-brand-300/20 text-brand-200',
+    'primary': 'bg-brand-300/20 text-brand-200',
+    'success': 'bg-emerald-500/10 text-emerald-200',
+    'warning': 'bg-amber-500/20 text-amber-400',
+    'danger': 'bg-red-500/20 text-red-400',
+    'info': 'bg-brand-300/20 text-brand-200'
+} %}
+{#- An unknown variant fails the render (StrictUndefined) instead of turning grey: a colour name
+    the vocabulary does not know is the caller's bug, not a default (DESIGN.md §3). -#}
+<span class="{{ variants[variant] }} inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap">
+    {% if icon %}{{ icon_macro(icon, 'w-3 h-3 mr-1') }}{% endif %}{{ text }}
+</span>
+{% endmacro %}
+
+{% macro info_box(title=none, icon_name='information-circle', variant='brand') %}
+{% from "macros/icons.html" import icon %}
+{% set variant_config = {
+    'brand': {'bg': 'bg-brand-300/10', 'border': 'border-brand-300/20', 'icon_color': 'text-brand-200', 'title_color': 'text-brand-200', 'text_color': 'text-brand-200', 'rgb': '59, 151, 51'},
+    'info': {'bg': 'bg-neutral-500/10', 'border': 'border-neutral-700', 'icon_color': 'text-fg-subtle', 'title_color': 'text-fg', 'text_color': 'text-fg-muted', 'rgb': '137, 135, 129'},
+    'warning': {'bg': 'bg-amber-500/10', 'border': 'border-amber-500/30', 'icon_color': 'text-amber-400', 'title_color': 'text-amber-300', 'text_color': 'text-amber-400/80', 'rgb': '245, 158, 11'},
+    'danger': {'bg': 'bg-red-500/10', 'border': 'border-red-500/30', 'icon_color': 'text-red-400', 'title_color': 'text-red-300', 'text_color': 'text-red-400/80', 'rgb': '239, 68, 68'},
+    'success': {'bg': 'bg-emerald-500/10', 'border': 'border-emerald-500/30', 'icon_color': 'text-emerald-400', 'title_color': 'text-emerald-300', 'text_color': 'text-emerald-400/80', 'rgb': '52, 211, 153'},
+    'neutral': {'bg': 'bg-neutral-500/10', 'border': 'border-neutral-500/30', 'icon_color': 'text-neutral-400', 'title_color': 'text-neutral-300', 'text_color': 'text-fg-subtle', 'rgb': '100, 116, 139'}
+} %}
+{#- An unknown variant fails the render (StrictUndefined), as badge() does (DESIGN.md §3). -#}
+{% set config = variant_config[variant] %}
+<div class="rounded-lg border {{ config.border }} p-4 {{ config.bg }}">
+    <div class="flex">
+        <div class="flex-shrink-0">
+            {{ icon(icon_name, 'h-5 w-5 ' + config.icon_color) }}
+        </div>
+        <div class="ml-3">
+            {% if title %}
+            <h3 class="text-sm font-medium {{ config.title_color }}">{{ title }}</h3>
+            <div class="mt-1 text-sm {{ config.text_color }}">
+            {% else %}
+            <div class="text-sm {{ config.text_color }}">
+            {% endif %}
+                {{ caller() }}
+            </div>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+

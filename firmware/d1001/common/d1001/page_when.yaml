@@ -1,0 +1,90 @@
+# active_screen == 20 — WHEN: the web page's Trends hour-of-the-week heatmap (trends.html "when"):
+# a row per weekday (Monday on top), a column per hour from midnight, spend in Chicago time, in
+# square cells across the screen's width, under four insight cards (trends_view.h when_insights);
+# under it the spend by hour of day (all days, a bar under each hour's column). The calendar is DAYS
+# (24), its own screen. paint_trends lays the grid, the bars and the labels out from
+# trends_read(): the boxes below are their starting place.
+#
+# Ember dark until paint_trends repaints from the palette GET /config sends.
+id: when_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: wh, title: "TRENDS", aside: "" } }
+
+  # The body: the insight cards along the top, the section's line, and the grid's paint area taking
+  # the height they leave.
+  - obj:
+      id: wh_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 0
+      widgets:
+        # The insights (when_insights), one card each across the screen, on top.
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            pad_bottom: 16
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 16
+            widgets:
+              - !include { file: web_card.yaml, vars: { prefix: wh_card, n: 0, label: "PEAK HOUR" } }
+              - !include { file: web_card.yaml, vars: { prefix: wh_card, n: 1, label: "BUSIEST DAY" } }
+              - !include { file: web_card.yaml, vars: { prefix: wh_card, n: 2, label: "BUSIEST TIME" } }
+              - !include { file: web_card.yaml, vars: { prefix: wh_card, n: 3, label: "WORKING HOURS" } }
+        # The section's line: its title and what it shows on the left, the shade legend on the right.
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_cross: CENTER
+              pad_column: 12
+            widgets:
+              - label: { id: wh_hours_h, text: "WHEN", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+              - label: { id: wh_hours_aside, text: "spend by hour, Chicago time", text_font: font_web_text, styles: th_dim }
+              - obj: { width: 0, height: 1, flex_grow: 1, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat }
+              - label: { id: wh_legend, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+        # A paint area: paint_trends lays out in it from the data the hour labels, the weekday labels
+        # in their column, the grid in square cells right of them, and under it the spend by hour of
+        # day (a bar under each column) with its caption in the label column.
+        - obj:
+            id: wh_area
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - obj: { id: wh_hours, align: TOP_LEFT, x: 100, y: 28, width: 1156, height: 400, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
+              - label: { id: wh_hours_empty, text: "Nothing in this range.", hidden: true, align: TOP_LEFT, x: 100, y: 36, text_font: font_web_text, styles: th_dim }
+              - obj: { id: wh_byhour, align: TOP_LEFT, x: 100, y: 440, width: 1156, height: 120, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
+              - label: { id: wh_byhour_cap, text: "all\ndays", align: TOP_LEFT, x: 0, y: 500, text_font: font_web_head, text_align: RIGHT, styles: th_dim }

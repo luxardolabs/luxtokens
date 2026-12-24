@@ -1,0 +1,202 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #0d1014;
+  color: #d6dde5;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.container {
+  width: 100%;
+  max-width: 380px;
+  background: #141920;
+  border-radius: 16px;
+  padding: 32px 24px;
+  box-shadow: 0 8px 30px rgba(0, 251, 255, 0.12);
+}
+
+.logo {
+  text-align: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: #e8a54b;
+  letter-spacing: 2px;
+  margin-bottom: 4px;
+  text-shadow: 0 0 20px rgba(0, 251, 255, 0.4);
+}
+
+h1 {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 500;
+  color: #7d8a98;
+  margin-bottom: 20px;
+}
+
+#networks {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 4px;
+}
+
+#scan-bar {
+  text-align: center;
+  padding: 8px 0;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+#scan-bar a {
+  color: #e8a54b;
+  text-decoration: none;
+}
+#scan-bar a:hover { text-decoration: underline; }
+
+.scan-status {
+  color: #7d8a98;
+  font-size: 13px;
+}
+
+.net {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+}
+
+.net:hover { background: #222a33; }
+.net.selected {
+  background: rgba(0, 251, 255, 0.08);
+  border-color: rgba(0, 251, 255, 0.3);
+}
+.net-name { font-size: 14px; color: #d6dde5; }
+.net-info { display: flex; align-items: flex-end; gap: 6px; }
+
+.signal { display: flex; align-items: flex-end; gap: 2px; height: 16px; }
+.bar { width: 3px; background: #222a33; border-radius: 1px; }
+.bar1 { height: 4px; }
+.bar2 { height: 7px; }
+.bar3 { height: 11px; }
+.bar4 { height: 16px; }
+.bar.on { background: #e8a54b; }
+
+.net-lock { color: #7d8a98; flex-shrink: 0; }
+
+.field {
+  margin-bottom: 12px;
+}
+
+.field label {
+  display: block;
+  font-size: 12px;
+  color: #7d8a98;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.field input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #222a33;
+  border-radius: 8px;
+  background: #0d1014;
+  color: #d6dde5;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.field input:focus {
+  border-color: #e8a54b;
+  box-shadow: 0 0 0 3px rgba(0, 251, 255, 0.15);
+}
+
+.field input::placeholder { color: #5b6672; }
+
+.input-wrap {
+  position: relative;
+}
+
+.input-wrap input {
+  padding-right: 44px;
+}
+
+.toggle-psk {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #7d8a98;
+  cursor: pointer;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+}
+.toggle-psk:hover { color: #7d8a98; }
+
+button[type="submit"] {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: #e8a54b;
+  color: #0d1014;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+  margin-top: 4px;
+}
+
+button[type="submit"]:hover { background: #d5933a; }
+button[type="submit"]:active { background: #c2822c; }
+button[type="submit"]:disabled {
+  background: #222a33;
+  color: #7d8a98;
+  cursor: default;
+}
+
+.footer {
+  text-align: center;
+  font-size: 11px;
+  color: #5b6672;
+  margin-top: 20px;
+}
+
+.saved-msg {
+  text-align: center;
+  padding: 20px 16px;
+  background: rgba(0, 251, 255, 0.1);
+  border: 1px solid rgba(0, 251, 255, 0.3);
+  border-radius: 8px;
+  color: #e8a54b;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.error-msg {
+  text-align: center;
+  padding: 10px 12px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  color: #e0675a;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.hint { font-size: 12px; color: #7d8a98; margin-top: 6px; }
+.wordmark { font-size: 22px; font-weight: 700; color: #e8a54b; letter-spacing: -0.01em; }

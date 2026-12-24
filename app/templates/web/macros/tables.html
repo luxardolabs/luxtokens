@@ -1,0 +1,104 @@
+{#
+    Table Macros — Reusable table components.
+
+    Usage:
+        {% from "macros/tables.html" import data_table, table_row, th, td, th_right, td_mono %}
+#}
+
+
+{# ============================================================================
+   DATA TABLE — the table shell. Owns the <table> element (and an optional
+   responsive overflow wrapper) so pages never hand-roll <table>; the caller
+   supplies <thead>/<tbody>/<tfoot> built from the th/td/tf_* macros, which
+   already carry scope="col" headers and accessible cell structure.
+
+   Usage:
+       {% call data_table(class='w-full text-sm', wrapper_class='overflow-x-auto') %}
+           <thead><tr>{{ th('Month') }}{{ th_right('Value') }}</tr></thead>
+           <tbody>{% call table_row(loop.index) %}...{% endcall %}</tbody>
+       {% endcall %}
+   ============================================================================ #}
+
+{% macro data_table(class="w-full text-sm", wrapper_class="") %}
+{% if wrapper_class %}<div class="{{ wrapper_class }}">{% endif %}
+{#- First and last cells of every row take the card's own padding, so a header always sits over
+    its column (docs/DESIGN.md §5). #}
+<table class="[&_th:first-child]:pl-5 [&_td:first-child]:pl-5 [&_th:last-child]:pr-5 [&_td:last-child]:pr-5 {{ class }}">
+    {{ caller() }}
+</table>
+{% if wrapper_class %}</div>{% endif %}
+{% endmacro %}
+
+{# ============================================================================
+   TABLE ROW — alternating background with hover effect
+   Usage:
+       {% call table_row(loop.index) %}<td>...</td>{% endcall %}
+       {% call table_row(loop.index, class='opacity-50') %}<td>...</td>{% endcall %}
+   ============================================================================ #}
+
+{% macro table_row(index, class="") %}
+<tr class="{% if index % 2 == 0 %}bg-neutral-800/20{% endif %} border-b border-solid border-neutral-800 {{ class }}">
+    {{ caller() }}
+</tr>
+{% endmacro %}
+
+{#- Alignment classes are written out whole: Tailwind generates only the classes it can read in
+    the source, so a built name like `text-{{ align }}` is never in the stylesheet. -#}
+{% set ALIGN = {'left': 'text-left', 'right': 'text-right', 'center': 'text-center'} %}
+
+{#- A column header stays on one line (docs/DESIGN.md §13): on a narrow screen the table scrolls
+    sideways in its card instead of folding its headers. -#}
+{% macro th(text, class="", align="left") %}
+<th scope="col" class="px-3 py-1 {{ ALIGN[align] }} text-xs font-medium text-fg-subtle uppercase tracking-wider whitespace-nowrap {{ class }}">
+    {{ text }}
+</th>
+{% endmacro %}
+
+{% macro th_right(text, class="") %}
+{{ th(text, class=class, align="right") }}
+{% endmacro %}
+
+{% macro th_center(text, class="") %}
+{{ th(text, class=class, align="center") }}
+{% endmacro %}
+
+{% macro td(class="", align="left", colspan=none) %}
+<td class="px-3 py-1 text-sm {{ ALIGN[align] }} {{ class }}" {% if colspan %}colspan="{{ colspan }}"{% endif %}>
+    {{ caller() }}
+</td>
+{% endmacro %}
+
+{% macro td_mono(class="", colspan=none) %}
+<td class="px-3 py-1 text-right text-sm tabular-nums {{ class }}" {% if colspan %}colspan="{{ colspan }}"{% endif %}>
+    {{ caller() }}
+</td>
+{% endmacro %}
+
+{% macro td_label(class="", colspan=none) %}
+<td class="px-3 py-1 text-sm font-medium text-fg {{ class }}" {% if colspan %}colspan="{{ colspan }}"{% endif %}>
+    {{ caller() }}
+</td>
+{% endmacro %}
+
+{% macro td_return(value) %}
+<td class="px-3 py-1 text-right text-sm tabular-nums {% if value is not none and value > 0 %}text-emerald-400{% elif value is not none and value < 0 %}text-red-400{% else %}text-fg-subtle{% endif %}">
+    {% if value is not none %}{{ '{:+.1f}'.format(value) }}%{% else %}—{% endif %}
+</td>
+{% endmacro %}
+
+{% macro tf_label(text, class="", colspan=none) %}
+<td class="px-3 py-1 text-sm font-semibold text-fg {{ class }}" {% if colspan %}colspan="{{ colspan }}"{% endif %}>
+    {{ text }}
+</td>
+{% endmacro %}
+
+{% macro tf_value(class="", colspan=none) %}
+<td class="px-3 py-1 text-right text-sm tabular-nums {{ class }}" {% if colspan %}colspan="{{ colspan }}"{% endif %}>
+    {{ caller() }}
+</td>
+{% endmacro %}
+
+{% macro tf_spacer(colspan=1) %}
+<td class="px-3 py-1" colspan="{{ colspan }}"></td>
+{% endmacro %}
+

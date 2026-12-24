@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>luxtokens setup</title>
+<link rel="stylesheet" href="./src/stylesheet.css">
+</head>
+<body>
+<div class="container">
+  <div class="logo"><span class="wordmark">luxtokens</span></div>
+  <h1>Connect your desk display</h1>
+
+  <div id="networks"></div>
+  <div id="scan-bar"><a href="#" id="scan-btn">Scan for networks</a></div>
+
+  <form id="wifi-form">
+    <div class="field">
+      <label for="ssid">Network name</label>
+      <input id="ssid" name="ssid" required placeholder="Enter WiFi network name" autocomplete="off" autocapitalize="none" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="psk">Password</label>
+      <div class="input-wrap">
+        <input id="psk" name="psk" type="password" placeholder="WiFi password" autocomplete="off">
+        <button type="button" id="toggle-psk" class="toggle-psk" aria-label="Show password">
+          <svg id="eye-show" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg id="eye-hide" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="server">Server</label>
+      <input id="server" name="server" type="url" placeholder="https://luxtokens.example.com" pattern="https://.+" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <div class="hint">The luxtokens server this display shows. Leave it as it is unless yours is elsewhere.</div>
+    </div>
+    <div id="connect-error" class="error-msg" style="display:none"></div>
+    <button type="submit" id="btn-connect">Connect</button>
+  </form>
+
+  <div id="success-msg" class="saved-msg" style="display:none">
+    WiFi saved. The display restarts and connects in a moment.
+  </div>
+
+  <p class="footer">luxtokens</p>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

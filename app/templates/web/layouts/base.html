@@ -1,0 +1,48 @@
+{# The one layout of every signed-in page: the top bar (the pages, the admin's name and sign-out,
+   the settings gear), the current section's tabs, then the page. Its links are `layout`, which
+   the templates' context processor gives every render (layout_view_service.py). Every page is
+   Today's column. #}
+{% from "macros/ui.html" import brand_mark %}
+{% from "macros/navigation.html" import nav_link, tabs %}
+{% from "macros/buttons.html" import button %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}luxtokens{% endblock %} · luxtokens</title>
+  <meta name="theme-color" content="#0d1014">
+  <meta name="color-scheme" content="dark light">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <link rel="manifest" href="/static/manifest.webmanifest?v={{ static_version }}">
+  <link rel="icon" href="/static/icons/icon.svg?v={{ static_version }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png?v={{ static_version }}">
+  {# Not deferred: it sets the reader's theme on <html> before the first paint. #}
+  <script src="/static/js/display.js?v={{ static_version }}"></script>
+  <link rel="stylesheet" href="/static/css/app.css?v={{ static_version }}">
+  <script src="/static/js/vendor/htmx.min.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/popout.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/whole-rows.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/arm.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/host-toggles.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/snooze.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/section-order.js?v={{ static_version }}" defer></script>
+  <script src="/static/js/count-up.js?v={{ static_version }}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <main class="wrap">
+    <header class="appbar">
+      <a class="brand" href="{{ layout.home }}">{{ brand_mark() }}<span class="brand-name">luxtokens</span></a>
+      <nav class="appnav" aria-label="Pages">{% for link in layout.nav %}{{ nav_link(link) }}{% endfor %}</nav>
+      <span class="appbar-actions">
+        {% block appbar_actions %}{% endblock %}
+        {% if layout.username %}<span class="dim account">{{ layout.username }}</span><form method="post" action="{{ layout.logout }}" class="sign-out">{{ button("", variant="icon-muted", type="submit", title="Sign out", extra_attrs='aria-label="Sign out"', icon_left="arrow-right-start-on-rectangle", icon_size="sign-out-icon", extra_classes="icon-button") }}</form>{% endif %}
+        {% include "partials/settings.html" %}
+      </span>
+    </header>
+    {% if layout.tabs %}{{ tabs(layout.tabs, "Admin") }}{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

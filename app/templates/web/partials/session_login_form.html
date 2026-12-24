@@ -1,0 +1,16 @@
+{# luxarch:session-layer-login-form asset v1 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-login-form`.
+
+   The login form. `luxarch --emit session-layer-login-form`. Drop in at
+   app/templates/web/partials/session_login_form.html and include it from LOGIN_TEMPLATE
+   (`luxarch --emit session-layer-router`). Context: `action` (the login route's path), `error` (one
+   message for every failure), `next_path` (already checked by the safe-redirect helper).
+   The standard is `luxarch --doc FLEET-AUTH-SESSION-STANDARD`. #}
+<form method="post" action="{{ action }}" class="session-login-form">
+  {% if error %}<p role="alert" class="session-error">{{ error }}</p>{% endif %}
+  <input type="hidden" name="next_path" value="{{ next_path }}">
+  <label for="session-login">Login</label>
+  <input id="session-login" name="login" type="text" autocomplete="username" required>
+  <label for="session-password">Password</label>
+  <input id="session-password" name="password" type="password" autocomplete="current-password" required>
+  <button type="submit">Sign in</button>
+</form>

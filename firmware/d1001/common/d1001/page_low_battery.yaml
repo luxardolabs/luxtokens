@@ -1,0 +1,14 @@
+# active_screen == 11 — LOW_BATTERY: on battery and below the low threshold, the display skips
+# its config, update and usage reads and asks to be plugged in; render_screen fills
+# low_battery_pct_lbl.
+id: page_low_battery
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: lowbat, title: "BATTERY LOW", subtitle: "" } }
+  - !include
+      file: status_message.yaml
+      vars: { icon: "\U000F10CD", icon_style: th_warn_text, title: "Battery low", value_id: low_battery_pct_lbl,
+              value_font: font_fig_md, value_style: th_warn_text, value_hidden: "false", note: "Plug it in to charge. It pauses until then." }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

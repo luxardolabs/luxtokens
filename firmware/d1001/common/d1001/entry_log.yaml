@@ -1,0 +1,31 @@
+# Log the entry animations' frames (motion_queue.h FrameWindow) once their window has run, or at
+# once when the page is left before it has (rotation_show), and keep them for telemetry's
+# page_frames (page_frames.h). The window is then shut, so it is logged once. The flip clock's
+# flips (flip_card.h) are logged and kept the same way from their own window.
+id: entry_log
+mode: queued
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      // The flip clock's latest flip (flip_card.h flip_window), by LVGL's tick as it was timed.
+      FrameWindow &flip = flip_window();
+      if (flip.due(lv_tick_get())) {
+        flip.open = false;
+        ESP_LOGD("rotation", "screen %d: flip %u ms, %u frames (%u fps), longest %u ms, drawing %u ms", flip.screen,
+                 (unsigned)flip.span, (unsigned)flip.frames, (unsigned)flip.fps(), (unsigned)flip.longest,
+                 (unsigned)flip.busy);
+        page_frames().flip(flip.screen, flip.span, flip.frames, flip.longest, flip.busy);
+        ESP_LOGD("rotation", "screen %d: a flip frame redraws %u px on average, the most %u px within %dx%d at %d,%d",
+                 flip.screen, (unsigned)flip.px_per_frame(), (unsigned)flip.most_px, (int)flip.most_w,
+                 (int)flip.most_h, (int)flip.most_x, (int)flip.most_y);
+      }
+      FrameWindow &fw = frame_window();
+      if (!fw.due(millis())) return;
+      fw.open = false;
+      ESP_LOGD("rotation", "screen %d: entry %u ms%s, %u frames (%u fps), longest %u ms, drawing %u ms", fw.screen,
+               (unsigned)fw.span, fw.cut ? " (left before its animations ended)" : "", (unsigned)fw.frames,
+               (unsigned)fw.fps(), (unsigned)fw.longest, (unsigned)fw.busy);
+      page_frames().entry(fw.screen, fw.span, fw.frames, fw.longest, fw.busy);
+      ESP_LOGD("rotation", "screen %d: a frame redraws %u px on average, the most %u px within %dx%d at %d,%d, %u ms in",
+               fw.screen, (unsigned)fw.px_per_frame(), (unsigned)fw.most_px, (int)fw.most_w, (int)fw.most_h,
+               (int)fw.most_x, (int)fw.most_y, (unsigned)fw.most_at);

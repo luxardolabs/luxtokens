@@ -1,0 +1,109 @@
+# luxarch — fleet architecture-conformance config for luxtokens (fastapi-web).
+# Rules live in the image (byte-identical fleet-wide); this key carries only luxtokens' own
+# facts. Pinned in the Makefile (LUXARCH_VERSION).
+#
+# POSTURE: reds stay RED and lit; the fleet does not gate CI on a red `make arch`. No
+# [rules.deferred] — that is the owner's dial, never the agent's.
+#
+# What the app is: one small dark page that shows Claude Code usage and spend, and the OTLP intake
+# Claude Code exports to (POST /api/v1/otlp/v1/{metrics,logs}), which stores into its own TimescaleDB.
+# No users. Host CPU and memory are still read from InfluxDB bucket `system` (read-only token).
+
+[[target]]
+kind = "fastapi-web"
+app  = "app"
+# The HTML pages and health probes (app/web/routers), and the versioned JSON API (app/api/v1/routers):
+# the OTLP intake.
+
+# Closed-set values (ADR-001): declared so the enum rules examine them.
+[enums]
+declared = ["BreakdownDimension", "DetailView", "HostSpan", "HostBand", "HostSort", "HistoryDimension", "Coverage", "RangePreset", "TrendMeasure", "Page", "TrendGroup", "StackBy", "BreakdownSort", "OtlpEncoding", "DeviceStatus", "HardwareModel", "DevicePage", "ThemeScheme", "UpdateState", "TimeFormat", "NightMode", "InsightRange", "StoreJob", "JobRunStatus", "ResetReason", "ErrorKind", "AlertTone"]
+
+# TimescaleDB hypertables -> fw.hypertable_bounds: every read of them is bounded by a time range.
+[hypertables]
+names  = ["claude_metric", "claude_event"]
+models = ["ClaudeMetric", "ClaudeEvent"]
+
+# Who calls the versioned JSON API (fw.api_contract_paths): Claude Code's OTLP exporter on each
+# machine, through the OTLP/HTTP paths its specification fixes.
+[api]
+consumers = ["claude-code"]
+
+# How mutating routes are authenticated (fw.auth_surface_declared): the OTLP intake's two POSTs
+# take the bearer token in require_otlp_token; the device API's routes take a device key in
+# require_device (401 for a key that is malformed or names no device); the pages and probes
+# mutate nothing.
+[auth]
+deps = ["require_otlp_token", "require_device"]
+# The sign-in is the emitted session layer (app/web/session_gate.py): fw.session_layer_canonical
+# judges it.
+session_layer = true
+
+[csrf]
+# The admin's session cookie (the emitted session layer, app/web/session_gate.py), for the
+# sign-in rules (FLEET-AUTH-SESSION-STANDARD).
+session_cookies = ["__Host-session"]
+
+[allowlist]
+# The session module owns the request transaction: get_db() and get_db_context() commit on success
+# and roll back on error (fw.no_redundant_commit names this module as the declared owner).
+# app/cli.py: the emitted admin bootstrap's startup seed and recovery reset own their own
+# transaction (`luxarch --playbook admin-bootstrap` §4, step 4).
+non_request_files = ["app/db/database.py", "app/cli.py"]
+enum_freetext_columns = [
+  { added = "2026-12-04", path = "app/models/telemetry_model.py", column = "type", evidence = "Claude Code's metric `type` attribute stored verbatim (input/output/cacheRead/cacheCreation tokens, added/removed lines, …): Anthropic owns the vocabulary and adds values without a luxtokens change; every attribute is stored as sent" },
+]
+enum_dto_freetext = [
+  { added = "2026-12-04", path = "app/schemas/telemetry_schema.py", field = "type", evidence = "mirrors claude_metric.type: Claude Code's metric `type` attribute stored verbatim; Anthropic owns the vocabulary" },
+  { added = "2026-12-08", path = "app/schemas/insights_schema.py", field = "agent_type", evidence = "Claude Code's subagent_completed `agent_type` attribute, read from claude_event_daily's item: the name of the agent that ran, built-in (Explore, general-purpose) or one each user defines in .claude/agents/; an open set no enum can list" },
+]
+auth_public = [
+  { added = "2026-12-04", function = "register", path = "/api/v1/devices/register", evidence = "a desk display's first call, made before it has any key (the register route of docs/API.md, as luxwx's /api/v1/eink/register): a new MAC gets an unclaimed device row with a hashed key and a claim code; a claimed MAC keeps its key and gets a pending key and code that do nothing until an admin claims the code; an unclaimed key reads only the claim screen and its reports are not stored; each registration also removes unclaimed rows unheard for 7 days; limited to 10 per hour per client address (REGISTER_RATE_LIMIT)" },
+]
+
+# Every registered route is requested by the suite (tests/conftest.py asserter), so
+# `filterwarnings = error` fires on every surface. Nothing is exempt.
+[route_smoke]
+enabled = true
+exempt = []
+
+# The component catalogue every public macro is registered in.
+[components]
+index = "partials/components.html"
+
+# Templates are parsed for data-shaping logic that belongs in the view.
+[templates]
+lint_logic = true
+
+# No OpenTelemetry collector for this app: it is one container that logs JSON lines through the
+# fleet logging module; the trace/metric overlay has nothing to receive it.
+[observability]
+added = "2026-11-20"
+exempt_reason = "single-container read-only page; JSON logging only, no OTel collector for it"
+
+# The web pages' written design decisions (docs/DESIGN.md), luxcapital's, held by luxarch's
+# fw.design_* rules (--playbook design-decisions). No chart_palette: the charts take their colours
+# from the theme packs' variables in CSS (themes.css), never from a Python constant.
+[design]
+doc                 = "docs/DESIGN.md"
+neutral             = "neutral"
+hues_in             = ["app/templates/web/macros"]
+text_floor          = "neutral-400"
+flat                = true
+interactive_macros  = ["button", "arm_button"]
+figure_filters      = ["usd", "usd_fine", "compact", "count", "ktokens", "pct", "pct0", "filesize", "number_format"]
+closed_vocab_macros = ["badge", "info_box", "stat_card_compact", "card_section_header"]
+
+# Who pushes (repo.agent_push_declared): the agent pushes when its work lands.
+# The repo's agents (owner, 2026-12-04): `backend` works the app (pipeline, store, reads, API,
+# devices, admin pages); `display` works the D1001 firmware in firmware/d1001/ only.
+[agents]
+push = "agent"
+roles = ["backend", "display"]
+land = "queue"
+
+# The compose dev stack runs on the fleet dev host (repo.dev_host_declared). No front nginx: the
+# app joins dev-edge at 172.30.0.35 and the edge proxies plain HTTP to it.
+[dev_host]
+front = "app"
+service = "app-dev"

@@ -1,0 +1,29 @@
+{# Docs: the guides in docs/, a tab per section and under it a link per guide of the section shown, drawn
+   as the Releases page draws a release (the escaping markdown filter, app/core/templates.py). Reached
+   from the gear menu's foot. #}
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "macros/navigation.html" import tabs as tab_row %}
+{% from "macros/cards.html" import card %}
+{% block title %}{{ guide.label }} · Docs{% endblock %}
+{% block content %}
+<div class="page">
+{# Top's target: inside the page's scroll area (an anchor on the scroll area itself scrolls nothing). #}
+<div id="docs-top">{{ page_header("docs", "how to run and read luxtokens") }}</div>
+{{ tab_row(docs_tabs, "Docs") }}
+{{ tab_row(guide_tabs, section) }}
+{# The jump bar (.docs-contents): pinned to the top of the page as the guide scrolls, a link to each ## heading
+   and, after it, its ### headings (ids from app/core/templates.py), one row that scrolls sideways. #}
+<nav class="docs-contents" aria-label="On this page">
+  <a class="docs-contents-top" href="#docs-top">Top</a>
+  {% for heading in outline %}<a class="docs-contents-h{{ heading.level }}" href="#{{ heading.id }}" title="{{ heading.label }}">{{ heading.label }}</a>{% endfor %}
+</nav>
+<div class="my-4">
+  {% call card() %}
+  <article class="markdown-content">
+    {{ markdown | markdown(links) | safe }}
+  </article>
+  {% endcall %}
+</div>
+</div>
+{% endblock %}

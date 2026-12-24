@@ -1,0 +1,642 @@
+# Paint TRENDS (page_trends.yaml), WHEN (page_when.yaml) and DAYS (page_days.yaml) from trends_read() (fetch_trends fills
+# it) and the palette, as the web page's Trends draws them: the chosen buttons filled; the cards in
+# their metrics' colours (spend accent, tokens c-tokens, sessions c-sessions, lines c-lines, commits
+# c-commits) with each change in ok or warn by what it means; the stacked bars (each series in its
+# palette colour, a bar whose day is still going on at .55) under gridlines at half and the top,
+# the 7-day average over them in the text colour; and the two heatmaps shaded h1..h4 by rank,
+# nothing in the track colour, a day before the data outlined.
+id: paint_trends
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      // Each page's section animates only when that page is the one coming up (motion_queue.h).
+      EntryScope entry;
+      // Where this paint's time goes, logged at its end (paint_timing.h).
+      PaintTiming pt(millis());
+      const TrendsRead &t = trends_read();
+      const std::string &pal = id(palette_json);
+      uint32_t bg = colour(pal, "bg", 0x0d1014);
+      uint32_t panel = colour(pal, "panel", 0x141920);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t accent = colour(pal, "accent", 0xe8a54b);
+      uint32_t ok = colour(pal, "ok", 0x4fc08d);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t track = colour(pal, "track", line);
+      const uint32_t heat[4] = {theme_colour(pal, "h1"), theme_colour(pal, "h2"), theme_colour(pal, "h3"),
+                                theme_colour(pal, "h4")};
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+      // A series' palette key ("m-2", "seg-1") to its colour; an unknown key draws in the accent.
+      auto key_colour = [&](const std::string &key) { return theme_colour(pal, key); };
+
+      // The pages, the rule and the dim text carry the theme's styles (style_definitions.yaml th_*).
+
+      // The top row: the range as the web page's header shows it, and the live marker.
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      std::string span = span_label(t.first, t.last, t.days);
+      std::string aside = span + (t.loading ? (span.empty() ? "" : " · ") + std::string("reading…") : "");
+      for (lv_obj_t *o : {id(tr_aside), id(wh_aside), id(dy_aside)}) lv_label_set_text(o, aside.c_str());
+      std::string live = live_marker(t.read_at, t.stale, tz_off);
+      for (lv_obj_t *o : {id(tr_live), id(wh_live), id(dy_live)}) live_paint(o, live, t.stale, ok, warn);
+
+      // The buttons: the chosen ones filled as .on (theme_styles.h paint_choice).
+      const ThemeColours tc = theme_colours(pal);
+      auto choice = [&](lv_obj_t *button, lv_obj_t *label, bool on) { paint_choice(button, label, on, tc); };
+      lv_obj_t *range_b[6] = {id(tr_range_0), id(tr_range_1), id(tr_range_2), id(tr_range_3), id(tr_range_4), id(tr_range_5)};
+      lv_obj_t *range_l[6] = {id(tr_range_0_lbl), id(tr_range_1_lbl), id(tr_range_2_lbl), id(tr_range_3_lbl),
+                              id(tr_range_4_lbl), id(tr_range_5_lbl)};
+      for (int i = 0; i < 6; i++) choice(range_b[i], range_l[i], t.range == TREND_RANGES[i]);
+      lv_obj_t *measure_b[3] = {id(tr_measure_0), id(tr_measure_1), id(tr_measure_2)};
+      lv_obj_t *measure_l[3] = {id(tr_measure_0_lbl), id(tr_measure_1_lbl), id(tr_measure_2_lbl)};
+      for (int i = 0; i < 3; i++) choice(measure_b[i], measure_l[i], t.measure == TREND_MEASURES[i]);
+      lv_obj_t *group_b[3] = {id(tr_group_0), id(tr_group_1), id(tr_group_2)};
+      lv_obj_t *group_l[3] = {id(tr_group_0_lbl), id(tr_group_1_lbl), id(tr_group_2_lbl)};
+      for (int i = 0; i < 3; i++) choice(group_b[i], group_l[i], t.group == TREND_GROUPS[i]);
+      lv_obj_t *stack_b[5] = {id(tr_stack_0), id(tr_stack_1), id(tr_stack_2), id(tr_stack_3), id(tr_stack_4)};
+      lv_obj_t *stack_l[5] = {id(tr_stack_0_lbl), id(tr_stack_1_lbl), id(tr_stack_2_lbl), id(tr_stack_3_lbl), id(tr_stack_4_lbl)};
+      for (int i = 0; i < 5; i++) choice(stack_b[i], stack_l[i], t.stack == TREND_STACKS[i]);
+
+      // The filters (trends_view.h): the "filter" button filled while its menu shows; the repo
+      // row; the chips; the menu's rows. Their buttons are pools made once, each remembering the
+      // filter (dimension, value) a tap toggles; a slot with no value is hidden.
+      choice(id(tr_filter), id(tr_filter_lbl), t.menu_open);
+      struct FilterSlot {
+        lv_obj_t *button = nullptr;
+        std::string dimension, value;  // value empty: "all" / "clear all" (dimension empty: every filter)
+      };
+      static const size_t REPO_SLOTS = 1 + TREND_FILTER_SHOWN + 4, CHIP_SLOTS = 16,
+                          MENU_ROWS = sizeof(TREND_FILTER_DIMS) / sizeof(TREND_FILTER_DIMS[0]) - 1,  // every dimension but repo
+                          MENU_SLOTS = TREND_FILTER_SHOWN + 4;
+      static FilterSlot repo_slot[REPO_SLOTS], chip_slot[CHIP_SLOTS + 1], menu_slot[MENU_ROWS][MENU_SLOTS];
+      static lv_obj_t *chips_more = nullptr;
+      static lv_obj_t *menu_row[MENU_ROWS], *menu_h[MENU_ROWS], *menu_values[MENU_ROWS];
+      static bool filters_built = false;
+      const lv_font_t *button_font = id(font_web_text)->get_lv_font();
+      auto filter_tap = [](lv_event_t *e) {
+        FilterSlot *s = (FilterSlot *)lv_event_get_user_data(e);
+        if (s->dimension.empty()) {
+          trends_clear_filters();
+        } else if (s->value.empty()) {
+          trends_clear_filter(s->dimension);
+        } else {
+          trends_toggle_filter(s->dimension, s->value);
+        }
+        id(paint_trends).execute();
+        id(fetch_trends).execute();
+      };
+      auto make_slot = [&](lv_obj_t *parent, FilterSlot &s) {
+        s.button = choice_button(parent, button_font);
+        lv_obj_add_event_cb(s.button, filter_tap, LV_EVENT_CLICKED, &s);
+      };
+      if (!filters_built) {
+        filters_built = true;
+        for (FilterSlot &s : repo_slot) make_slot(id(tr_repo_row), s);
+        lv_obj_set_flex_flow(id(tr_chips), LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_flex_align(id(tr_chips), LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_column(id(tr_chips), 6, 0);
+        lv_obj_set_style_pad_row(id(tr_chips), 6, 0);
+        for (FilterSlot &s : chip_slot) make_slot(id(tr_chips), s);
+        chips_more = lv_label_create(id(tr_chips));
+        lv_obj_set_style_text_font(chips_more, button_font, 0);
+        for (size_t g = 0; g < MENU_ROWS; g++) {
+          menu_row[g] = lv_obj_create(id(tr_menu));
+          lv_obj_remove_style_all(menu_row[g]);
+          lv_obj_set_size(menu_row[g], LV_PCT(100), LV_SIZE_CONTENT);
+          lv_obj_set_flex_flow(menu_row[g], LV_FLEX_FLOW_ROW);
+          lv_obj_set_flex_align(menu_row[g], LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+          lv_obj_set_style_pad_column(menu_row[g], 6, 0);
+          lv_obj_set_scrollable(menu_row[g], false);
+          menu_h[g] = lv_label_create(menu_row[g]);
+          lv_obj_set_width(menu_h[g], 90);
+          lv_obj_set_style_pad_top(menu_h[g], 10, 0);
+          lv_obj_set_style_text_font(menu_h[g], id(font_web_h)->get_lv_font(), 0);
+          lv_obj_set_style_text_letter_space(menu_h[g], 1, 0);
+          menu_values[g] = lv_obj_create(menu_row[g]);
+          lv_obj_remove_style_all(menu_values[g]);
+          lv_obj_set_height(menu_values[g], LV_SIZE_CONTENT);
+          lv_obj_set_flex_grow(menu_values[g], 1);
+          lv_obj_set_flex_flow(menu_values[g], LV_FLEX_FLOW_ROW_WRAP);
+          lv_obj_set_style_pad_column(menu_values[g], 6, 0);
+          lv_obj_set_style_pad_row(menu_values[g], 6, 0);
+          lv_obj_set_scrollable(menu_values[g], false);
+          for (FilterSlot &s : menu_slot[g]) make_slot(menu_values[g], s);
+        }
+      }
+      // A slot shows `label` for (dimension, value), filled when `on`; one past the values hides.
+      auto show_slot = [&](FilterSlot &s, const std::string &dimension, const std::string &value,
+                           const std::string &label, bool on) {
+        s.dimension = dimension;
+        s.value = value;
+        lv_obj_t *l = lv_obj_get_child(s.button, 0);
+        lv_label_set_text(l, label.c_str());
+        lv_obj_set_hidden(s.button, false);
+        choice(s.button, l, on);
+      };
+      auto hide_slot = [](FilterSlot &s) {
+        s.dimension.clear();
+        s.value.clear();
+        lv_obj_set_hidden(s.button, true);
+      };
+      // The repo row, while the range has repos to choose between or one is chosen.
+      FilterGroup repos = repo_row(t);
+      bool repo_shown = repos.values.size() > 2 || t.filters.count("repo") > 0;
+      lv_obj_set_hidden(id(tr_repo_row), !repo_shown);
+      for (size_t i = 0; i < REPO_SLOTS; i++) {
+        if (!repo_shown || i >= repos.values.size()) {
+          hide_slot(repo_slot[i]);
+          continue;
+        }
+        const FilterOption &o = repos.values[i];
+        show_slot(repo_slot[i], "repo", i == 0 ? "" : o.label, clip(o.label, 18), o.selected);
+      }
+      // The chips, then "clear all" (a slot with no dimension); past CHIP_SLOTS, "+N more".
+      std::vector<FilterChip> chips = filter_chips(t);
+      lv_obj_set_hidden(id(tr_chips), chips.empty());
+      for (size_t i = 0; i < CHIP_SLOTS; i++) {
+        if (i >= chips.size()) {
+          hide_slot(chip_slot[i]);
+          continue;
+        }
+        show_slot(chip_slot[i], chips[i].dimension, chips[i].value,
+                  chips[i].dimension + " " + clip(chips[i].value, 18) + "  ×", false);
+      }
+      if (chips.empty()) {
+        hide_slot(chip_slot[CHIP_SLOTS]);
+      } else {
+        show_slot(chip_slot[CHIP_SLOTS], "", "", "clear all", false);
+        lv_obj_set_style_border_width(chip_slot[CHIP_SLOTS].button, 0, 0);
+      }
+      lv_obj_move_to_index(chip_slot[CHIP_SLOTS].button, -1);
+      lv_label_set_text(chips_more, chips.size() > CHIP_SLOTS ? ("+" + std::to_string(chips.size() - CHIP_SLOTS) + " more").c_str() : "");
+      lv_obj_set_hidden(chips_more, chips.size() <= CHIP_SLOTS);
+      paint(chips_more, dim);
+      // The menu: a row per dimension with values to choose between, past MENU_SLOTS its first ones.
+      std::vector<FilterGroup> menu = filter_menu(t);
+      lv_obj_set_hidden(id(tr_menu), !t.menu_open);
+      lv_obj_set_style_bg_color(id(tr_menu), lv_color_hex(panel), 0);
+      lv_obj_set_style_border_color(id(tr_menu), lv_color_hex(line), 0);
+      lv_obj_set_hidden(id(tr_menu_empty), !menu.empty());
+      for (size_t g = 0; g < MENU_ROWS; g++) {
+        bool shown = g < menu.size();
+        lv_obj_set_hidden(menu_row[g], !shown);
+        if (shown) {
+          std::string head = menu[g].dimension;
+          std::transform(head.begin(), head.end(), head.begin(), ::toupper);
+          lv_label_set_text(menu_h[g], head.c_str());
+          paint(menu_h[g], dim);
+        }
+        for (size_t i = 0; i < MENU_SLOTS; i++) {
+          if (!shown || i >= menu[g].values.size()) {
+            hide_slot(menu_slot[g][i]);
+            continue;
+          }
+          const FilterOption &o = menu[g].values[i];
+          show_slot(menu_slot[g][i], menu[g].dimension, o.label, clip(o.label, 18), o.selected);
+        }
+      }
+
+      pt.mark("controls", millis());
+      entry.only(id(active_screen) == 19);
+      if (trends_paints(id(active_screen), 19)) {
+        // The cards.
+        lv_obj_t *card[TREND_CARDS] = {id(tr_card_0), id(tr_card_1), id(tr_card_2), id(tr_card_3), id(tr_card_4),
+                                       id(tr_card_5), id(tr_card_6)};
+        lv_obj_t *card_lbl[TREND_CARDS] = {id(tr_card_0_lbl), id(tr_card_1_lbl), id(tr_card_2_lbl), id(tr_card_3_lbl),
+                                           id(tr_card_4_lbl), id(tr_card_5_lbl), id(tr_card_6_lbl)};
+        lv_obj_t *card_val[TREND_CARDS] = {id(tr_card_0_val), id(tr_card_1_val), id(tr_card_2_val), id(tr_card_3_val),
+                                           id(tr_card_4_val), id(tr_card_5_val), id(tr_card_6_val)};
+        lv_obj_t *card_chg[TREND_CARDS] = {id(tr_card_0_chg), id(tr_card_1_chg), id(tr_card_2_chg), id(tr_card_3_chg),
+                                           id(tr_card_4_chg), id(tr_card_5_chg), id(tr_card_6_chg)};
+        // Each card in its metric's colour, the cache's two in the tokens' (input.css .metric-cache).
+        const uint32_t metric_c[TREND_CARDS] = {accent, theme_colour(pal, "c-tokens"), theme_colour(pal, "c-sessions"),
+                                                theme_colour(pal, "c-lines"), theme_colour(pal, "c-commits"),
+                                                theme_colour(pal, "c-tokens"), theme_colour(pal, "c-tokens")};
+        for (int i = 0; i < TREND_CARDS; i++) {
+          const TrendCard &c = t.cards[i];
+          std::string unit = trend_card_unit(i);
+          paint(card_lbl[i], dim);
+          one_line(card_chg[i]);
+          label_fit(card_val[i], amount(c.value, unit), laid_out_width(card[i]));
+          paint(card_val[i], metric_c[i]);
+          std::string change;
+          if (!c.compared) {
+            change = coloured(dim, "nothing to compare");
+            if (text_width(card_chg[i], change) > lv_obj_get_content_width(card[i])) change = coloured(dim, UNKNOWN);
+          } else {
+            std::string how = trend(c.change, TREND_METRICS[i]);
+            uint32_t hc = how == "good" ? ok : how == "bad" ? warn : dim;
+            change = coloured(hc, change_pct(c.change));
+            // "from" the previous figure when the card's line holds it, else the change alone.
+            std::string full = change + " " + coloured(dim, "from " + amount(c.previous, unit));
+            if (text_width(card_chg[i], full) <= lv_obj_get_content_width(card[i])) change = full;
+          }
+          lv_label_set_text(card_chg[i], change.c_str());
+        }
+      }
+      pt.mark("cards", millis());
+      if (trends_paints(id(active_screen), 19)) {
+        // The pulse rows, a figure under each card: a compact figure and "▲ 12%", the change in ok or warn as
+        // the card's. The row's first figure names its period ("week $2.3k ▲ 12%"), as a row's heading, both
+        // rows in the widest form that fits them (pulse_head). The run rate right of the range buttons.
+        lv_obj_t *pulse_l[TREND_PULSE_MAX][TREND_CARDS] = {
+            {id(tr_pulse_0_0), id(tr_pulse_0_1), id(tr_pulse_0_2), id(tr_pulse_0_3), id(tr_pulse_0_4), id(tr_pulse_0_5),
+             id(tr_pulse_0_6)},
+            {id(tr_pulse_1_0), id(tr_pulse_1_1), id(tr_pulse_1_2), id(tr_pulse_1_3), id(tr_pulse_1_4), id(tr_pulse_1_5),
+             id(tr_pulse_1_6)} };
+        auto headed = [&](const PulseFigure &f, int form) {
+          PulseHead h = pulse_head(f, form);
+          uint32_t hc = f.how == "good" ? ok : f.how == "bad" ? warn : dim;
+          return coloured(dim, h.label) + " " + coloured(text, f.value) + " " + coloured(hc, h.change);
+        };
+        // Past the last form (a figure far past any real day), the figure and its change alone.
+        int form = 0;
+        for (size_t p = 0; p < std::min(t.pulse.size(), TREND_PULSE_MAX); p++) {
+          PulseFigure f = pulse_figure(t.pulse[p], 0);
+          while (form < PULSE_FORMS && text_width(pulse_l[p][0], headed(f, form)) > lv_obj_get_content_width(pulse_l[p][0])) form++;
+        }
+        for (size_t p = 0; p < TREND_PULSE_MAX; p++) {
+          for (int i = 0; i < TREND_CARDS; i++) {
+            if (p >= t.pulse.size()) {
+              lv_label_set_text(pulse_l[p][i], "");
+              continue;
+            }
+            PulseFigure f = pulse_figure(t.pulse[p], i);
+            uint32_t hc = f.how == "good" ? ok : f.how == "bad" ? warn : dim;
+            std::string line = coloured(text, f.value) + " " + coloured(hc, f.change);
+            if (i == 0 && form < PULSE_FORMS) line = headed(f, form);
+            lv_label_set_text(pulse_l[p][i], line.c_str());
+          }
+        }
+        std::string pace = run_rate_line(t.run_rate);
+        if (!pace.empty()) pace = coloured(dim, "month on pace for ") + coloured(text, usd(t.run_rate));
+        lv_label_set_text(id(tr_run_rate), pace.c_str());
+      }
+      pt.mark("pulse", millis());
+      // The chart.
+      std::string title = chart_title(t);
+      for (char &ch : title) ch = (char)toupper((unsigned char)ch);
+      lv_label_set_text(id(tr_chart_h), title.c_str());
+      double top = chart_top(t.bars, t.avg7);
+      bool empty = top == 0 || t.bars.empty();
+      lv_obj_set_hidden(id(tr_empty), !empty);
+      // The gridline labels compact (usage_format.h compact), in a gutter right of the bars as the
+      // web page's .plot: the gutter as wide as the wider label and a gap, each label right-aligned
+      // in it and level with its gridline (the top one held inside the plot). The bars take the rest.
+      auto tick = [&](double v) { return tick_label(v, t.unit); };
+      lv_label_set_text(id(tr_tick_top), empty ? "" : tick(top).c_str());
+      lv_label_set_text(id(tr_tick_mid), empty ? "" : tick(top / 2).c_str());
+      const int TICK_GAP = 12;
+      lv_obj_update_layout(id(tr_plot));
+      int plot_w = laid_out_width(id(tr_plot)), plot_h = laid_out_height(id(tr_plot));
+      int tick_w = std::max(lv_obj_get_width(id(tr_tick_top)), lv_obj_get_width(id(tr_tick_mid)));
+      int gutter = empty ? 0 : tick_w + TICK_GAP;
+      lv_obj_set_size(id(tr_chart), std::max(0, plot_w - gutter), plot_h);
+      int tick_h = lv_obj_get_height(id(tr_tick_top));
+      lv_obj_set_pos(id(tr_tick_top), plot_w - lv_obj_get_width(id(tr_tick_top)), 0);
+      lv_obj_set_pos(id(tr_tick_mid), plot_w - lv_obj_get_width(id(tr_tick_mid)), plot_h / 2 - tick_h / 2);
+      // The bars on LVGL's stacked bar chart (lv_charts.h), each 72% of its slot: one series per
+      // part in its colour, then the same parts faded for the bar still filling (today, this week),
+      // so each bar takes its parts' colours bottom up. The 7-day average on a line chart over it,
+      // inset half a bar each side so each point sits over its bar's middle. Values are the
+      // fraction of the top in ten-thousandths; gridlines at the top, half way and the foot.
+      static const int SCALE = 10000;
+      static lv_obj_t *bars_c = nullptr, *avg_c = nullptr;
+      static std::vector<lv_chart_series_t *> bar_s, avg_s;
+      if (bars_c == nullptr) {
+        bars_c = chart_make(id(tr_chart), LV_CHART_TYPE_STACKED, 2 * TREND_SERIES_MAX, bar_s);
+        avg_c = chart_make(id(tr_chart), LV_CHART_TYPE_LINE, 1, avg_s);
+        lv_obj_set_style_size(avg_c, 0, 0, LV_PART_INDICATOR);  // no point markers
+        lv_obj_set_style_line_width(avg_c, 2, LV_PART_ITEMS);
+      }
+      size_t parts = std::min(t.series.size(), TREND_SERIES_MAX);
+      uint32_t points = t.bars.empty() ? 1 : (uint32_t)t.bars.size();
+      chart_grid(bars_c, empty ? 0 : 3, line);
+      lv_chart_set_point_count(bars_c, points);
+      lv_chart_set_point_count(avg_c, points);
+      lv_chart_set_axis_range(bars_c, LV_CHART_AXIS_PRIMARY_Y, 0, SCALE);
+      lv_chart_set_axis_range(avg_c, LV_CHART_AXIS_PRIMARY_Y, 0, SCALE);
+      chart_bar_fill(bars_c, points, 72);
+      // LVGL lays the bars flush to both edges, a gap between: a bar's middle is half a bar in from
+      // its slot's start, so the line runs from the first bar's middle to the last's.
+      lv_obj_update_layout(id(tr_chart));  // its size as laid out: before the page's first layout it reads 0
+      int chart_w = lv_obj_get_width(id(tr_chart));
+      int gap = lv_obj_get_style_pad_column(bars_c, LV_PART_MAIN);
+      int bar_w = ((int)chart_w - gap * ((int)points - 1)) / (int)points;
+      lv_obj_set_size(avg_c, chart_w - bar_w, lv_obj_get_height(id(tr_chart)));
+      lv_obj_set_pos(avg_c, bar_w / 2, 0);
+      lv_chart_set_series_color(avg_c, avg_s[0], lv_color_hex(mix_rgb(text, bg, 0.85)));
+      auto scaled = [&](double v) {
+        double f = top > 0 ? known(v) / top : 0;
+        return (int32_t)std::lround((f < 0 ? 0 : f > 1 ? 1 : f) * SCALE);
+      };
+      for (size_t s = 0; s < 2 * TREND_SERIES_MAX; s++) {
+        bool faded = s >= TREND_SERIES_MAX;
+        size_t part = faded ? s - TREND_SERIES_MAX : s;
+        lv_chart_hide_series(bars_c, bar_s[s], part >= parts || empty);
+        if (part >= parts) continue;
+        uint32_t c = key_colour(t.series[part].colour);
+        lv_chart_set_series_color(bars_c, bar_s[s], lv_color_hex(faded ? mix_rgb(c, bg, 0.55) : c));
+        for (uint32_t i = 0; i < points; i++) {
+          const TrendBar *b = i < t.bars.size() ? &t.bars[i] : nullptr;
+          bool shown = b != nullptr && b->partial == faded && part < b->parts.size();
+          lv_chart_set_series_value_by_id(bars_c, bar_s[s], i, stacked_part(shown ? scaled(b->parts[part]) : 0));
+        }
+      }
+      bool line_shown = !empty && !t.avg7.empty();
+      lv_chart_hide_series(avg_c, avg_s[0], !line_shown);
+      for (uint32_t i = 0; i < points; i++) {
+        bool known_avg = line_shown && i < t.avg7.size() && std::isfinite(t.avg7[i]);
+        lv_chart_set_series_value_by_id(avg_c, avg_s[0], i, known_avg ? scaled(t.avg7[i]) : LV_CHART_POINT_NONE);
+      }
+      lv_chart_refresh(bars_c);
+      lv_chart_refresh(avg_c);
+      pt.mark("chart", millis());
+      // The bars and the average line drawn once into pictures and uncovered from the foot as the
+      // page comes up (picture.h, as MONTH's): scaling the charts' axis instead redraws every bar on
+      // every frame (ADR-003). Taken only while TRENDS is the page on screen: WHEN and DAYS share
+      // this paint and never show the chart, and TRENDS is painted again whenever it comes up.
+      static Picture bars_p, avg_p;
+      if (id(active_screen) == 19) {
+        lv_anim_delete(bars_c, motion_axis);
+        lv_anim_delete(avg_c, motion_axis);
+        if (picture_take(bars_p, bars_c, true)) {
+          picture_fill_in(bars_p, 0, RISE_MS, 0);
+        } else {
+          rise_chart(bars_c, SCALE);
+        }
+        if (picture_take(avg_p, avg_c, true)) {
+          picture_fill_in(avg_p, 0, RISE_MS, 0);
+        } else {
+          rise_chart(avg_c, SCALE);
+        }
+      }
+      pt.mark("pictures", millis());
+      // The x labels: five spread over the bars, each centred under its bar.
+      lv_obj_t *xl[5] = {id(tr_x_0), id(tr_x_1), id(tr_x_2), id(tr_x_3), id(tr_x_4)};
+      auto picks = spread(t.bars.size(), 5);
+      for (size_t k = 0; k < 5; k++) {
+        if (empty || k >= picks.size()) {
+          lv_label_set_text(xl[k], "");
+          continue;
+        }
+        size_t i = picks[k];
+        lv_label_set_text(xl[k], bar_label(t.bars[i].start, t.group).c_str());
+        paint(xl[k], dim);
+        lv_obj_update_layout(xl[k]);
+        int x = (int)i * (bar_w + gap) + bar_w / 2 - lv_obj_get_width(xl[k]) / 2;  // under its bar
+        lv_obj_set_pos(xl[k], std::max(0, std::min(x, chart_w - (int)lv_obj_get_width(xl[k]))), 0);
+      }
+      // The legend: each series' swatch and label, then the line's.
+      std::string legend;
+      for (const TrendSeries &s : t.series) {
+        legend += (legend.empty() ? "" : "    ") + coloured(key_colour(s.colour), "■") + " " + coloured(text, s.label);
+      }
+      if (!t.line_label.empty() && !t.avg7.empty()) {
+        legend += (legend.empty() ? "" : "    ") + coloured(mix_rgb(text, bg, 0.85), "—") + " " + coloured(text, t.line_label);
+      }
+      one_line(id(tr_legend));
+      lv_label_set_text(id(tr_legend), legend.c_str());
+
+      // `n` labels made once on `parent` in `font`; the callers place and paint them.
+      auto label_pool = [&](lv_obj_t **pool, int n, lv_obj_t *parent, const lv_font_t *font) {
+        if (pool[0] != nullptr) return;
+        for (int k = 0; k < n; k++) {
+          pool[k] = lv_label_create(parent);
+          lv_obj_set_style_text_font(pool[k], font, 0);
+        }
+      };
+      auto show = [](lv_obj_t *o, bool on) {
+        lv_obj_set_hidden(o, !on);
+      };
+      static const char *const WEEKDAYS[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+      // The shade legend: none, then less to more, on both heatmaps.
+      std::string heat_legend = coloured(dim, "none ") + coloured(track, "■") + coloured(dim, "   less ") +
+                                coloured(heat[0], "■") + coloured(heat[1], "■") + coloured(heat[2], "■") +
+                                coloured(heat[3], "■") + coloured(dim, " more");
+      lv_label_set_text(id(wh_legend), heat_legend.c_str());
+      lv_label_set_text(id(dy_legend), heat_legend.c_str());
+
+      // Where column or row `i` of `n` sits when they share `span` px with `gap` px between them, the
+      // last gap past the edge (trends_view.h calendar_column): the grids run to the panel's edges.
+      auto cell_at = [](int i, int n, int span, int gap, int *at, int *size) {
+        calendar_column(i, n, span + gap, gap, at, size);
+      };
+
+      pt.mark("legend", millis());
+      entry.only(id(active_screen) == 20);
+      if (trends_paints(id(active_screen), 20)) {
+        // WHEN: the weekday labels as wide as the widest, then the grid across the rest of the width
+        // in square cells (a row per weekday, a column per hour), the spend by hour of day under it
+        // (a bar under each column), and the insight cards along the bottom (when_insights).
+        static lv_obj_t *hour_lbl[8] = {};
+        static lv_obj_t *hour_day[7] = {};
+        label_pool(hour_lbl, 8, id(wh_area), id(font_web_mono)->get_lv_font());
+        label_pool(hour_day, 7, id(wh_area), id(font_web_text)->get_lv_font());
+        int day_w = 0;
+        for (int d = 0; d < 7; d++) {
+          lv_label_set_text(hour_day[d], WEEKDAYS[d]);
+          day_w = std::max(day_w, (int)text_width(hour_day[d], WEEKDAYS[d]));
+        }
+        // In wh_area's coordinates, as the page lays it out: the hour labels' row, then the grid
+        // right of the weekday column (12 px from it) to the area's edge.
+        const int AREA_W = laid_out_width(id(wh_area)), AREA_H = laid_out_height(id(wh_area));
+        const int WH_GAP = 6, WH_Y = 28, WH_X = day_w + 12, WH_W = AREA_W - WH_X;
+        const int WH_H = 7 * ((WH_W + WH_GAP) / 24) - WH_GAP;  // seven rows of the columns' pitch: square cells
+        lv_obj_set_pos(id(wh_hours), WH_X, WH_Y);
+        lv_obj_set_size(id(wh_hours), WH_W, WH_H);
+        std::vector<double> hour_values;
+        for (int d = 0; d < 7; d++)
+          for (int h = 0; h < 24; h++) hour_values.push_back(t.hour_week[d][h]);
+        auto hour_starts = heat_levels(hour_values);
+        auto hour_places = heat_positions(hour_values);
+        bool hours_empty = !t.hours_known || hour_starts.empty();
+        show(id(wh_hours_empty), hours_empty);
+        // One LVGL cell per hour of the week (lv_charts.h heat_cells), made once.
+        static std::vector<lv_obj_t *> hour_cells;
+        heat_cells(id(wh_hours), hour_cells, 7 * 24, 3);
+        // The cells come up by value, highest first (rain_delays), as luxwx's calendar plays.
+        std::vector<uint32_t> hour_delay = rain_delays(hour_values);
+        for (int d = 0; d < 7; d++) {
+          int y, hgt;
+          cell_at(d, 7, WH_H, WH_GAP, &y, &hgt);
+          for (int h = 0; h < 24; h++) {
+            lv_obj_t *cell = hour_cells[(size_t)(d * 24 + h)];
+            if (hours_empty) {
+              lv_obj_set_hidden(cell, true);
+              continue;
+            }
+            int x, w;
+            cell_at(h, 24, WH_W, WH_GAP, &x, &w);
+            double v = t.hour_week[d][h];
+            heat_cell(cell, x, y, w, hgt, heat_level(v, hour_starts) > 0 ? heat_colour(v, hour_places, heat) : track);
+            pop_in_after(cell, hour_delay[(size_t)(d * 24 + h)]);
+          }
+        }
+        // The hour labels over every third column, the weekdays beside the rows.
+        for (int k = 0; k < 8; k++) {
+          // "12a 3a ... 9p" or "00 03 ... 21", as the config's time_format (hour_label).
+          lv_label_set_text(hour_lbl[k], hour_label(k * 3).c_str());
+          int x, w;
+          cell_at(k * 3, 24, WH_W, WH_GAP, &x, &w);
+          // Centred on its column, as every axis label is (DESIGN.md).
+          lv_obj_update_layout(hour_lbl[k]);
+          lv_obj_set_pos(hour_lbl[k], WH_X + x + (w - (int)lv_obj_get_width(hour_lbl[k])) / 2, WH_Y - 28);
+          paint(hour_lbl[k], dim);
+          show(hour_lbl[k], !hours_empty);
+        }
+        for (int d = 0; d < 7; d++) {
+          int y, hgt;
+          cell_at(d, 7, WH_H, WH_GAP, &y, &hgt);
+          // Right-aligned in the label column, 12 px from the grid (DESIGN.md).
+          lv_obj_set_width(hour_day[d], day_w);
+          lv_obj_set_style_text_align(hour_day[d], LV_TEXT_ALIGN_RIGHT, 0);
+          lv_obj_set_pos(hour_day[d], 0, WH_Y + y + (hgt - 24) / 2);
+          paint(hour_day[d], dim);
+          show(hour_day[d], !hours_empty);
+        }
+        // The spend by hour of day: a bar under each column, as tall as its share of the busiest hour,
+        // from under the grid to the area's foot (the cards' row).
+        const int BY_TOP = WH_Y + WH_H + 16, BY_H = std::max(3, AREA_H - BY_TOP);
+        lv_obj_set_pos(id(wh_byhour), WH_X, BY_TOP);
+        lv_obj_set_size(id(wh_byhour), WH_W, BY_H);
+        double by_hour[24] = {}, busiest = 0;
+        for (int h = 0; h < 24; h++) {
+          for (int d = 0; d < 7; d++) {
+            if (std::isfinite(t.hour_week[d][h]) && t.hour_week[d][h] > 0) by_hour[h] += t.hour_week[d][h];
+          }
+          busiest = std::max(busiest, by_hour[h]);
+        }
+        static std::vector<lv_obj_t *> hour_bars;
+        heat_cells(id(wh_byhour), hour_bars, 24, 3);
+        for (int h = 0; h < 24; h++) {
+          if (hours_empty) {
+            lv_obj_set_hidden(hour_bars[(size_t)h], true);
+            continue;
+          }
+          int x, w;
+          cell_at(h, 24, WH_W, WH_GAP, &x, &w);
+          int bh = busiest > 0 ? std::max(3, (int)std::lround(by_hour[h] / busiest * BY_H)) : 3;
+          heat_cell(hour_bars[(size_t)h], x, BY_H - bh, w, bh, by_hour[h] > 0 ? accent : track);
+          pop_in(hour_bars[(size_t)h], (uint32_t)h * 8);
+        }
+        lv_obj_set_width(id(wh_byhour_cap), day_w);
+        lv_obj_set_pos(id(wh_byhour_cap), 0, BY_TOP + BY_H - 48);
+        show(id(wh_byhour_cap), !hours_empty);
+        // The insights, one card each.
+        lv_obj_t *ins_card[4] = {id(wh_card_0), id(wh_card_1), id(wh_card_2), id(wh_card_3)};
+        lv_obj_t *ins_lbl[4] = {id(wh_card_0_lbl), id(wh_card_1_lbl), id(wh_card_2_lbl), id(wh_card_3_lbl)};
+        lv_obj_t *ins_val[4] = {id(wh_card_0_val), id(wh_card_1_val), id(wh_card_2_val), id(wh_card_3_val)};
+        lv_obj_t *ins_note[4] = {id(wh_card_0_chg), id(wh_card_1_chg), id(wh_card_2_chg), id(wh_card_3_chg)};
+        auto insights = when_insights(t.hour_week, t.hours_known || !t.read_once);
+        for (int i = 0; i < 4; i++) {
+          lv_label_set_text(ins_lbl[i], insights[(size_t)i].label.c_str());
+          paint(ins_lbl[i], dim);
+          lv_label_set_text(ins_val[i], insights[(size_t)i].value.c_str());
+          paint(ins_val[i], accent);
+          one_line(ins_note[i]);
+          lv_label_set_text(ins_note[i], insights[(size_t)i].note.c_str());
+          paint(ins_note[i], dim);
+        }
+
+      }
+      pt.mark("when", millis());
+      entry.only(id(active_screen) == 24);
+      if (trends_paints(id(active_screen), 24)) {
+        // DAYS: the calendar on all of its paint area (dy_area, as the page lays it out) right of the
+        // weekday column, in two bands of weeks (calendar_half), each its month labels' row then seven
+        // weekday rows; its title the measure's, as the web page's.
+        std::string cal_title = (t.measure == "tokens" ? "TOKENS" : t.measure == "sessions" ? "SESSIONS" : "SPEND") + std::string(" BY DAY");
+        lv_label_set_text(id(dy_cal_h), cal_title.c_str());
+        std::vector<double> day_values;
+        for (const TrendDay &d : t.calendar) {
+          if (d.has_data && std::isfinite(d.value)) day_values.push_back(d.value);
+        }
+        auto day_starts = heat_levels(day_values);
+        auto day_places = heat_positions(day_values);
+        bool cal_empty = day_starts.empty();
+        show(id(dy_cal_empty), cal_empty);
+        int weeks = 0;
+        auto cells = calendar_cells(t.calendar, &weeks);
+        const int half = calendar_half(weeks);
+        // In dy_area's coordinates: the 100 px weekday column, then the grid to the area's edges.
+        const int CAL_W = laid_out_width(id(dy_area)), DY_X = 100, DY_Y = 0;
+        const int DY_W = CAL_W - DY_X, DY_H = laid_out_height(id(dy_area));
+        const int GAP = 5, MONTH_ROW = 26, BAND_GAP = 10;
+        lv_obj_set_pos(id(dy_cal), DY_X, DY_Y);
+        lv_obj_set_size(id(dy_cal), DY_W, DY_H);
+        // Each band: the month row, then seven rows sharing what is left of half the height.
+        const int ROWS_H = (DY_H - BAND_GAP - 2 * MONTH_ROW + GAP) / 2 - GAP;
+        const int BAND = MONTH_ROW + ROWS_H + BAND_GAP;  // the later band's top
+        auto band_of = [&](int week) { return half > 0 && week >= half ? 1 : 0; };
+        auto column_of = [&](int week) { return week - band_of(week) * half; };
+        // One LVGL cell per day (lv_charts.h heat_cells); the pool grows to the most days shown and
+        // the cells past this answer's hide.
+        static std::vector<lv_obj_t *> day_cells;
+        heat_cells(id(dy_cal), day_cells, cells.size(), 2);
+        // The days come up by value, highest first (rain_delays); a day before the data has no value.
+        std::vector<double> cell_values;
+        for (const CalendarCell &c : cells) {
+          const TrendDay *d = c.day >= 0 ? &t.calendar[(size_t)c.day] : nullptr;
+          cell_values.push_back(d != nullptr && d->has_data ? d->value : std::nan(""));
+        }
+        std::vector<uint32_t> day_delay = rain_delays(cell_values);
+        for (size_t k = 0; k < day_cells.size(); k++) {
+          if (cal_empty || k >= cells.size()) {
+            lv_obj_set_hidden(day_cells[k], true);
+            continue;
+          }
+          const CalendarCell &c = cells[k];
+          int x, w, y, hgt;
+          cell_at(column_of(c.week), half, DY_W, GAP, &x, &w);
+          cell_at(c.weekday, 7, ROWS_H, GAP, &y, &hgt);
+          y += band_of(c.week) * BAND + MONTH_ROW;
+          const TrendDay *d = c.day >= 0 ? &t.calendar[(size_t)c.day] : nullptr;
+          if (d == nullptr || !d->has_data) {
+            // A day before the data: an outline only, as .l-1.
+            heat_cell(day_cells[k], x, y, w, hgt, bg, line, true);
+            continue;
+          }
+          heat_cell(day_cells[k], x, y, w, hgt,
+                    heat_level(d->value, day_starts) > 0 ? heat_colour(d->value, day_places, heat) : track);
+          pop_in_after(day_cells[k], day_delay[k]);
+        }
+        // The month labels over their weeks (a pool of 14), the weekdays beside each band (made once).
+        static lv_obj_t *month_lbl[14] = {};
+        static lv_obj_t *cal_day[14] = {};
+        label_pool(month_lbl, 14, id(dy_area), id(font_web_mono)->get_lv_font());
+        label_pool(cal_day, 14, id(dy_area), id(font_web_text)->get_lv_font());
+        auto months = cal_empty ? std::vector<MonthLabel>{} : calendar_months(t.calendar);
+        for (size_t k = 0; k < 14; k++) {
+          bool on = k < months.size();
+          show(month_lbl[k], on);
+          if (!on) continue;
+          int x, w;
+          cell_at(column_of(months[k].week), half, DY_W, GAP, &x, &w);
+          lv_label_set_text(month_lbl[k], months[k].text.c_str());
+          // At its first week's column, kept inside the area's right edge (the panel's text inset).
+          lv_obj_update_layout(month_lbl[k]);
+          int mx = std::min(DY_X + x, CAL_W - (int)lv_obj_get_width(month_lbl[k]));
+          lv_obj_set_pos(month_lbl[k], mx, DY_Y + band_of(months[k].week) * BAND);
+          paint(month_lbl[k], dim);
+        }
+        for (int k = 0; k < 14; k++) {
+          int band = k / 7, d = k % 7, y, hgt;
+          cell_at(d, 7, ROWS_H, GAP, &y, &hgt);
+          lv_label_set_text(cal_day[k], WEEKDAYS[d]);
+          lv_obj_set_width(cal_day[k], 88);
+          lv_obj_set_style_text_align(cal_day[k], LV_TEXT_ALIGN_RIGHT, 0);
+          lv_obj_set_pos(cal_day[k], 0, DY_Y + band * BAND + MONTH_ROW + y + (hgt - 24) / 2);
+          paint(cal_day[k], dim);
+          show(cal_day[k], !cal_empty);
+        }
+      }
+      pt.mark("days", millis());
+      ESP_LOGD("paint", "%s", pt.line(id(active_screen), millis()).c_str());
+  - lvgl.update:

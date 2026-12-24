@@ -1,0 +1,140 @@
+# Base package for the D1001 LVGL host simulator. Slimmed copy of
+# base-host.yaml that drops anything LVGL doesn't need:
+#
+#   - `qr_code:` (LVGL's lv_qrcode widget bundles its own qrcodegen;
+#     including the ESPHome qr_code: component links a SECOND
+#     qrcodegen.c and the linker fails with duplicate symbols)
+#   - C++ headers for the e-paper screen renderers (draw_utils.h,
+#     screen_*.h, frame.h, blocks/*.h) — not used by LVGL pages
+#   - sim_temperature_c / sim_humidity (D1001 has no enclosure SHT4X)
+#
+# Everything else mirrors base-host.yaml. Adding a new global to either
+# file should keep them in sync (or we promote the shared bits to a
+# common-globals.yaml later).
+
+esphome:
+  name: ${devicename}
+  comment: luxtokens D1001 LVGL host simulator
+
+host:
+
+logger:
+  level: INFO
+
+time:
+  - platform: host
+    id: ntp
+
+# ---------------------------------------------------------------------------
+# Globals the pages read, the onboarding pages' included.
+# Initial values are fixture data so a bare snapshot has something to render.
+# ---------------------------------------------------------------------------
+globals:
+  # The name an admin gave the device (GET /config).
+  - id: display_name
+    type: std::string
+    restore_value: no
+  # From GET /config (docs/API.md): the page ids in order, each page's seconds and the palette
+  # (CSS variable name → "#rrggbb") as the JSON the server sent, and the message shown when the
+  # device is not active.
+  - id: pages_csv
+    type: std::string
+    restore_value: no
+  - id: page_seconds_json
+    type: std::string
+    restore_value: no
+  - id: page_show_json
+    type: std::string
+    restore_value: no
+  - id: palette_json
+    type: std::string
+    restore_value: no
+  - id: status_message
+    type: std::string
+    restore_value: no
+  # OVERVIEW (fetch_overview): GET /api/v1/usage/overview's figures; NaN is unknown.
+  - id: usage_today
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_week
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_month
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_rate
+    type: double
+    restore_value: no
+    initial_value: 'NAN'
+  - id: usage_read_at
+    type: std::string
+    restore_value: no
+  - id: usage_stale
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: usage_share_src
+    type: std::string[4]
+    restore_value: no
+  - id: usage_share_usd
+    type: double[4]
+    restore_value: no
+  - id: usage_spark_models
+    type: std::vector<std::string>
+    restore_value: no
+  - id: usage_spark_usd
+    type: std::vector<std::vector<double>>
+    restore_value: no
+  - id: usage_spark_buckets
+    type: int
+    restore_value: no
+    initial_value: '0'
+  # HEADER's footer, as in base-d1001.yaml.
+  - id: usage_tokens
+    type: std::vector<double>
+    restore_value: no
+    initial_value: '{NAN, NAN, NAN, NAN}'
+  - id: usage_activity
+    type: std::vector<double>
+    restore_value: no
+    initial_value: '{NAN, NAN, NAN, NAN}'
+  # WiFi popup state (common/d1001/modal_wifi.yaml), defined as in base-d1001.yaml.
+  - id: wifi_modal_scan_ssids
+    type: std::vector<std::string>
+    restore_value: no
+  - id: wifi_test_new_ssid
+    type: std::string
+    restore_value: no
+  - id: wifi_test_new_psk
+    type: std::string
+    restore_value: no
+  - id: active_screen
+    type: int
+    restore_value: no
+    initial_value: '0'
+  # The network the RECONNECTING page names (refresh_chrome.yaml).
+  - id: saved_ssid
+    type: std::string
+    restore_value: no
+    initial_value: '"MyHomeNetwork"'
+  - id: current_screen_type
+    type: std::string
+    restore_value: no
+    initial_value: '"fc01"'
+
+  - id: hourly_pixel_height
+    type: int[24]
+    restore_value: no
+
+  # Sim sensor values (fed into template sensors in eink-d1001-host-lvgl.yaml)
+  - id: sim_wifi_rssi
+    type: float
+    restore_value: no
+    initial_value: '-54.0f'
+  - id: sim_battery_voltage
+    type: float
+    restore_value: no
+    initial_value: '3.92f'

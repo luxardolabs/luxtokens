@@ -1,0 +1,52 @@
+# GET /api/v1/usage/breakdown?by=<the shown dimension> (docs/API.md), read by answers.h
+# parse_breakdown into breakdown_read(), then paint_breakdown. An answer for another dimension than
+# the one now shown (the toggle moved while it was read) is dropped. Each split's answer is kept
+# (breakdown_keep), so it shows at once the next time the page steps to it. A failed read keeps the
+# last rows and marks them stale.
+id: fetch_breakdown
+mode: queued
+max_runs: 2
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string by = breakdown_dim(breakdown_read().by);
+      std::string url = id(api_base) + "/api/v1/usage/breakdown?by=" + by;
+      auto failed = [](const std::string &why) {
+        breakdown_read().stale = true;
+        breakdown_read().loading = false;
+        id(log_error).execute("usage_fetch_failed", why);
+      };
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 32768, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            failed(res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          BreakdownRead fresh;
+          std::string answered_by;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_breakdown(env, fresh, answered_by);
+          });
+          if (!parsed) {
+            failed("unreadable answer");
+            return;
+          }
+          BreakdownRead &read = breakdown_read();
+          // The toggle moved while this was read: the queued read for the new split paints.
+          if (breakdown_dim(read.by) != by) return;
+          if (!answered_by.empty() && answered_by != by) {
+            failed("answer for another split");
+            return;
+          }
+          read.rows = std::move(fresh.rows);
+          read.read_at = fresh.read_at;
+          read.stale = fresh.stale;
+          read.loading = false;
+          breakdown_keep();
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_breakdown).execute();
+      });

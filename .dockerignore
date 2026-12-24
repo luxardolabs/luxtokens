@@ -1,0 +1,109 @@
+# .dockerignore — applies to every Dockerfile stage. The build needs only app/, pyproject.toml,
+# poetry.lock and the guides in docs/; everything secret-shaped is excluded at every depth.
+
+# Git
+**/.git
+.gitignore
+.gitattributes
+
+# Python caches / build artifacts
+**/__pycache__/
+**/*.py[cod]
+*$py.class
+**/*.so
+.Python
+build/
+dist/
+*.egg-info/
+
+# Virtualenvs
+.venv
+venv/
+env/
+ENV/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Secrets / env — never bake into the image, at any depth: a pattern without `**/` matches at
+# the context root only. (.env.example is a harmless template but isn't needed in the image either.)
+**/.env
+**/.env.*
+**/.env~
+**/.ENV
+**/*.env
+**/env.bak
+**/*credentials.json
+**/*.pem
+**/id_rsa*
+**/id_ecdsa*
+**/id_ed25519*
+
+# Secrets NOT matched by .env.* + data dumps
+**/*secrets*
+**/cookies.txt
+**/backups/
+**/*.dump
+**/backup/
+**/*.backup
+**/*.pgdump
+**/*.sql
+**/*.sql.*
+**/*.tar
+**/*.tar.*
+**/*.sqlite*
+**/*.key
+**/*.p12
+**/.netrc
+**/.npmrc
+**/.pypirc
+**/.aws/
+**/.docker/
+**/.ssh/
+**/.pgpass
+**/.git-credentials
+**/*.pfx
+**/*.crt
+**/*.bak
+**/*~
+
+# Docs the app's Docs page does not show (Dockerfile copies the rest to /app/docs)
+docs/adrs
+*.md
+
+# Runtime data
+**/logs/
+**/*.log
+
+# An adversarial audit's run files (gitignored): its test output holds throwaway keys.
+.adversarial-audit/
+
+# What `make screens` draws (gitignored).
+.screens/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# This machine's registry and host names (gitignored)
+Makefile.local
+
+# Local Claude settings
+**/.claude/settings.local.json
+.claude/.luxpm-ledger.json
+
+# Node: the css stage installs its own from package-lock.json; a local install never enters the build.
+**/node_modules
+
+# The display firmware's tree (its ESPHome and ESP-IDF build caches, its flash images and
+# screenshots): the image takes its firmware from the published firmware image (the Dockerfile's
+# firmware stage), and nothing here is read from this context.
+firmware/

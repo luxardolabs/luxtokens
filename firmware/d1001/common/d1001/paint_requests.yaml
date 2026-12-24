@@ -1,0 +1,88 @@
+# Paint LAST REQUESTS (page_requests.yaml) from requests_read() (fetch_requests fills it) and the
+# palette: the web page's ticker rows (requests_view.h) in a table_widgets.h table, and the open
+# detail, if any. The detail follows its request by request_key and closes once it scrolled off.
+id: paint_requests
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      RequestsRead &read = requests_read();
+      const std::string &pal = id(palette_json);
+      uint32_t bg = colour(pal, "bg", 0x0d1014);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t m[6] = {dim,
+                       colour(pal, "m-1", 0xe8a54b), colour(pal, "m-2", 0x6fc3ea),
+                       colour(pal, "m-3", 0x9be08b), colour(pal, "m-4", 0xc670c0),
+                       colour(pal, "m-5", 0x7d8a98)};
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+
+      // time, model, host, repo, context, out, secs, cost: the web page's ticker columns (×1.7).
+      // TIME holds "12:59 PM" (eight mono characters, 12 px each) in the 12h form.
+      static const Column cols[8] = {
+          {0, 100, false, true, "TIME"},       {110, 170, false, false, "MODEL"},
+          {290, 110, false, false, "HOST"},    {410, 380, false, false, "REPO"},
+          {800, 110, true, true, "CONTEXT"},   {920, 90, true, true, "OUT"},
+          {1020, 70, true, true, "SECS"},      {1100, 100, true, true, "COST"} };
+      static const int ROWS = (int)REQUESTS_MAX;
+      static Table table;
+      static std::string row_key[ROWS];
+      table_build(table, id(rq_table), cols, 8, ROWS, laid_out_width(id(rq_table)), id(font_web_head)->get_lv_font(),
+                  id(font_web_text)->get_lv_font(), id(font_web_mono)->get_lv_font(), [](int r) {
+                    if (row_key[r].empty()) return;
+                    luxtokens_ui::requests_read().detail_key = row_key[r];
+                    id(paint_requests).execute();
+                  });
+      const DetailPanel detail = {id(rq_detail), id(rq_detail_title), id(rq_detail_close), id(rq_detail_keys),
+                                  id(rq_detail_values), id(rq_detail_rule), id(rq_detail_list_h),
+                                  {id(rq_detail_list_0), id(rq_detail_list_1), id(rq_detail_list_2), id(rq_detail_list_3)} };
+
+      // The page and its dim text carry the theme's styles (style_definitions.yaml th_*).
+      detail_colours(detail, {colour(pal, "panel", 0x141920), colour(pal, "line", 0x222a33), text, dim});
+
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      live_paint(id(rq_live), live_marker(read.read_at, read.stale, tz_off), read.stale, colour(pal, "ok", 0x4fc08d), warn);
+
+      long long now = 0;
+      #ifndef USE_HOST
+      auto clock = id(ntp).now();
+      if (clock.is_valid()) now = (long long)clock.timestamp;
+      #endif
+      if (now == 0 && !iso_epoch(read.read_at, &now)) now = 0;
+
+      auto rows = ticker_rows(read.requests, tz_off);
+      bool none = rows.empty();
+      lv_obj_set_hidden(id(rq_empty), !none);
+      table_heads(table, !none, dim);
+      for (int r = 0; r < ROWS; r++) {
+        if ((size_t)r >= rows.size()) {
+          table_row(table, r, nullptr, nullptr);
+          row_key[r].clear();
+          continue;
+        }
+        const TickerRow &row = rows[r];
+        row_key[r] = request_key(read.requests[r]);
+        const std::string cells[8] = {row.time, row.model, row.host, row.repo, row.context, row.out, row.secs, row.cost};
+        // As the web page's classes: time, host and the counts dim; model in its family's colour.
+        const uint32_t colours[8] = {dim, m[row.model_colour], dim, text, dim, dim, dim, text};
+        table_row(table, r, cells, colours);
+      }
+      table_fit_rows(table, (int)std::min(rows.size(), (size_t)ROWS));
+
+      int open = read.detail_key.empty() ? -1 : find_request(read.requests, read.detail_key);
+      if (open < 0) {
+        read.detail_key.clear();
+        detail_hide(detail);
+      } else {
+        const Request &q = read.requests[open];
+        std::string title = "REQUEST · " + clip(host_short(q.host), 24) + " · " + clip(q.repo, 48);
+        std::string list[4];
+        detail_show(detail, title, request_detail(q, now, tz_off), nullptr, list);
+      }
+  - lvgl.update:

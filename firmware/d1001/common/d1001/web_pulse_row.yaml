@@ -1,0 +1,25 @@
+# One of TRENDS' pulse rows (this week, or this month so far, against the same days before): a
+# figure under each of the seven cards, in the cards' columns (the same pad_column), inset as the
+# cards' text is. paint_trends fills it.
+#
+#   - !include { file: web_pulse_row.yaml, vars: { row: 0 } }
+obj:
+  width: 100%
+  height: SIZE_CONTENT
+  bg_opa: TRANSP
+  border_width: 0
+  pad_all: 0
+  styles: flat
+  scrollable: false
+  layout:
+    type: FLEX
+    flex_flow: ROW
+    pad_column: 14
+  widgets:
+    - label: { id: "tr_pulse_${row}_0", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }
+    - label: { id: "tr_pulse_${row}_1", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }
+    - label: { id: "tr_pulse_${row}_2", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }
+    - label: { id: "tr_pulse_${row}_3", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }
+    - label: { id: "tr_pulse_${row}_4", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }
+    - label: { id: "tr_pulse_${row}_5", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }
+    - label: { id: "tr_pulse_${row}_6", text: "", width: 0, flex_grow: 1, pad_left: 14, long_mode: CLIP, text_font: font_web_head, recolor: true, styles: th_dim }

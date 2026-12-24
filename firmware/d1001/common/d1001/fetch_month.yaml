@@ -1,0 +1,37 @@
+# GET /api/v1/usage/trends?<MONTH_QUERY> (docs/API.md: thirty days of spend per day), read by
+# answers.h parse_month into month_read() (big_cards.h), then paint_cards. A failed read keeps the
+# last figures and marks them stale.
+id: fetch_month
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string url = id(api_base) + "/api/v1/usage/trends?" + MONTH_QUERY;
+      auto failed = [](const std::string &why) {
+        month_read().stale = true;
+        id(log_error).execute("usage_fetch_failed", why);
+      };
+      // Thirty days of bars, each part named, with a year's calendar, is under 128 KB.
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 131072, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            failed(res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          MonthRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_month(env, fresh);
+          });
+          if (!parsed) {
+            failed("unreadable answer");
+            return;
+          }
+          fresh.read_once = true;
+          month_read() = std::move(fresh);
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_cards).execute();
+      });

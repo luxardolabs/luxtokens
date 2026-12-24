@@ -1,0 +1,57 @@
+{% from "macros/ui.html" import display_option, theme_swatch, gear_icon, text_button %}
+{# The display settings menu, behind the gear in the top bar. It lives in the layout, outside the
+   panel htmx swaps every 30 s, so a refresh never closes it. app/static/js/display.js applies a
+   choice, remembers it in this browser and marks the chosen buttons. #}
+{% set themes = [
+  ("ember", "Ember"), ("fjord", "Fjord"), ("solar", "Solar"), ("velvet", "Velvet"),
+  ("forest", "Forest"), ("ocean", "Ocean"), ("sakura", "Sakura"), ("mono", "Mono"),
+  ("terminal", "Terminal"), ("contrast", "Contrast"), ("synthwave", "Synthwave"),
+  ("aurora", "Aurora"), ("sunset", "Sunset"), ("neon", "Neon"), ("candy", "Candy"),
+] %}
+<details class="settings">
+  <summary class="icon-button" title="Display settings" aria-label="Display settings">{{ gear_icon() }}</summary>
+  <div class="settings-menu" role="group" aria-label="Display settings">
+    <div class="settings-row">
+      <span class="settings-label">mode</span>
+      <div class="segmented">{{ display_option("mode", "system", "System") }}{{ display_option("mode", "light", "Light") }}{{ display_option("mode", "dark", "Dark") }}</div>
+    </div>
+    <div class="settings-label">theme</div>
+    <div class="swatches">{% for value, label in themes %}{{ theme_swatch(value, label) }}{% endfor %}</div>
+    <div class="settings-row">
+      <span class="settings-label">density</span>
+      <div class="segmented">{{ display_option("density", "compact", "Compact") }}{{ display_option("density", "comfortable", "Comfy") }}</div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">text</span>
+      <div class="segmented">{{ display_option("size", "s", "S") }}{{ display_option("size", "m", "M") }}{{ display_option("size", "l", "L") }}{{ display_option("size", "xl", "XL") }}</div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">font</span>
+      <div class="segmented">{{ display_option("font", "sans", "Sans") }}{{ display_option("font", "mono", "Mono") }}</div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">finish</span>
+      <div class="segmented">{{ display_option("finish", "auto", "Auto") }}{{ display_option("finish", "flat", "Flat") }}{{ display_option("finish", "glow", "Glow") }}</div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">motion</span>
+      <div class="segmented">{{ display_option("motion", "system", "System") }}{{ display_option("motion", "full", "Full") }}{{ display_option("motion", "reduced", "Reduced") }}</div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">clock</span>
+      <div class="segmented">{{ display_option("clock", "12h", "12h") }}{{ display_option("clock", "24h", "24h") }}</div>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">this page's sections</span>
+      {{ text_button("Reset order", "section-order-reset") }}
+    </div>
+    <div class="settings-foot">
+      {{ text_button("Surprise me", "display-shuffle") }}
+      {% if layout is defined %}<span class="flex gap-3"><a class="settings-link" href="{{ layout.docs }}">Docs</a><a class="settings-link" href="{{ layout.releases }}">Releases</a></span>{% endif %}
+      {{ text_button("Reset", "display-reset") }}
+    </div>
+    {# The running build (luxwx's nav.html footer): version and build time, the commit on hover,
+       each only when the image set it. #}
+    <p class="settings-build"{% if build.commit %} title="commit {{ build.commit }}"{% endif %}>v{{ build.version }}{% if build.built %} &middot; {{ build.built }}{% endif %}</p>
+  </div>
+</details>

@@ -1,0 +1,227 @@
+# The display panel (a tap on the top bar's gear, chrome.h, opens it; settings_open.yaml fills it): this
+# display's brightness and theme, changed here and saved to the server (settings_save, PATCH
+# /api/v1/devices/{id}/settings, docs/API.md), so Admin shows them and the next settings read keeps
+# them; and the way to the WiFi pop-up and the recent errors.
+#
+# - The slider sets the level of the hours it is let go in, the day's or the night's (settings_panel.h
+#   night_now): the backlight follows as it moves (settings_light), and the level is saved when it is
+#   let go, unless it is the level the server already has for those hours. Admin sets the night hours; the line
+#   under the slider names them.
+# - The pack and dark/light save at once; the palette the server answers with repaints every page.
+# - The line at the foot says whether the last change was saved.
+#
+# A card on a dimmed page as the other pop-ups (modal_wifi.yaml, modal_errors.yaml, DESIGN.md
+# "Colour"): the titles dim and uppercase, the fields and buttons outlined in the rule, the slider's
+# track in the rule and its fill and knob in the accent, the chosen scheme filled as a chosen button.
+obj:
+  id: settings_modal
+  hidden: true
+  align: CENTER
+  width: 1280
+  height: 800
+  bg_opa: 70%
+  bg_color: 0x000000
+  border_width: 0
+  radius: 0
+  pad_all: 0
+  widgets:
+    - obj:
+        id: settings_modal_card
+        align: CENTER
+        width: 1040
+        height: 580
+        pad_all: 0
+        scrollable: false
+        styles: th_card
+        widgets:
+          # ---------------- Title and close
+          - label: { text: "DISPLAY", align: TOP_LEFT, x: 36, y: 28, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+          - button:
+              align: TOP_RIGHT
+              x: -36
+              y: 18
+              width: SIZE_CONTENT
+              height: 40
+              pad_left: 14
+              pad_right: 14
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lvgl.widget.hide: settings_modal
+              widgets:
+                - label: { text: "close", align: CENTER, text_font: font_web_text, styles: th_dim }
+
+          # ---------------- Brightness: the hours' level, its figure, the slider, the schedule
+          - label: { id: settings_level_caption, text: "BRIGHTNESS BY DAY", align: TOP_LEFT, x: 36, y: 92, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+          - label: { id: settings_level_lbl, text: "", align: TOP_RIGHT, x: -36, y: 88, text_font: font_web_mono, styles: th_text }
+          - slider:
+              id: settings_level_slider
+              align: TOP_LEFT
+              x: 48
+              y: 144
+              width: 944
+              height: 20
+              min_value: 0
+              max_value: 100
+              value: 60
+              radius: 10
+              styles: th_rule
+              indicator:
+                radius: 10
+                styles: th_accent
+              knob:
+                radius: 16
+                pad_all: 8
+                styles: th_accent
+              on_value:
+                - lambda: |-
+                    lv_label_set_text(id(settings_level_lbl), luxtokens_ui::level_text((int)x).c_str());
+                - script.execute:
+                    id: settings_light
+                    level: !lambda return (int)x;
+                    keep: false
+              on_release:
+                - lambda: |-
+                    using namespace luxtokens_ui;
+                    DisplaySettings &s = display_settings();
+                    auto now = id(ntp).now();
+                    s.night_now = night_now(now.is_valid(), (long long)now.timestamp, s);
+                    lv_label_set_text(id(settings_level_caption), slider_caption(s.night_now));
+                    int level = held_level((int)lv_slider_get_value(id(settings_level_slider)));
+                    int &kept = s.night_now ? s.night : s.day;
+                    if (!level_to_save(s, level, kept)) {
+                      // A tap, or a drag back to where it was: the backlight back to those hours'
+                      // level, nothing to save.
+                      id(settings_light).execute(level, false);
+                      return;
+                    }
+                    kept = level;
+                    s.level_sent = true;
+                    lv_label_set_text(id(settings_schedule_lbl), schedule_text(s).c_str());
+                    id(settings_light).execute(level, true);
+                    id(settings_save).execute(brightness_body(s.night_now, level));
+          - label: { id: settings_schedule_lbl, text: "", align: TOP_LEFT, x: 36, y: 196, width: 968, long_mode: DOT, text_font: font_web_text, styles: th_dim }
+
+          # ---------------- Theme: the pack and the scheme
+          - label: { text: "THEME", align: TOP_LEFT, x: 36, y: 262, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+          - dropdown:
+              id: settings_pack_dd
+              align: TOP_LEFT
+              x: 36
+              y: 302
+              width: 608
+              height: 60
+              text_font: font_web_text
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              styles: [th_outline, th_text]
+              symbol: "↓"
+              options:
+                - "Ember"
+              dropdown_list:
+                text_font: font_web_text
+                border_width: 2
+                radius: 6
+                max_height: 420
+                styles: [th_panel, th_outline, th_text]
+                selected:
+                  styles: [th_accent, th_on_accent_text]
+              on_change:
+                - script.execute:
+                    id: settings_save
+                    body: !lambda |-
+                      using namespace luxtokens_ui;
+                      DisplaySettings &s = display_settings();
+                      uint32_t i = lv_dropdown_get_selected(id(settings_pack_dd)->obj);
+                      if (i < s.packs.size()) s.pack = s.packs[i];
+                      return theme_body(s.pack, s.scheme);
+          - button:
+              id: settings_dark_btn
+              align: TOP_LEFT
+              x: 664
+              y: 302
+              width: 162
+              height: 60
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lambda: |-
+                    luxtokens_ui::display_settings().scheme = "dark";
+                - script.execute: settings_fill
+                - script.execute:
+                    id: settings_save
+                    body: !lambda return luxtokens_ui::theme_body(luxtokens_ui::display_settings().pack, "dark");
+              widgets:
+                - label: { id: settings_dark_lbl, text: "dark", align: CENTER, text_font: font_web_text, styles: th_dim }
+          - button:
+              id: settings_light_btn
+              align: TOP_LEFT
+              x: 842
+              y: 302
+              width: 162
+              height: 60
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lambda: |-
+                    luxtokens_ui::display_settings().scheme = "light";
+                - script.execute: settings_fill
+                - script.execute:
+                    id: settings_save
+                    body: !lambda return luxtokens_ui::theme_body(luxtokens_ui::display_settings().pack, "light");
+              widgets:
+                - label: { id: settings_light_lbl, text: "light", align: CENTER, text_font: font_web_text, styles: th_dim }
+
+          # ---------------- The other pop-ups
+          - obj: { align: TOP_LEFT, x: 36, y: 398, width: 968, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+          - button:
+              align: TOP_LEFT
+              x: 36
+              y: 428
+              width: 476
+              height: 60
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lvgl.widget.hide: settings_modal
+                - script.execute: wifi_modal_scan_and_populate
+                - lambda: |-
+                    lv_label_set_text(id(wifi_modal_status_lbl), "");
+                    lv_obj_move_foreground(id(wifi_modal));
+                - lvgl.widget.show: wifi_modal
+              widgets:
+                - label: { text: "WiFi", align: CENTER, text_font: font_web_text, styles: th_text }
+          - button:
+              align: TOP_LEFT
+              x: 528
+              y: 428
+              width: 476
+              height: 60
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lvgl.widget.hide: settings_modal
+                - lambda: |-
+                    lv_obj_move_foreground(id(error_modal));
+                - lvgl.widget.show: error_modal
+              widgets:
+                - label: { text: "Recent errors", align: CENTER, text_font: font_web_text, styles: th_text }
+
+          # ---------------- Whether the last change was saved (settings_save)
+          - label: { id: settings_status_lbl, text: "", align: BOTTOM_LEFT, x: 36, y: -40, width: 968, long_mode: DOT, text_font: font_web_text, styles: th_dim }

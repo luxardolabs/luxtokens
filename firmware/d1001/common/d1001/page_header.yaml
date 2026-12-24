@@ -1,0 +1,185 @@
+# active_screen == 12 — HEADER: the web page's Today header at web density (app/templates/web/
+# partials/panel.html: the top row, the three stats, the 6 h spend chart and its caption, "main vs
+# subagent" and the footer's tokens and activity lines), every size the web page's ×1.7 (fonts.yaml).
+# The big-figure OVERVIEW (0) shows the same answer as a card across the room; this is the desk view.
+#
+# Ember dark until paint_header repaints from the palette GET /config sends.
+id: header_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: hd, title: "API-EQUIVALENT $", aside: "" } }
+
+  # The body: two sections and the footer down the page under the top bar, each as tall as its
+  # content but the first, whose spark takes the rest.
+  - obj:
+      id: hd_body
+      align: TOP_LEFT
+      x: 12
+      y: 60
+      width: 1256
+      height: 708
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 24
+      widgets:
+        # ── Today: the stats, the spark under them, its caption and legend; the spark takes the height
+        # the other sections leave ──────────────────────────────────────────────────────────────────
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 8
+            widgets:
+              # Stats: today, week, month, each the web page's stat (label over a mono figure).
+              - obj:
+                  id: hd_stats
+                  width: 100%
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: GRID
+                    grid_columns: [FR(1), FR(1), FR(1)]
+                    grid_rows: [CONTENT, CONTENT]
+                    pad_column: 10
+                    pad_row: 2
+                  widgets:
+                    - label: { id: hd_today_lbl, text: "TODAY", grid_cell_column_pos: 0, grid_cell_row_pos: 0, text_font: font_web_head, text_letter_space: 1, styles: th_dim }
+                    - label: { id: hd_week_lbl, text: "WEEK", grid_cell_column_pos: 1, grid_cell_row_pos: 0, text_font: font_web_head, text_letter_space: 1, styles: th_dim }
+                    - label: { id: hd_month_lbl, text: "MONTH", grid_cell_column_pos: 2, grid_cell_row_pos: 0, text_font: font_web_head, text_letter_space: 1, styles: th_dim }
+                    - label: { id: hd_today, text: "–", grid_cell_column_pos: 0, grid_cell_row_pos: 1, text_font: font_web_stat, text_color: 0xe8a54b }
+                    - label: { id: hd_week, text: "–", grid_cell_column_pos: 1, grid_cell_row_pos: 1, text_font: font_web_stat, text_color: 0xe8a54b }
+                    - label: { id: hd_month, text: "–", grid_cell_column_pos: 2, grid_cell_row_pos: 1, text_font: font_web_stat, text_color: 0xe8a54b }
+              # Spark: the last 6 h's spend per 5 minutes, stacked by model family (paint_header): an
+              # LVGL chart (area_chart.h) filling the height the page lays out.
+              - obj:
+                  id: hd_spark
+                  width: 100%
+                  height: 0
+                  flex_grow: 1
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+              # Its caption on the left, the model legend on the right.
+              - obj:
+                  width: 100%
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    flex_align_main: SPACE_BETWEEN
+                    flex_align_cross: START
+                  widgets:
+                    - label: { id: hd_spark_cap, text: "", text_font: font_web_text, styles: th_dim }
+                    - obj:
+                        id: hd_legend
+                        width: SIZE_CONTENT
+                        height: SIZE_CONTENT
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        styles: flat
+                        layout:
+                          type: FLEX
+                          flex_flow: ROW
+                          pad_column: 17
+                        widgets:
+                          - label: { id: hd_key_0, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+                          - label: { id: hd_key_1, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+                          - label: { id: hd_key_2, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+                          - label: { id: hd_key_3, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+                          - label: { id: hd_key_4, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+
+        # ── Main vs subagent: the web page's section (a rule above, h2 and aside, the bar, its legend)
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 12
+            widgets:
+              - obj: { id: hd_share_rule, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+              - obj:
+                  width: 100%
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    flex_align_main: SPACE_BETWEEN
+                    flex_align_cross: CENTER
+                  widgets:
+                    - label: { id: hd_share_h, text: "MAIN VS SUBAGENT", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: hd_share_aside, text: "today", text_font: font_web_head, styles: th_dim }
+              - obj:
+                  id: hd_share_track
+                  width: 100%
+                  height: 14
+                  border_width: 0
+                  pad_all: 0
+                  radius: 3
+                  clip_corner: true
+                  styles: [flat, th_rule]
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    pad_column: 0
+                  widgets:
+                    - obj: { id: hd_seg_0, height: 14, width: 0, bg_opa: COVER, bg_color: 0xe8a54b, border_width: 0, radius: 0, pad_all: 0, styles: flat }
+                    - obj: { id: hd_seg_1, height: 14, width: 0, bg_opa: COVER, bg_color: 0x6aa9e9, border_width: 0, radius: 0, pad_all: 0, styles: flat }
+                    - obj: { id: hd_seg_2, height: 14, width: 0, bg_opa: COVER, bg_color: 0xa58be0, border_width: 0, radius: 0, pad_all: 0, styles: flat }
+                    - obj: { id: hd_seg_3, height: 14, width: 0, bg_opa: COVER, bg_color: 0x7d8a98, border_width: 0, radius: 0, pad_all: 0, styles: flat }
+              - label: { id: hd_share_legend, text: "", text_font: font_web_text, recolor: true, styles: th_dim }
+
+        # ── Footer: today's tokens and activity, the web page's .foot ──────────────────────────────
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 12
+            widgets:
+              - obj: { id: hd_foot_rule, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+              - label: { id: hd_foot_tokens, text: "", text_font: font_web_text, styles: th_dim }
+              - label: { id: hd_foot_activity, text: "", text_font: font_web_text, styles: th_dim }

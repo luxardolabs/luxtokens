@@ -1,0 +1,111 @@
+# active_screen == 23 — MONTH (page id `month`), a big card: the month so far against the same days
+# last month, the month's run rate, the average and best of the last 30 days, and those days' spend
+# as bars, today's paler while it fills (big_cards.h; fetch_month reads GET /usage/trends). The
+# bars run edge to edge and down to the bottom.
+#
+# Ember dark until paint_cards repaints from the palette GET /config sends.
+id: month_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: mo, title: "THIS MONTH", aside: "" } }
+
+  # The body: the figures, then the last 30 days' bars taking the rest of the page.
+  - obj:
+      id: mo_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 16
+      widgets:
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 24
+            widgets:
+              # ── The month so far and its change ───────────────────────────────────────────────
+              - obj:
+                  width: 0
+                  flex_grow: 1
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: COLUMN
+                    pad_row: 4
+                  widgets:
+                    - label: { id: mo_month_lbl, text: "SO FAR", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: mo_month, text: "–", text_font: font_fig_xl, text_color: 0xe8a54b }
+                    - label: { id: mo_change, text: "", recolor: true, text_font: font_title, styles: th_dim }
+              # ── Run rate, day average, best day ───────────────────────────────────────────────
+              - obj:
+                  width: 448
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: COLUMN
+                    pad_row: 4
+                  widgets:
+                    - label: { id: mo_run_lbl, text: "RUN RATE", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: mo_run, text: "–", text_font: font_fig_md, styles: th_text }
+                    - label: { id: mo_avg_lbl, text: "DAY AVERAGE · 30 DAYS", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: mo_avg, text: "–", text_font: font_fig_md, styles: th_text }
+                    - label: { id: mo_best_lbl, text: "BEST DAY", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: mo_best, text: "–", text_font: font_fig_md, styles: th_text }
+
+        # ── The last 30 days, spend per day (paint_cards): its days and top value on one line above ─
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+              flex_align_cross: CENTER
+            widgets:
+              - label: { id: mo_bars_h, text: "LAST 30 DAYS", recolor: true, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+              - label: { id: mo_tick_top, text: "", text_font: font_web_mono, styles: th_dim }
+        # A paint area: an LVGL chart (lv_charts.h) that paint_cards makes in it, the bars filling it.
+        - obj:
+            id: mo_bars
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - label: { id: mo_empty, text: "no spend in the last 30 days", align: CENTER, hidden: true, text_font: font_web_text, styles: th_dim }

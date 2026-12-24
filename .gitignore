@@ -1,0 +1,64 @@
+
+# Claude Code hook session state (luxarch --emit hooks)
+.claude/.hooks-heartbeat
+.claude/.luxpm-ledger.json
+.claude/.luxpm-searched.json
+.claude/.luxpm-search-terms.json
+.claude/.luxpm-path-searches.json
+.claude/.luxpm-hold-notices.json
+.claude/.release-guides-read.json
+.claude/settings.json.bak
+.claude/.push-hold
+.claude/.session-commits.json
+.claude/hooks/__pycache__/
+.claude/worktrees/
+.claude/.*.lock
+.claude/.*.tmp
+.claude/.*.unreadable-*
+
+# Python / tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.venv/
+
+# Local env + secrets — never committed (the Influx token lives here)
+.env
+.env.dev
+.env.prod
+.env.smoke
+Makefile.local
+
+# Adversarial-audit run files (reproductions; one machine's local cache)
+/.adversarial-audit/
+
+# Claude Code hook session state (luxarch --emit hooks)
+.claude/.adversarial-rounds.json
+
+# D1001 firmware: local secrets and build output
+firmware/d1001/secrets.yaml
+firmware/d1001/.dev-device.key
+firmware/d1001/.dev-device.key.id
+firmware/d1001/.esphome/
+firmware/d1001/builds/
+firmware/d1001/screenshots/*-latest.png
+
+# macOS Finder metadata, written into any folder browsed over the share
+.DS_Store
+
+# The firmware image's build (make firmware-image), never committed: the image is pinned by digest.
+docker/firmware/d1001/
+
+# Node
+node_modules/
+# Built by the image's css stage (and `make css-watch` locally); never committed.
+app/static/css/app.css
+# package-lock.json is COMMITTED: the image's css stage runs `npm ci` from it, so a
+# fresh clone must carry it (FLEET-BUILD-DEPLOY-STANDARD, "Generated CSS and JS").
+
+# make screens: the rendered pages and their report
+.screens/

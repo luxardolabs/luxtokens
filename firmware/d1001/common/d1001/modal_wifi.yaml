@@ -1,0 +1,279 @@
+# The WiFi pop-up (SETUP's "Set up WiFi on this display", and the display panel's WiFi button,
+# modal_settings.yaml): a dropdown of the
+# scanned networks and "Other (hidden)…", which shows a typed-SSID field; the password with its
+# show/hide button; the keyboard; and Connect. wifi_modal_scan_and_populate fills the dropdown from
+# the scan cache (kept across reads, set_keep_scan_results(true) at boot); "rescan" runs a passive
+# scan; Connect saves the network and restarts on it once wifi_modal_test_connection has joined it.
+#
+# A card on a dimmed page as the usage screens' detail panel (web_detail.yaml), in the theme's styles
+# (style_definitions.yaml): the title dim and uppercase, the fields and buttons outlined in the rule
+# (th_outline) as the web page's outlined fields and toggles, Connect filled in the accent as a
+# chosen button, the keys in the rule colour (th_rule), the mode keys outlined. The keyboard keeps LVGL's Montserrat, the one
+# font with its key symbols (backspace, enter, the mode keys).
+obj:
+  id: wifi_modal
+  hidden: true
+  align: CENTER
+  width: 1280
+  height: 800
+  bg_opa: 70%
+  bg_color: 0x000000
+  border_width: 0
+  radius: 0
+  pad_all: 0
+  widgets:
+    - obj:
+        id: wifi_modal_card
+        align: CENTER
+        width: 1040
+        height: 740
+        pad_all: 0
+        scrollable: false
+        styles: th_card
+        widgets:
+          # ---------------- Title, rescan and close
+          - label: { text: "WIFI", align: TOP_LEFT, x: 36, y: 28, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+          - button:
+              id: wifi_modal_rescan_btn
+              align: TOP_RIGHT
+              x: -132
+              y: 18
+              width: SIZE_CONTENT
+              height: 40
+              pad_left: 14
+              pad_right: 14
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - script.execute: wifi_modal_force_rescan
+              widgets:
+                - label: { text: "rescan", align: CENTER, text_font: font_web_text, styles: th_dim }
+          - button:
+              id: wifi_modal_close_btn
+              align: TOP_RIGHT
+              x: -36
+              y: 18
+              width: SIZE_CONTENT
+              height: 40
+              pad_left: 14
+              pad_right: 14
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lvgl.widget.hide: wifi_modal
+              widgets:
+                - label: { text: "close", align: CENTER, text_font: font_web_text, styles: th_dim }
+
+          # ---------------- Network dropdown
+          - dropdown:
+              id: wifi_modal_ssid_dd
+              align: TOP_LEFT
+              x: 36
+              y: 76
+              width: 968
+              height: 60
+              text_font: font_web_text
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              styles: [th_outline, th_text]
+              # Placeholder; wifi_modal_scan_and_populate overwrites with
+              # live results (sorted by RSSI, deduped) + "Other (hidden)…".
+              # The arrow from the web font (it has ↓; LVGL's own symbol is in Montserrat only).
+              symbol: "\u2193"
+              options:
+                - "Scanning... (tap rescan)"
+              dropdown_list:
+                text_font: font_web_text
+                border_width: 2
+                radius: 6
+                styles: [th_panel, th_outline, th_text]
+                selected:
+                  styles: [th_accent, th_on_accent_text]
+              on_change:
+                # Show / hide the typed-SSID textarea based on whether the
+                # user picked the "Other (hidden)…" entry. Raw SSIDs from
+                # the scan are stored in id(wifi_modal_scan_ssids); the
+                # "Other" entry is appended at index == size().
+                - if:
+                    condition:
+                      lambda: |-
+                        uint16_t idx = lv_dropdown_get_selected(id(wifi_modal_ssid_dd)->obj);
+                        return idx == id(wifi_modal_scan_ssids).size();
+                    then:
+                      - lvgl.widget.show: wifi_modal_ssid_ta
+                    else:
+                      - lvgl.widget.hide: wifi_modal_ssid_ta
+
+          # ---------------- Hidden-SSID textarea (shown only when Other picked)
+          - textarea:
+              id: wifi_modal_ssid_ta
+              hidden: true
+              align: TOP_LEFT
+              x: 36
+              y: 146
+              width: 968
+              height: 60
+              one_line: true
+              max_length: 32
+              placeholder_text: "Hidden SSID"
+              text_font: font_web_text
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              pad_all: 14
+              styles: [th_outline, th_text]
+              textarea_placeholder:
+                styles: th_dim
+              cursor:
+                styles: th_accent
+              on_focus:
+                - lvgl.keyboard.update:
+                    id: wifi_modal_kbd
+                    mode: text_lower
+                    textarea: wifi_modal_ssid_ta
+
+          # ---------------- Password textarea + show/hide toggle
+          - textarea:
+              id: wifi_modal_psk_ta
+              align: TOP_LEFT
+              x: 36
+              y: 216
+              width: 848
+              height: 60
+              one_line: true
+              password_mode: true
+              max_length: 64
+              placeholder_text: "Password"
+              text_font: font_web_text
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              pad_all: 14
+              styles: [th_outline, th_text]
+              textarea_placeholder:
+                styles: th_dim
+              cursor:
+                styles: th_accent
+              on_focus:
+                - lvgl.keyboard.update:
+                    id: wifi_modal_kbd
+                    mode: text_lower
+                    textarea: wifi_modal_psk_ta
+          # show / hide: toggles password_mode on the textarea so the password typed can be checked,
+          # as the setup portal's eye button.
+          - button:
+              id: wifi_modal_psk_eye_btn
+              align: TOP_LEFT
+              x: 894
+              y: 216
+              width: 110
+              height: 60
+              bg_opa: TRANSP
+              border_width: 2
+              radius: 6
+              shadow_width: 0
+              styles: th_outline
+              on_click:
+                - lambda: |-
+                    bool currently_hidden =
+                        lv_textarea_get_password_mode(id(wifi_modal_psk_ta));
+                    lv_textarea_set_password_mode(id(wifi_modal_psk_ta),
+                                                  !currently_hidden);
+                    lv_label_set_text(id(wifi_modal_psk_eye_lbl),
+                                      currently_hidden ? "hide" : "show");
+              widgets:
+                - label:
+                    id: wifi_modal_psk_eye_lbl
+                    align: CENTER
+                    text: "show"
+                    text_font: font_web_text
+                    styles: th_dim
+
+          # ---------------- Keyboard
+          - keyboard:
+              id: wifi_modal_kbd
+              align: TOP_LEFT
+              x: 36
+              y: 290
+              width: 968
+              height: 336
+              mode: text_lower
+              text_font: montserrat_24
+              textarea: wifi_modal_psk_ta
+              bg_opa: TRANSP
+              border_width: 0
+              pad_all: 0
+              # The letter keys filled in the rule colour; the mode keys (1#, ABC, backspace, enter,
+              # the arrows) LVGL marks checked: outlined, as the web page's toggles.
+              items:
+                border_width: 0
+                radius: 6
+                shadow_width: 0
+                styles: [th_rule, th_text]
+                checked:
+                  bg_opa: TRANSP
+                  border_width: 2
+                  styles: [th_outline, th_dim]
+
+          # ---------------- Status line (between the keyboard and Connect)
+          # Set by wifi_modal_test_connection: "Testing connection...", "Couldn't connect - check
+          # password" and the like. Empty by default.
+          - label:
+              id: wifi_modal_status_lbl
+              text: ""
+              align: BOTTOM_MID
+              y: -84
+              text_font: font_web_text
+              styles: th_warn_text
+
+          # ---------------- Connect, filled in the accent as a chosen button
+          - button:
+              id: wifi_modal_connect_btn
+              align: BOTTOM_MID
+              y: -24
+              width: 968
+              height: 52
+              radius: 6
+              shadow_width: 0
+              styles: th_accent
+              on_click:
+                - lambda: |-
+                    // Resolve SSID: index < size() → from scan list;
+                    // index == size() → from typed textarea (Other/hidden).
+                    uint16_t idx = lv_dropdown_get_selected(id(wifi_modal_ssid_dd)->obj);
+                    auto& raw_ssids = id(wifi_modal_scan_ssids);
+                    std::string ssid;
+                    if (idx < raw_ssids.size()) {
+                      ssid = raw_ssids[idx];
+                    } else {
+                      ssid = lv_textarea_get_text(id(wifi_modal_ssid_ta));
+                    }
+                    std::string psk = lv_textarea_get_text(id(wifi_modal_psk_ta));
+
+                    if (ssid.empty() || ssid.length() > 32) {
+                      lv_label_set_text(id(wifi_modal_status_lbl),
+                                        "Pick a network or enter a hidden SSID");
+                      return;
+                    }
+                    if (psk.length() > 64) {
+                      lv_label_set_text(id(wifi_modal_status_lbl), "A password has at most 64 characters");
+                      return;
+                    }
+
+                    // Stash creds in globals; the test script reads them.
+                    // Don't run the verify-and-save inline here — the
+                    // 25s poll loop has to use ESPHome `delay:` actions
+                    // (which yield the main loop) instead of vTaskDelay
+                    // (which trips the task watchdog after ~5s).
+                    id(wifi_test_new_ssid) = ssid;
+                    id(wifi_test_new_psk)  = psk;
+                - script.execute: wifi_modal_test_connection
+              widgets:
+                - label: { text: "Connect", align: CENTER, text_font: font_web_h, styles: th_on_accent_text }

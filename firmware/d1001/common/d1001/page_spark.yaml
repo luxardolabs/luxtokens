@@ -1,0 +1,121 @@
+# active_screen == 21 — SPARK (page id `spark`), a big card: the last 6 h's spend per 5 minutes,
+# stacked by model family, filling the screen, with the rate now and the 6 h's total in large type
+# (big_cards.h). It shows GET /usage/overview's answer, as the HEADER's chart does.
+#
+# Ember dark until paint_cards repaints from the palette GET /config sends.
+id: spark_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: sp, title: "LAST 6 HOURS", aside: "spend per 5 min, by model" } }
+
+  # The body: the figures, the legend, and the chart taking the rest of the page.
+  - obj:
+      id: sp_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 12
+      widgets:
+        # ── The rate now (left) and the 6 h's total (right) ───────────────────────────────────────
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+            widgets:
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: COLUMN
+                    pad_row: 0
+                  widgets:
+                    - label: { id: sp_rate_lbl, text: "NOW", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: sp_rate, text: "–", text_font: font_fig_xl, text_color: 0xe8a54b }
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: COLUMN
+                    flex_align_cross: END
+                    pad_row: 0
+                  widgets:
+                    - label: { id: sp_total_lbl, text: "6 HOURS", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: sp_total, text: "–", text_font: font_fig_xl, styles: th_text }
+
+        # ── The legend: one key per family, in its colour, with its 6 h's spend; or the line saying
+        # there is none ───────────────────────────────────────────────────────────────────────────
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 36
+            widgets:
+              - obj:
+                  id: sp_legend
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    pad_column: 36
+                  widgets:
+                    - label: { id: sp_key_0, text: "", recolor: true, text_font: font_label, styles: th_dim }
+                    - label: { id: sp_key_1, text: "", recolor: true, text_font: font_label, styles: th_dim }
+                    - label: { id: sp_key_2, text: "", recolor: true, text_font: font_label, styles: th_dim }
+                    - label: { id: sp_key_3, text: "", recolor: true, text_font: font_label, styles: th_dim }
+                    - label: { id: sp_key_4, text: "", recolor: true, text_font: font_label, styles: th_dim }
+              - label: { id: sp_empty, text: "no spend in the last 6 hours", hidden: true, text_font: font_label, styles: th_dim }
+
+        # ── The chart (paint_cards), edge to edge and down to the bottom: an LVGL chart (area_chart.h)
+        # filling the height the page lays out ───────────────────────────────────────────────────
+        - obj:
+            id: sp_spark
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false

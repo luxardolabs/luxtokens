@@ -1,0 +1,223 @@
+# Paint HOSTS (page_hosts.yaml) from hosts_read() (fetch_hosts fills it) and the palette: the web
+# page's span and sort buttons and each host's show/hide button (the chosen ones filled), its
+# legend, and a row per shown host in the sort's order with its CPU and memory charts over the
+# span ending at the read's time, in the web page's band colours (cpu user seg-1, system seg-2,
+# iowait warn; memory used m-3, cache seg-3 at .6 over the track, swap a dashed m-4 line).
+id: paint_hosts
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      uint32_t painted_at = millis();
+      const HostsRead &read = hosts_read();
+      const std::string &pal = id(palette_json);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t track = colour(pal, "track", line);
+      uint32_t user_c = colour(pal, "seg-1", 0xe8a54b), system_c = colour(pal, "seg-2", 0x6aa9e9);
+      uint32_t used_c = colour(pal, "m-3", 0x9be08b), cache_c = colour(pal, "seg-3", 0xa58be0);
+      uint32_t swap_c = colour(pal, "m-4", 0xc670c0);
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+
+      // The page and its dim text carry the theme's styles (style_definitions.yaml th_*).
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      live_paint(id(hs_live), live_marker(read.read_at, read.stale, tz_off), read.stale, colour(pal, "ok", 0x4fc08d), warn);
+      std::string aside = "cpu · mem, last " + read.span + (read.loading ? " · reading " + read.asked_span + "…" : "");
+      lv_label_set_text(id(hs_aside), aside.c_str());
+
+      // The buttons: the asked span, the sort and each shown host filled as .on (theme_styles.h
+      // paint_choice).
+      const ThemeColours tc = theme_colours(pal);
+      auto choice = [&](lv_obj_t *button, lv_obj_t *label, bool on) { paint_choice(button, label, on, tc); };
+      lv_obj_t *span_b[5] = {id(hs_span_0), id(hs_span_1), id(hs_span_2), id(hs_span_3), id(hs_span_4)};
+      lv_obj_t *span_l[5] = {id(hs_span_0_lbl), id(hs_span_1_lbl), id(hs_span_2_lbl), id(hs_span_3_lbl), id(hs_span_4_lbl)};
+      for (int i = 0; i < 5; i++) choice(span_b[i], span_l[i], host_span(read.asked_span) == HOST_SPANS[i]);
+      lv_obj_t *sort_b[3] = {id(hs_sort_0), id(hs_sort_1), id(hs_sort_2)};
+      lv_obj_t *sort_l[3] = {id(hs_sort_0_lbl), id(hs_sort_1_lbl), id(hs_sort_2_lbl)};
+      for (int i = 0; i < 3; i++) choice(sort_b[i], sort_l[i], host_sort(read.sort) == HOST_SORTS[i]);
+
+      // Each host's show/hide button, in name order, filled while its charts show: a pool of
+      // HOSTS_MAX made once. A tap hides or shows that host, kept in flash (hidden_hosts).
+      static lv_obj_t *toggle_b[HOSTS_MAX];
+      static lv_obj_t *toggle_l[HOSTS_MAX];
+      static std::string toggle_name[HOSTS_MAX];
+      static bool built = false;
+      if (!built) {
+        built = true;
+        #ifndef USE_HOST
+        hosts_read().hidden = hidden_from_csv(luxwx_nvs::read_string("hidden_hosts"));
+        #endif
+        lv_obj_set_flex_flow(id(hs_toggles), LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(id(hs_toggles), 6, 0);
+        for (size_t i = 0; i < HOSTS_MAX; i++) {
+          lv_obj_t *b = lv_button_create(id(hs_toggles));
+          lv_obj_set_height(b, 40);
+          lv_obj_set_style_pad_hor(b, 12, 0);
+          lv_obj_set_style_pad_ver(b, 0, 0);
+          lv_obj_set_style_border_width(b, 2, 0);
+          lv_obj_set_style_radius(b, 6, 0);
+          lv_obj_set_style_shadow_width(b, 0, 0);
+          lv_obj_t *l = lv_label_create(b);
+          lv_obj_set_style_text_font(l, id(font_web_text)->get_lv_font(), 0);
+          lv_obj_center(l);
+          lv_obj_add_event_cb(b, [](lv_event_t *e) {
+            size_t i = (size_t)(intptr_t)lv_event_get_user_data(e);
+            if (toggle_name[i].empty()) return;
+            auto &r = luxtokens_ui::hosts_read();
+            luxtokens_ui::toggle_hidden(r.hidden, toggle_name[i]);
+            #ifndef USE_HOST
+            luxwx_nvs::write_string("hidden_hosts", luxtokens_ui::hidden_csv(r.hidden));
+            #endif
+            id(paint_hosts).execute();
+          }, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+          toggle_b[i] = b;
+          toggle_l[i] = l;
+        }
+      }
+      std::vector<std::string> host_buttons = host_names(read.hosts);
+      for (size_t i = 0; i < HOSTS_MAX; i++) {
+        if (i >= host_buttons.size()) {
+          lv_obj_set_hidden(toggle_b[i], true);
+          toggle_name[i].clear();
+          continue;
+        }
+        toggle_name[i] = host_buttons[i];
+        lv_label_set_text(toggle_l[i], clip(host_buttons[i], 10).c_str());
+        lv_obj_set_hidden(toggle_b[i], false);
+        choice(toggle_b[i], toggle_l[i], !is_hidden(read.hidden, host_buttons[i]));
+      }
+
+      // The legend, as the web page's: each group's name dim, each key's swatch in its band's colour.
+      auto key = [&](uint32_t c, const char *name) { return coloured(c, "■") + " " + coloured(text, name); };
+      std::string cpu_legend = "cpu   " + key(user_c, "user") + "   " + key(system_c, "system") + "   " + key(warn, "iowait");
+      std::string mem_legend = "mem   " + key(used_c, "used") + "   " + key(mix_rgb(cache_c, track, 0.6), "cache") + "   " +
+                               key(swap_c, "swap");
+      lv_label_set_text(id(hs_legend_cpu), cpu_legend.c_str());
+      lv_label_set_text(id(hs_legend_mem), mem_legend.c_str());
+
+      lv_obj_t *rows[9] = {id(hs_row_0), id(hs_row_1), id(hs_row_2), id(hs_row_3), id(hs_row_4),
+                           id(hs_row_5), id(hs_row_6), id(hs_row_7), id(hs_row_8)};
+      lv_obj_t *names[9] = {id(hs_name_0), id(hs_name_1), id(hs_name_2), id(hs_name_3), id(hs_name_4),
+                            id(hs_name_5), id(hs_name_6), id(hs_name_7), id(hs_name_8)};
+      lv_obj_t *cpu_l[9] = {id(hs_cpu_0), id(hs_cpu_1), id(hs_cpu_2), id(hs_cpu_3), id(hs_cpu_4),
+                            id(hs_cpu_5), id(hs_cpu_6), id(hs_cpu_7), id(hs_cpu_8)};
+      lv_obj_t *cpu_c[9] = {id(hs_cpuc_0), id(hs_cpuc_1), id(hs_cpuc_2), id(hs_cpuc_3), id(hs_cpuc_4),
+                            id(hs_cpuc_5), id(hs_cpuc_6), id(hs_cpuc_7), id(hs_cpuc_8)};
+      lv_obj_t *mem_l[9] = {id(hs_mem_0), id(hs_mem_1), id(hs_mem_2), id(hs_mem_3), id(hs_mem_4),
+                            id(hs_mem_5), id(hs_mem_6), id(hs_mem_7), id(hs_mem_8)};
+      lv_obj_t *mem_c[9] = {id(hs_memc_0), id(hs_memc_1), id(hs_memc_2), id(hs_memc_3), id(hs_memc_4),
+                            id(hs_memc_5), id(hs_memc_6), id(hs_memc_7), id(hs_memc_8)};
+
+      long long end = 0;
+      bool timed = iso_epoch(read.read_at, &end);
+      long long span = span_seconds(read.span);
+      // The shown hosts in the sort's order; a hidden one leaves its row to the next.
+      std::vector<Host> hosts;
+      for (const Host &h : read.hosts) {
+        if (!is_hidden(read.hidden, host_short(h.host))) hosts.push_back(h);
+      }
+      sort_hosts(hosts, host_sort(read.sort));
+      if (hosts.empty()) {
+        lv_label_set_text(id(hs_empty), read.hosts.empty() ? "no host has sent figures yet" : "every host is hidden");
+        lv_obj_set_hidden(id(hs_empty), false);
+      } else {
+        lv_obj_set_hidden(id(hs_empty), true);
+      }
+      // The last row says how many hosts the page leaves off, when it cannot show them all.
+      size_t total = hosts.size() + read.dropped;
+      size_t shown = total > HOSTS_MAX ? HOSTS_MAX - 1 : hosts.size();
+      size_t left = total - shown;
+      // The rows share hs_rows' height as the page lays it out: each row a line of figures over its
+      // charts, the charts as tall as the row's share allows (host_row_layout).
+      HostRowLayout lay = host_row_layout(shown + (left > 0 ? 1 : 0), 0, laid_out_height(id(hs_rows)), 28, HOST_CHART_MAX_H);
+      // The columns: the names as wide as the longest shown, the two charts sharing the rest
+      // (host_columns); the legends over their charts.
+      int longest = 0;
+      for (size_t r = 0; r < shown; r++) {
+        longest = std::max(longest, (int)text_width(names[0], host_short(hosts[r].host)));
+      }
+      HostColumns col = host_columns(longest, laid_out_width(id(hs_rows)));
+      lv_obj_set_x(id(hs_legend_cpu), col.cpu_x);
+      lv_obj_set_x(id(hs_legend_mem), col.mem_x);
+      for (size_t r = 0; r < HOSTS_MAX; r++) {
+        lv_obj_set_pos(rows[r], 0, lay.top + (int)r * lay.pitch);
+        lv_obj_set_height(rows[r], lay.pitch);
+        lv_obj_set_y(names[r], 28 + (lay.chart_h - 24) / 2);
+        lv_obj_set_width(names[r], col.name_w);
+        lv_obj_set_x(cpu_l[r], col.cpu_x);
+        lv_obj_set_x(cpu_c[r], col.cpu_x);
+        lv_obj_set_x(mem_l[r], col.mem_x);
+        lv_obj_set_x(mem_c[r], col.mem_x);
+        for (lv_obj_t *o : {cpu_l[r], cpu_c[r], mem_l[r], mem_c[r]}) lv_obj_set_width(o, col.chart_w);
+        // Each chart on its track, the track whole from the first frame (only the data fills in).
+        for (lv_obj_t *o : {cpu_c[r], mem_c[r]}) {
+          lv_obj_set_height(o, lay.chart_h);
+          lv_obj_set_style_bg_color(o, lv_color_hex(track), 0);
+          lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+        }
+        if (r < shown) {
+          const Host &h = hosts[r];
+          lv_obj_set_hidden(rows[r], false);
+          for (lv_obj_t *o : {names[r], cpu_l[r], mem_l[r]}) one_line(o);
+          lv_label_set_text(names[r], host_short(h.host).c_str());
+          paint(names[r], text);
+          std::string cpu = "cpu " + latest_total(h.cpu, 3) + " " + coloured(dim, cores_label(h.cores));
+          std::string size = gib_label(h.mem_used_bytes, h.mem_total_bytes);
+          if (!h.swap.empty()) size += (size.empty() ? "" : " · ") + std::string("swap ") + latest_pct(h.swap);
+          std::string mem = "mem " + latest_pct(h.mem[0]) + " " + coloured(dim, size);
+          lv_label_set_text(cpu_l[r], cpu.c_str());
+          lv_label_set_text(mem_l[r], mem.c_str());
+          paint(cpu_l[r], text);
+          paint(mem_l[r], text);
+          lv_obj_set_hidden(cpu_c[r], false);
+          lv_obj_set_hidden(mem_c[r], false);
+        } else if (r == shown && left > 0) {
+          lv_obj_set_hidden(rows[r], false);
+          std::string more = "+" + std::to_string(left) + (left == 1 ? " more host" : " more hosts");
+          lv_label_set_text(names[r], "");
+          lv_label_set_text(cpu_l[r], more.c_str());
+          paint(cpu_l[r], dim);
+          lv_label_set_text(mem_l[r], "");
+          lv_obj_set_hidden(cpu_c[r], true);
+          lv_obj_set_hidden(mem_c[r], true);
+        } else {
+          lv_obj_set_hidden(rows[r], true);
+        }
+      }
+      // One layout for every row's new size (each chart's width is read from it), then the charts:
+      // LVGL charts (area_chart.h), made once a row.
+      static AreaChart *cpu_a[HOSTS_MAX] = {};
+      static AreaChart *mem_a[HOSTS_MAX] = {};
+      uint32_t laid_at = millis();
+      lv_obj_update_layout(id(hs_rows));
+      uint32_t charts_at = millis();
+      for (size_t r = 0; r < shown; r++) {
+        const Host &h = hosts[r];
+        if (cpu_a[r] == nullptr) cpu_a[r] = area_make(cpu_c[r], 3);
+        if (mem_a[r] == nullptr) mem_a[r] = area_make(mem_c[r], 2);
+        size_t cn = area_points(lv_obj_get_content_width(cpu_c[r]), AREA_HOST_PX);
+        size_t mn = area_points(lv_obj_get_content_width(mem_c[r]), AREA_HOST_PX);
+        if (timed) {
+          area_paint(cpu_a[r], area_from_tops(host_tops(h.cpu, 3, end, span, (int)cn, AREA_LEVELS_H)),
+                     {user_c, system_c, warn}, false, track, chart_glow());
+          auto swap = area_line(host_line(h.swap, end, span, (int)mn, AREA_LEVELS_H));
+          area_paint(mem_a[r], area_from_tops(host_tops(h.mem, 2, end, span, (int)mn, AREA_LEVELS_H)),
+                     {used_c, mix_rgb(cache_c, track, 0.6)}, false, track, chart_glow(), &swap, swap_c);
+        } else {
+          area_paint(cpu_a[r], {}, {}, false, track, 0);
+          area_paint(mem_a[r], {}, {}, false, track, 0);
+        }
+        area_fill_in(cpu_a[r], (uint32_t)r);
+        area_fill_in(mem_a[r], (uint32_t)r);
+      }
+      // Where a paint's time goes, for the device's log.
+      ESP_LOGD("hosts", "paint: rows %u ms, layout %u ms, charts %u ms", (unsigned) (laid_at - painted_at),
+               (unsigned) (charts_at - laid_at), (unsigned) (millis() - charts_at));
+  - lvgl.update:

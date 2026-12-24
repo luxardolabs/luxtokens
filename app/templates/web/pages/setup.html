@@ -1,0 +1,14 @@
+{# The first admin's setup: only while there are no users (FLEET-ADMIN-BOOTSTRAP-STANDARD); the
+   form is the emitted partial, in the same card as the sign-in (docs/DESIGN.md §10). #}
+{% extends "layouts/auth.html" %}
+{% from "macros/cards.html" import section_card %}
+{% block title %}Set up{% endblock %}
+{% block content %}
+<div class="single-card">
+{% call(part) section_card("Set up", "the first admin of this server", "user") %}
+  {% if part == 'body' %}
+  <div class="p-4">{% include "partials/admin_setup_form.html" %}</div>
+  {% endif %}
+{% endcall %}
+</div>
+{% endblock %}

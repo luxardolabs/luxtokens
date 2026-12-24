@@ -1,0 +1,38 @@
+# active_screen == 22 — NOW (page id `now`), a big card: four figures across the room, a full-width
+# row each, the label and its note on the left, the figure as large as the row holds on the right.
+# Sessions active and the fullest context (GET /usage/sessions); today's spend and the rate (GET
+# /usage/overview). The context turns red past the web page's context_hot (big_cards.h).
+#
+# Ember dark until paint_cards repaints from the palette GET /config sends.
+id: now_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: nw, title: "RIGHT NOW", aside: "last 5 min" } }
+
+  # The body: four rows of equal height, a rule between them, edge to edge.
+  - obj:
+      id: nw_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 0
+      widgets:
+        - !include { file: web_now_row.yaml, vars: { prefix: nw_sessions, label: "SESSIONS ACTIVE", note_id: nw_sessions_note, note: "", note_hidden: "true", figure_color: "0xd6dde5" } }
+        - obj: { id: nw_rule_0, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+        - !include { file: web_now_row.yaml, vars: { prefix: nw_today, label: "TODAY", note_id: nw_today_note, note: "", note_hidden: "true", figure_color: "0xe8a54b" } }
+        - obj: { id: nw_rule_1, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+        - !include { file: web_now_row.yaml, vars: { prefix: nw_rate, label: "RATE", note_id: nw_rate_cap, note: "spent in the last hour", note_hidden: "false", figure_color: "0xe8a54b" } }
+        - obj: { id: nw_rule_2, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+        - !include { file: web_now_row.yaml, vars: { prefix: nw_ctx, label: "FULLEST CONTEXT", note_id: nw_ctx_where, note: "", note_hidden: "false", figure_color: "0xd6dde5" } }

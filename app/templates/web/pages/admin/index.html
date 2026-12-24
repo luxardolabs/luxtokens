@@ -1,0 +1,68 @@
+{# The Displays tab (luxwx's device list): how many displays are online, then one row each with
+   its playlist, state, WiFi signal, firmware and last call, its page and its Edit. #}
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header %}
+{% from "macros/cards.html" import section_card, stat_card_compact, icon_box, empty_state %}
+{% from "macros/tables.html" import data_table, table_row, th, th_right, td %}
+{% from "macros/badges.html" import badge %}
+{% from "macros/buttons.html" import button %}
+{% block title %}Displays{% endblock %}
+{% block content %}
+<div class="page">
+{{ page_header("displays", "your desk displays") }}
+{% if claimed_notice %}
+<p role="status" class="notice">{{ claimed_notice }}</p>
+{% endif %}
+{% if deleted %}
+<p role="status" class="notice">Deleted. If the display is still on, it registers again as a new display.</p>
+{% endif %}
+
+<div class="tiles grid grid-cols-3 gap-3">
+    {{ stat_card_compact("Displays", summary.total, "tv", "brand") }}
+    {{ stat_card_compact("Online", summary.online, "check-circle", "success") }}
+    {{ stat_card_compact("Offline", summary.offline, "exclamation-triangle", "danger" if summary.offline else "neutral") }}
+</div>
+
+{% call(part) section_card("Displays", (devices | length) ~ " display" ~ ("" if devices | length == 1 else "s"), "tv") %}
+    {% if part == 'actions' %}
+    {{ button("Claim", href=claim_url, variant="secondary", size="sm", icon_left="qr-code") }}
+    {{ button("Install", href=install_url, size="sm", icon_left="plus") }}
+    {% elif part == 'body' %}
+    {% if devices %}
+    {% call data_table(wrapper_class="overflow-x-auto") %}
+        <thead><tr>{{ th("Display") }}{{ th("Playlist") }}{{ th("Status") }}{{ th("Signal") }}{{ th("Firmware") }}{{ th("Last seen") }}{{ th_right("") }}</tr></thead>
+        <tbody>
+        {% for d in devices %}
+        {% call table_row(loop.index) %}
+            {% call td() %}
+            <a href="{{ d.url }}" class="flex items-center gap-3 no-underline">
+                {{ icon_box("tv", "brand", "sm") }}
+                <span>
+                    <span class="block text-sm font-medium text-white">{{ d.name }}</span>
+                </span>
+            </a>
+            {% endcall %}
+            {% call td() %}{{ d.playlist }}{% endcall %}
+            {% call td() %}{{ badge(d.status.label, d.status.badge) }}{% endcall %}
+            {% call td() %}{{ badge(d.wifi, "default" if d.wifi_color == "neutral" else d.wifi_color) }}{% endcall %}
+            {% call td(class="font-mono text-xs") %}{{ d.firmware }}{% endcall %}
+            {% call td() %}{% if d.last_seen_at %}{{ d.last_seen_at | timeago }}{% else %}<span class="text-neutral-400">never</span>{% endif %}{% endcall %}
+            {% call td(align="right") %}
+            <span class="inline-flex gap-2">
+                {{ button("", variant="icon-square-primary", href=d.url, icon_left="eye", title="View " ~ d.name) }}
+                {{ button("", variant="icon-square-primary", href=d.edit_url, icon_left="pencil-square", title="Edit " ~ d.name) }}
+            </span>
+            {% endcall %}
+        {% endcall %}
+        {% endfor %}
+        </tbody>
+    {% endcall %}
+    {% else %}
+    {% call empty_state("No displays yet", "Install the firmware on a D1001 over USB, then claim it with the code it shows.", "tv") %}
+    <div class="mt-6 flex justify-center gap-2">{{ button("Install a display", href=install_url, icon_left="plus") }}</div>
+    {% endcall %}
+    {% endif %}
+    {% endif %}
+{% endcall %}
+</div>
+{% endblock %}

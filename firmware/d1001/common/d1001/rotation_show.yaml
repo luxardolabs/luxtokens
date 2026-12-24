@@ -1,0 +1,120 @@
+# Show rotation slot `slot` (rotation.h): close the details the page leaving had open, switch to the
+# slot's screen and paint it from what was last read, light its page dot and start the countdown
+# line again (chrome.h), draw the page whole once, its entry animations held at their start, then
+# read its route off the loop (usage_worker.h) and start the animations (motion.h motion_flush) once
+# the answer is painted: an animation started before the first frame would lose its time, and one
+# started before the answer would move the old figures.
+id: rotation_show
+mode: restart
+parameters:
+  slot: int
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      Rotation &r = rotation();
+      if (r.slots.empty()) return;
+      // The page before this one, left before its animations started: they end where they were going.
+      motion_settle();
+      // Its entry window ends here (motion_queue.h FrameWindow left): this page's frames are not its.
+      frame_window().left(millis());
+      id(entry_log).execute();
+      r.index = (size_t)slot % r.slots.size();
+      r.shown_at = millis();
+      sessions_read().detail_id.clear();
+      requests_read().detail_key.clear();
+      breakdown_read().detail_label.clear();
+      id(active_screen) = r.slots[r.index].screen;
+      // TODAY BY comes up on repo and steps through the dimensions (breakdown_view.h).
+      if (id(active_screen) == 17) breakdown_step_start(r.shown_at);
+
+      // The chrome on the top layer (chrome.h): the page dots, the countdown line from empty again,
+      // the pause button and the gear (modal_settings.yaml); made once, coloured from the palette on
+      // every show.
+      chrome_make(id(font_control)->get_lv_font(), []() {
+        luxtokens_ui::Rotation &rot = luxtokens_ui::rotation();
+        luxtokens_ui::pause_toggle(rot, millis());
+        luxtokens_ui::chrome_restart();
+        const std::string &p = id(palette_json);
+        luxtokens_ui::chrome_paint(rot, luxtokens_ui::colour(p, "accent", 0xe8a54b), luxtokens_ui::colour(p, "line", 0x222a33),
+                                   luxtokens_ui::colour(p, "dim", 0x7d8a98), luxtokens_ui::colour(p, "line", 0x222a33));
+      }, []() { id(settings_open).execute(); });
+      chrome_restart();
+      const std::string &pal = id(palette_json);
+      chrome_paint(r, colour(pal, "accent", 0xe8a54b), colour(pal, "line", 0x222a33), colour(pal, "dim", 0x7d8a98),
+                   colour(pal, "line", 0x222a33));
+  - script.execute: render_screen
+  # The page's top bar filled in (WiFi, battery, the error pill) before its first frame: each page
+  # has its own bar, and one filled by the next second's tick would show empty, then shift as its
+  # glyphs arrive.
+  - script.execute: refresh_chrome
+  - lambda: |-
+      // How long the paint and the read hold the loop, logged for each page shown (the device's log).
+      luxtokens_ui::show_timing().painted = millis();
+      luxtokens_ui::entering() = true;
+      switch (id(active_screen)) {
+        case 12: id(paint_header).execute();    break;
+        case 13: id(paint_sessions).execute();  break;
+        case 14: id(paint_requests).execute();  break;
+        case 15:
+        case 16: id(paint_today).execute();     break;
+        case 17: id(paint_breakdown).execute(); break;
+        case 18: id(paint_hosts).execute();     break;
+        case 19:
+        case 20:
+        case 24: id(paint_trends).execute();    break;
+        case 21:
+        case 22:
+        case 23: id(paint_cards).execute();     break;
+        case 25: id(paint_clock).execute();     break;
+        case 26: id(paint_insights).execute();  break;
+        default: break;
+      }
+      luxtokens_ui::entering() = false;
+      luxtokens_ui::show_timing().paint_ms = millis() - luxtokens_ui::show_timing().painted;
+  - lambda: |-
+      // The frames the entry animations draw, logged by rotation_tick once they have run
+      // (motion_queue.h FrameWindow): LVGL's refresh start and end, hooked once.
+      static bool hooked = false;
+      if (!hooked) {
+        hooked = true;
+        lv_display_t *disp = lv_display_get_default();
+        lv_display_add_event_cb(disp,
+                                [](lv_event_t *e) {
+                                  luxtokens_ui::frame_window().frame_start(millis());
+                                  luxtokens_ui::frame_redraws((lv_display_t *)lv_event_get_target(e), millis());
+                                },
+                                LV_EVENT_REFR_START, nullptr);
+        lv_display_add_event_cb(disp, [](lv_event_t *) { luxtokens_ui::frame_window().frame_end(millis()); },
+                                LV_EVENT_REFR_READY, nullptr);
+      }
+      // The page drawn whole from what was last read, its animations held at their start: on the
+      // device that first full frame takes ~150 ms, which would otherwise come out of the
+      // animations' own time.
+      luxtokens_ui::ShowTiming &t = luxtokens_ui::show_timing();
+      uint32_t drawn_at = millis();
+      lv_refr_now(nullptr);
+      t.first_ms = millis() - drawn_at;
+      luxtokens_ui::page_frames().first(id(active_screen),
+                                        luxtokens_ui::current_page(luxtokens_ui::rotation(), id(active_screen)), t.first_ms);
+      t.asked = millis();
+  # The page's read, on the usage task (usage_worker.h): the loop draws and takes touch while it is
+  # in flight. Its answer is painted as it arrives, the animations still held at their start, and
+  # they start once it is in, so they move the newest figures; a read slower than 1.5 s is not waited
+  # for, and paints when it comes.
+  - script.execute: rotation_read
+  - wait_until:
+      condition:
+        lambda: return luxtokens_net::usage_idle();
+      timeout: 1500ms
+  - lambda: |-
+      const luxtokens_ui::ShowTiming &t = luxtokens_ui::show_timing();
+      uint32_t read_ms = millis() - t.asked;
+      luxtokens_ui::frame_window().start(id(active_screen), millis(), luxtokens_ui::motion_queue().span());
+      luxtokens_ui::motion_flush();
+      ESP_LOGD("rotation", "screen %d: paint %u ms, first frame %u ms, read %u ms (the loop free meanwhile)",
+               id(active_screen), (unsigned) t.paint_ms, (unsigned) t.first_ms, (unsigned) read_ms);
+      #ifdef USE_ESP32
+      // LVGL draws on the loop's stack: the least it has had free, for the device's log.
+      ESP_LOGD("rotation", "screen %d: loop stack %u bytes never used", id(active_screen),
+               (unsigned) (uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t)));
+      #endif

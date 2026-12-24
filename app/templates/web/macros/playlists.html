@@ -1,0 +1,43 @@
+{#
+    Playlist Macros - a playlist's screen rows and the picker that adds one (luxwx's playlist
+    editor, screen_row.html), driven by static/js/playlist-editor.js.
+
+    Usage:
+        {% from "macros/playlists.html" import screen_row, screen_picker %}
+#}
+
+{% from "macros/icons.html" import icon %}
+{% from "macros/buttons.html" import button %}
+{% from "macros/forms.html" import input, select %}
+
+
+{# One screen of a playlist: its place, its name, how long it shows (blank: the playlist's
+   default, which the empty box shows as `show_default`) and how often it refreshes its data,
+   with move and remove. A spare row (`enabled=false`) posts nothing until it is added. #}
+{% macro screen_row(row, enabled=true, show_default="until swiped") %}
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 bg-neutral-800/50 rounded-lg border border-solid border-neutral-700/50 px-2 py-1"
+     data-screen="{{ row.id }}" data-label="{{ row.label }}" draggable="true">
+    <span class="text-neutral-400 cursor-grab" title="Drag to reorder">{{ icon('bars-3', 'w-4 h-4') }}</span>
+    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-300/20 text-fg text-xs font-bold flex-shrink-0" data-position>·</span>
+    <input type="hidden" name="page" value="{{ row.id }}"{% if not enabled %} disabled{% endif %}>
+    <span class="text-sm font-medium text-white flex-1 min-w-[7rem] truncate">{{ row.label }}</span>
+    <div class="w-32">{{ input("show_for_" ~ row.id, "Shows (s)", type="number", value=row.show_for, placeholder=show_default, min=1, max=3600, step=1, disabled=not enabled) }}</div>
+    <div class="w-32">{{ input("seconds_" ~ row.id, "Data refresh (s)", type="number", value=row.seconds, min=1, max=3600, step=1, disabled=not enabled) }}</div>
+    <div class="flex items-center gap-1">
+        {{ button('', variant='icon-square-primary', icon_left='chevron-up', title='Move up', extra_attrs='data-up') }}
+        {{ button('', variant='icon-square-primary', icon_left='chevron-down', title='Move down', extra_attrs='data-down') }}
+        {{ button('', variant='icon-square-danger', icon_left='x-mark', title='Remove from this playlist', extra_attrs='data-remove') }}
+    </div>
+</div>
+{% endmacro %}
+
+
+{# The picker under a playlist's screens: the screens it does not show, and Add. #}
+{% macro screen_picker(spare) %}
+{% set options = [{"value": "", "label": "Choose a screen…"}] %}
+{% for row in spare %}{% set _ = options.append({"value": row.id, "label": row.label}) %}{% endfor %}
+<div class="flex items-end gap-2">
+    <div class="w-56">{{ select("add_screen", options, "Add a screen") }}</div>
+    {{ button('Add', variant='secondary', size='md', icon_left='plus', extra_attrs='data-add') }}
+</div>
+{% endmacro %}

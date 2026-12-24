@@ -1,0 +1,14 @@
+# active_screen == 9 — WIFI_AUTH_FAIL: the saved network refused the password. The display runs
+# its setup access point again, so it can be given a new one; render_screen fills
+# wifi_auth_ssid_lbl (the network that refused) and the access point's QR code, name and
+# password.
+id: page_wifi_auth_fail
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: authfail, title: "WIFI PASSWORD REFUSED", subtitle: "" } }
+  - !include
+      file: status_wifi.yaml
+      vars: { line: "The network refused the password", ssid_id: wifi_auth_ssid_lbl, note: "Its password may have changed.", right_note: "and set the new password", qr_id: wifi_auth_qr_lvgl, ap_id: wifi_auth_ap_ssid_lbl, pin_id: wifi_auth_pin_lbl }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

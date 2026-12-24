@@ -1,0 +1,328 @@
+{#
+Premium Button Macro System - LuxWX Dark Mode
+Modern buttons with glows, shadows, and smooth interactions.
+
+═══════════════════════════════════════════════════════════════════════════════
+BUTTON USAGE GUIDELINES - FOLLOW THESE RULES!
+═══════════════════════════════════════════════════════════════════════════════
+
+ACTION → VARIANT MAPPING (Canonical Reference)
+----------------------------------------------
+| Action            | Icon             | Icon Button          | Text Button      |
+|-------------------|------------------|----------------------|------------------|
+| View / Details    | eye              | icon-square-primary  | secondary        |
+| Edit / Modify     | pencil-square    | icon-square-primary  | primary          |
+| Add / Create      | plus             | icon-square-primary  | primary          |
+| Save / Submit     | check            | —                    | primary          |
+| Done / Finish     | —                | —                    | primary          |
+| Approve / Confirm | check-circle     | icon-square-success  | success          |
+| Reactivate        | play-circle      | icon-square-success  | success          |
+| Regenerate / Reset| key, arrow-path  | icon-square-warning  | ghost-warning    |
+| Suspend / Pause   | pause-circle     | icon-square-orange   | ghost-warning    |
+| Cancel Job / Stop | stop-circle      | icon-square-warning  | ghost-warning    |
+| Revoke / Disable  | x-circle         | icon-square-danger   | ghost-danger     |
+| Delete (soft)     | trash            | icon-square-danger   | ghost-danger     |
+| Delete (HARD)     | trash            | icon-square-danger   | danger (solid)   |
+| Cancel / Close    | —                | —                    | secondary        |
+| Refresh           | arrow-path       | icon-square-primary  | secondary        |
+
+CRITICAL RULE: GRAY = DISABLED
+------------------------------
+✓ ALL clickable icon buttons get COLOR (aqua, green, red, amber, orange)
+✓ Gray (icon-square-muted) is ONLY for disabled buttons
+✗ NEVER use icon-square-muted for active/clickable buttons
+
+CRITICAL RULE: NO BROWSER POPUPS
+---------------------------------
+✓ A destructive or irreversible action is arm_button() in its POST form: the first press arms
+  it ("Press again to confirm"), a second press within 4 s submits (static/js/arm.js, the
+  fleet's arm-then-fire without Alpine; docs/DESIGN.md §8). The server refuses the form unless
+  its hidden `confirmed` field, set only by that second press, is 1.
+✗ NEVER use hx-confirm (browser modal popups are ugly and disruptive)
+✗ NEVER use window.confirm() or alert()
+
+HIERARCHY RULES
+---------------
+✓ One 'primary' TEXT button per view section (icon buttons are fine to repeat)
+✓ 'primary' (aqua) for View, Edit, Refresh, Add - all clickable actions
+✓ 'success' (green) for positive state changes (Approve, Reactivate)
+✓ 'warning' (amber) for caution actions (Regenerate)
+✓ 'orange' for pause/suspend actions
+✓ 'danger' (red) for destructive actions (Delete, Revoke)
+✓ 'muted' (gray) ONLY for disabled buttons
+
+✗ Gray for active/clickable buttons - gray = disabled
+✗ Multiple 'primary' TEXT buttons in same row
+✗ 'danger' for Cancel (use secondary)
+✗ Solid danger for reversible soft-deletes (use ghost-danger)
+
+PANEL FOOTER ORDER
+------------------
+[Danger actions] ←─────────────────────────────→ [Cancel] [Primary action]
+                        LEFT                                    RIGHT
+
+═══════════════════════════════════════════════════════════════════════════════
+
+USAGE EXAMPLES:
+===============
+
+Text buttons:
+  button('Save', variant='primary', icon_left='check')
+  button('Cancel', variant='secondary')
+  button('Approve', variant='success', icon_left='check-circle')
+  button('Regenerate Key', variant='ghost-warning', icon_left='key')
+  button('Revoke', variant='ghost-danger', icon_left='x-circle')
+  button('Delete Forever', variant='danger', icon_left='trash')
+
+Icon-only buttons (NOTE: icon-* variants auto-detect size='icon'):
+  button('', variant='icon-square-primary', icon_left='eye', title='View')
+  button('', variant='icon-square-primary', icon_left='pencil-square', title='Edit')
+  button('', variant='icon-square-success', icon_left='check-circle', title='Approve')
+  button('', variant='icon-square-warning', icon_left='key', title='Regenerate')
+  button('', variant='icon-square-danger', icon_left='trash', title='Delete')
+
+VARIANTS:
+=========
+Regular:     primary, secondary, danger, success, warning, ghost, neutral, link
+Ghost:       ghost-brand, ghost-success, ghost-danger, ghost-warning
+Outline:     outline-brand, outline-primary, outline-success, outline-warning, outline-danger
+Solid:       solid-primary, solid-success, solid-danger, solid-dark
+Icon Square: icon-square-{muted,primary,success,danger,warning,purple,orange}
+Icon Round:  icon-round-{red,green,yellow,purple,orange}
+Other:       icon-muted, table-action, tab
+
+ICONS:
+======
+Use any Heroicons v2 name: https://heroicons.com/
+Examples: eye, trash, plus, check, pencil-square, exclamation-triangle, bell, key, signal, star
+#}
+
+{% from "macros/icons.html" import icon %}
+
+{% macro button(
+    text,
+    variant='primary',
+    size='md',
+    type='button',
+    href=None,
+    target=None,
+    full_width=false,
+    disabled=false,
+    loading=false,
+    loading_text=None,
+    icon_left=None,
+    icon_right=None,
+    icon_size='w-4 h-4',
+    hx_get=None,
+    hx_post=None,
+    hx_delete=None,
+    hx_target=None,
+    hx_swap=None,
+    hx_indicator=None,
+    hx_disabled_elt=None,
+    hx_include=None,
+    hx_vals=None,
+    hx_on_after_request=None,
+    onclick=None,
+    alpine_click=None,
+    alpine_show=None,
+    alpine_data=None,
+    alpine_bind_class=None,
+    alpine_disabled=None,
+    data_action=None,
+    data_claim_id=None,
+    data_claim_slug=None,
+    data_share_url=None,
+    id=None,
+    name=None,
+    value=None,
+    title=None,
+    form=None,
+    extra_classes='',
+    extra_attrs=None
+) %}
+
+{# Base classes - modern, premium styling #}
+{% set base_classes = "inline-flex items-center no-underline justify-center gap-2 font-semibold transition-all duration-200 focus:ring-4 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none" %}
+
+{# Size variants #}
+{% set size_classes = {
+    'xs': 'px-3 py-1.5 text-xs rounded-lg',
+    'sm': 'px-4 py-2 text-sm rounded-lg',
+    'md': 'px-5 py-2.5 text-sm rounded-lg',
+    'lg': 'px-6 py-3 text-base rounded-xl',
+    'table-action': 'px-3 py-1.5 text-sm rounded-lg',
+    'icon': ''
+} %}
+
+{# Variant styles - Dark Mode with Glows #}
+{% set variant_classes = {
+    'primary': 'text-surface-900 font-semibold rounded-lg shadow-lift-accent hover:shadow-glow-accent-lg hover:-translate-y-0.5 active:translate-y-0 focus:ring-brand-500/50' | replace('bg-gradient', '') + ' bg-brand-300',
+    'secondary': 'bg-neutral-700/50 border border-neutral-600/50 text-neutral-300 hover:bg-neutral-800 hover:text-white hover:border-neutral-500 hover:-translate-y-0.5 active:translate-y-0 focus:ring-neutral-500/50 shadow-none',
+    'danger': 'bg-red-600 text-white shadow-lift-warn hover:shadow-glow-warn-lg hover:-translate-y-0.5 active:translate-y-0 focus:ring-red-500/50',
+    'success': 'bg-emerald-600 text-white shadow-lift-ok hover:shadow-glow-ok-lg hover:-translate-y-0.5 active:translate-y-0 focus:ring-emerald-500/50',
+    'warning': 'bg-amber-500 text-white shadow-lift-accent hover:shadow-glow-accent-lg hover:-translate-y-0.5 active:translate-y-0 focus:ring-amber-500/50',
+    'ghost': 'bg-transparent text-neutral-400 hover:bg-neutral-700/50 hover:text-white active:bg-neutral-700 focus:ring-neutral-500/50 shadow-none',
+    'ghost-brand': 'bg-transparent border-2 border-brand-400/50 text-brand-200 hover:bg-brand-300 hover:text-neutral-900 hover:border-brand-300 hover:shadow-glow-accent focus:ring-brand-500/50 shadow-none',
+    'ghost-success': 'bg-transparent border-2 border-emerald-500/50 text-emerald-400 hover:bg-emerald-500 hover:text-white hover:border-emerald-500 hover:shadow-glow-ok focus:ring-emerald-500/50 shadow-none',
+    'ghost-danger': 'bg-transparent border-2 border-red-500/50 text-red-400 hover:bg-red-300 hover:text-surface-900 hover:border-red-300 hover:shadow-glow-warn focus:ring-red-500/50 shadow-none',
+    'ghost-warning': 'bg-transparent border-2 border-amber-500/50 text-amber-400 hover:bg-amber-300 hover:text-surface-900 hover:border-amber-300 hover:shadow-glow-accent focus:ring-amber-500/50 shadow-none',
+    'outline-brand': 'bg-transparent border border-brand-400/30 text-brand-200 hover:bg-brand-500/10 hover:border-brand-400/50 hover:shadow-glow-accent-sm hover:-translate-y-0.5 active:translate-y-0 focus:ring-brand-500/50 shadow-none',
+    'neutral': 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600 active:bg-neutral-500 focus:ring-neutral-500/50 shadow-none',
+    'link': 'bg-transparent text-brand-200 hover:text-brand-200 p-0 shadow-none hover:shadow-none hover:transform-none focus:ring-brand-500/50',
+    'icon-muted': 'bg-transparent text-neutral-400 hover:text-white transition-colors p-1 shadow-none hover:shadow-none hover:transform-none focus:ring-neutral-500/50',
+    'icon-square-primary': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-brand-300/50 bg-transparent text-brand-200 hover:bg-brand-300 hover:text-neutral-900 hover:border-brand-300 hover:shadow-glow-lg shadow-none focus:ring-2 focus:ring-brand-300/50 transition-all duration-200',
+    'icon-square-muted': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-neutral-500/50 bg-transparent text-neutral-400 hover:bg-neutral-600 hover:text-white hover:border-neutral-500 shadow-none focus:ring-2 focus:ring-neutral-400/50 transition-all duration-200',
+    'icon-square-success': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-emerald-500/50 bg-transparent text-emerald-400 hover:bg-emerald-500 hover:text-white hover:border-emerald-500 hover:shadow-glow-success-lg shadow-none focus:ring-2 focus:ring-emerald-500/50 transition-all duration-200',
+    'icon-square-danger': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-red-500/50 bg-transparent text-red-400 hover:bg-red-300 hover:text-surface-900 hover:border-red-300 hover:shadow-glow-error-lg shadow-none focus:ring-2 focus:ring-red-500/50 transition-all duration-200',
+    'icon-square-warning': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-amber-500/50 bg-transparent text-amber-400 hover:bg-amber-300 hover:text-surface-900 hover:border-amber-300 hover:shadow-glow-warning-lg shadow-none focus:ring-2 focus:ring-amber-500/50 transition-all duration-200',
+    'icon-square-purple': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-purple-500/50 bg-transparent text-purple-400 hover:bg-purple-500 hover:text-white hover:border-purple-500 shadow-none focus:ring-2 focus:ring-purple-500/50 transition-all duration-200',
+    'icon-square-orange': 'justify-center w-8 h-8 p-0 rounded-lg border-2 border-orange-500/50 bg-transparent text-orange-400 hover:bg-orange-500 hover:text-white hover:border-orange-500 shadow-none focus:ring-2 focus:ring-orange-500/50 transition-all duration-200',
+    'icon-round-red': 'justify-center w-10 h-10 p-0 rounded-full border-0 bg-transparent text-red-400 hover:bg-red-500/20 hover:scale-125 shadow-none focus:ring-2 focus:ring-red-500 transition-all',
+    'icon-round-green': 'justify-center w-10 h-10 p-0 rounded-full border-0 bg-transparent text-emerald-400 hover:bg-emerald-500/20 hover:scale-125 shadow-none focus:ring-2 focus:ring-emerald-500 transition-all',
+    'icon-round-yellow': 'justify-center w-10 h-10 p-0 rounded-full border-0 bg-transparent text-amber-400 hover:bg-amber-500/20 hover:scale-125 shadow-none focus:ring-2 focus:ring-amber-500 transition-all',
+    'icon-round-purple': 'justify-center w-10 h-10 p-0 rounded-full border-0 bg-transparent text-purple-400 hover:bg-purple-500/20 hover:scale-125 shadow-none focus:ring-2 focus:ring-purple-500 transition-all',
+    'icon-round-orange': 'justify-center w-10 h-10 p-0 rounded-full border-0 bg-transparent text-orange-400 hover:bg-orange-500/20 hover:scale-125 shadow-none focus:ring-2 focus:ring-orange-500 transition-all',
+    'table-action': 'gap-1 font-medium text-brand-200 hover:text-brand-200 hover:bg-neutral-700/50 transition-colors shadow-none focus:ring-2 focus:ring-brand-500',
+    'solid-danger': 'font-medium text-white bg-red-600 hover:bg-red-700 hover:shadow-glow-warn transition-all shadow-none focus:ring-2 focus:ring-red-500',
+    'solid-primary': 'font-medium text-neutral-900 bg-brand-300 hover:brightness-110 hover:shadow-glow-accent transition-all shadow-none focus:ring-2 focus:ring-brand-500',
+    'solid-success': 'font-medium text-white bg-emerald-600 hover:bg-emerald-700 hover:shadow-glow-ok transition-all shadow-none focus:ring-2 focus:ring-emerald-500',
+    'solid-dark': 'font-medium text-neutral-900 bg-brand-300 hover:brightness-110 hover:shadow-glow-accent transition-all shadow-sm focus:ring-2 focus:ring-brand-500',
+    'outline-primary': 'bg-transparent border-2 border-brand-400/50 text-brand-200 hover:bg-brand-400/10 hover:border-brand-400 hover:shadow-glow-accent-sm hover:-translate-y-0.5 active:translate-y-0 focus:ring-brand-500/50',
+    'outline-success': 'bg-transparent border-2 border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-500 hover:shadow-glow-ok-sm hover:-translate-y-0.5 active:translate-y-0 focus:ring-emerald-500/50',
+    'outline-warning': 'bg-transparent border-2 border-amber-500/50 text-amber-400 hover:bg-amber-500/10 hover:border-amber-500 hover:shadow-glow-accent-sm hover:-translate-y-0.5 active:translate-y-0 focus:ring-amber-500/50',
+    'outline-danger': 'bg-transparent border-2 border-red-500/50 text-red-400 hover:bg-red-500/10 hover:border-red-500 hover:shadow-glow-warn-sm hover:-translate-y-0.5 active:translate-y-0 focus:ring-red-500/50',
+    'outline-white': 'bg-transparent border-2 border-white/50 text-white hover:bg-white/10 hover:border-white hover:shadow-glow-text-sm hover:-translate-y-0.5 active:translate-y-0 focus:ring-white/50',
+    'tab': 'py-4 px-4 border-b-2 font-medium text-sm text-neutral-400 hover:text-white transition-colors shadow-none hover:shadow-none focus:ring-0 focus:ring-offset-0'
+} %}
+
+{# Width class #}
+{% set width_class = 'w-full' if full_width else '' %}
+
+{# Auto-detect icon button variants and use 'icon' size to prevent padding conflicts #}
+{% set effective_size = 'icon' if variant.startswith('icon-') else size %}
+
+{# Icon name mappings - map shorthand names to Heroicon v2 names #}
+{% set icon_map = {
+    'view': 'eye',
+    'edit': 'pencil-square',
+    'delete': 'trash',
+    'add': 'plus',
+    'external': 'arrow-top-right-on-square',
+    'check': 'check',
+    'close': 'x-mark',
+    'arrow-right': 'arrow-right',
+    'download': 'arrow-down-tray',
+    'save': 'arrow-down-tray',
+    'users': 'users',
+    'alert': 'exclamation-triangle',
+    'chart': 'chart-bar',
+    'settings': 'cog-6-tooth',
+    'logout': 'arrow-right-on-rectangle',
+    'send': 'paper-airplane',
+    'speaker': 'speaker-wave',
+    'image': 'photo',
+    'photo': 'photo',
+    'copy': 'clipboard-document',
+    'share': 'share',
+    'chevron-up': 'chevron-up',
+    'chevron-down': 'chevron-down',
+    'bookmark': 'bookmark',
+    'bookmark-solid': 'bookmark-solid',
+    'clock': 'clock',
+    'envelope': 'envelope'
+} %}
+
+{# Combine all classes #}
+{% set all_classes = [
+    base_classes,
+    size_classes[effective_size],
+    variant_classes[variant],
+    width_class,
+    extra_classes
+] | join(' ') %}
+
+{# Render as link or button #}
+{% if href %}
+    <a href="{{ href }}"
+       {% if target %}target="{{ target }}"{% endif %}
+       {% if id %}id="{{ id }}"{% endif %}
+       {% if title %}title="{{ title }}"{% endif %}
+       class="{{ all_classes }}"
+       {% if onclick %}onclick="{{ onclick }}"{% endif %}
+       {% if alpine_click %}@click="{{ alpine_click }}"{% endif %}
+       {% if alpine_show %}x-show="{{ alpine_show }}"{% endif %}
+       {% if alpine_data %}x-data="{{ alpine_data }}"{% endif %}>
+        {% if icon_left %}{% if icon_left.startswith('<') %}{{ icon_left | safe }}{% else %}{{ icon(icon_map[icon_left] if icon_left in icon_map else icon_left, icon_size) }}{% endif %}{% endif %}
+        {% if text %}<span>{{ text }}</span>{% endif %}
+        {% if icon_right %}{% if icon_right.startswith('<') %}{{ icon_right | safe }}{% else %}{{ icon(icon_map[icon_right] if icon_right in icon_map else icon_right, icon_size) }}{% endif %}{% endif %}
+    </a>
+{% else %}
+    <button type="{{ type }}"
+            {% if id %}id="{{ id }}"{% endif %}
+            {% if name %}name="{{ name }}"{% endif %}
+            {% if value %}value="{{ value }}"{% endif %}
+            {% if title %}title="{{ title }}"{% endif %}
+            {% if form %}form="{{ form }}"{% endif %}
+            class="{{ all_classes }} {{ alpine_bind_class }}"
+            {% if disabled or loading %}disabled{% endif %}
+            {% if alpine_disabled %}:disabled="{{ alpine_disabled }}"{% endif %}
+            {% if onclick %}onclick="{{ onclick }}"{% endif %}
+            {% if alpine_click %}@click="{{ alpine_click }}"{% endif %}
+            {% if alpine_show %}x-show="{{ alpine_show }}"{% endif %}
+            {% if alpine_data %}x-data="{{ alpine_data }}"{% endif %}
+            {% if alpine_bind_class %}:{% endif %}
+            {% if data_action %}data-action="{{ data_action }}"{% endif %}
+            {% if data_claim_id %}data-claim-id="{{ data_claim_id }}"{% endif %}
+            {% if data_claim_slug %}data-claim-slug="{{ data_claim_slug }}"{% endif %}
+            {% if data_share_url %}data-share-url="{{ data_share_url }}"{% endif %}
+            {% if hx_get %}hx-get="{{ hx_get }}"{% endif %}
+            {% if hx_post %}hx-post="{{ hx_post }}"{% endif %}
+            {% if hx_delete %}hx-delete="{{ hx_delete }}"{% endif %}
+            {% if hx_target %}hx-target="{{ hx_target }}"{% endif %}
+            {% if hx_swap %}hx-swap="{{ hx_swap }}"{% endif %}
+            {% if hx_indicator %}hx-indicator="{{ hx_indicator }}"{% endif %}
+            {% if hx_include %}hx-include="{{ hx_include }}"{% endif %}
+            {% if hx_vals %}hx-vals="{{ hx_vals }}"{% endif %}
+            {% if hx_on_after_request %}hx-on::after-request="{{ hx_on_after_request }}"{% endif %}
+            {% if hx_disabled_elt %}hx-disabled-elt="{{ hx_disabled_elt }}"{% elif loading_text %}hx-disabled-elt="this"{% endif %}
+            {% if extra_attrs %}{{ extra_attrs | safe }}{% endif %}>
+        {% if loading %}
+            <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+        {% endif %}
+        {% if icon_left and not loading %}{% if icon_left.startswith('<') %}{{ icon_left | safe }}{% else %}{{ icon(icon_map[icon_left] if icon_left in icon_map else icon_left, icon_size) }}{% endif %}{% endif %}
+        {% if loading_text %}
+            {# HTMX loading indicators #}
+            <span class="htmx-indicator">{{ loading_text }}</span>
+            <span class="htmx-not-indicator">{{ text }}</span>
+        {% elif text %}
+            <span>{{ text }}</span>
+        {% endif %}
+        {% if icon_right %}{% if icon_right.startswith('<') %}{{ icon_right | safe }}{% else %}{{ icon(icon_map[icon_right] if icon_right in icon_map else icon_right, icon_size) }}{% endif %}{% endif %}
+    </button>
+{% endif %}
+{% endmacro %}
+
+
+{# Press again to confirm (docs/DESIGN.md §8): a destructive submit for a POST form. The first
+   press arms it (solid, reading `armed_text`); a second within 4 s sets the form's hidden
+   `confirmed` field and submits it (static/js/arm.js, loaded by layouts/base.html). Without the
+   script it submits with `confirmed` empty, and the server refuses it.
+   tone: danger (delete, revoke) | warning (a new key, a reset). #}
+{% macro arm_button(text, icon_left='trash', tone='danger', armed_text='Press again to confirm') %}
+{% set tones = {
+    'danger': 'arm-danger border-red-500/50 text-red-400 hover:border-red-300',
+    'warning': 'arm-warning border-amber-500/50 text-amber-300 hover:border-amber-300',
+} %}
+<input type="hidden" name="confirmed" value="">
+<button type="submit" data-arm data-arm-idle="{{ text }}" data-arm-label="{{ armed_text }}"
+        class="arm-button inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-solid bg-transparent px-3 py-1.5 text-sm font-medium transition-colors {{ tones[tone] }}">
+    {{ icon(icon_left, 'w-4 h-4') }}<span data-arm-text>{{ text }}</span>
+</button>
+{% endmacro %}
+
+
+

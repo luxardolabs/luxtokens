@@ -1,0 +1,1058 @@
+# The D1001 simulator: the device build's pages and paint scripts rendered by SDL on the build
+# machine (make host-headless / host-snapshot). Device-only blocks are swapped out: host: and an
+# SDL display for the P4 and its panel, template sensors for the ADC and radio, a fixture for
+# the server's answers. Ported from luxwx's eink-d1001-host-lvgl.yaml.
+#
+# Pick a page with `-s host_screen <N>` (active_screen):
+#   0 OVERVIEW · 1 SETUP · 3 CLAIM · 5 FIRMWARE_UPDATE · 6 RESETTING · 7 RECONNECTING
+#   9 WIFI_AUTH_FAIL · 10 WIFI_NOT_FOUND · 11 LOW_BATTERY · 12 HEADER · 13 ACTIVE NOW · 14 LAST REQUESTS
+#   15 TODAY (cache, latency) · 16 TODAY (tools, code) · 17 TODAY BY · 18 HOSTS
+#   19 TRENDS · 20 TRENDS (when) · 24 TRENDS (days) · 21 SPARK · 22 NOW · 23 MONTH (the big cards)
+#   25 CLOCK (-s host_night clock or red_clock: the night clock) · 26 INSIGHTS
+# Show the error pill with `-s host_error_code <code> -s host_error_detail <detail>`.
+
+substitutions:
+  # The server the simulator's pages name (the claim page's link): an example, since the simulator
+  # reads its fixtures and never a server.
+  api_base: "https://luxtokens.example.net"
+  web_base: "https://luxtokens.example.net"
+  web_host: "luxtokens.example.net"
+  fw_version: "host.dev"
+  fw_build: "host.dev+lvgl"
+  hw_model: "D1001"
+  display_model: "RGB565"
+  devicename: luxtokens_d1001_host
+  host_screen: "12"
+  host_error_code: ""
+  host_error_detail: ""
+  # "first" opens the first row's detail on a table page, as a tap does; "wifi" the WiFi pop-up;
+  # "errors" the recent-errors pop-up; "settings" the display panel; empty for none.
+  host_detail: ""
+  # The claim code CLAIM shows (-s host_claim_code WHJU87): six characters of the server's alphabet.
+  host_claim_code: "A2B4C6"
+  # The hostile answers to show in place of the everyday fixture (host_fixtures.h): huge or empty.
+  host_fixture: ""
+  # TRENDS' buttons as taps leave them: "range,measure,group,stack" (-s host_trends 7d,tokens,week,repo);
+  # empty for the page's defaults (30d, usd, day, parts).
+  host_trends: ""
+  # TODAY BY's split as a tap leaves it (-s host_breakdown model); empty for repo.
+  host_breakdown: ""
+  # CLOCK as the night clock shows it (-s host_night clock, or red_clock): the top bar hidden, and in
+  # red on black for red_clock; empty for CLOCK as a playlist's page.
+  host_night: ""
+  # HOSTS' span and sort as taps leave them: "span,sort" (-s host_hosts 24h,cpu); empty for 6h, name.
+  host_hosts: ""
+  # "1" draws the chrome over a usage page (chrome.h: the page dots, the pause button, the countdown
+  # line), as the rotation does; host-snapshot-all draws the pages without it ("0"), so
+  # host-check-dots sees only the page in the dots band.
+  host_chrome: "1"
+  # "dev" draws every page from dev's real answers (make dev-answers saves them; host_dev.h reads
+  # each with the device's parser), in place of the fixture; empty for the fixture.
+  host_data: ""
+  # The clock's form, as GET /config's time_format: 12h (the server's default) or 24h.
+  host_time_format: "12h"
+  # "1" turns the flip clock on (GET /config's clock_flip): CLOCK's digits on cards that flip as
+  # they change. Empty for off, the server's default.
+  host_flip: ""
+  # Minutes past the simulator's 22:41 that CLOCK shows: 283 is 3:24 in the morning.
+  host_clock_at: "0"
+  # "1" paints the page as rotation_show does (its entry animations queued, then started) and logs
+  # their frames as the device does ("screen N: entry X ms, F frames ..."), then times five full
+  # redraws of the still page ("bench: screen N: redraw ..."): make host-bench. Empty for neither.
+  host_bench: ""
+  # "0" draws the dark theme without its glow (no halo on cards, bars or charts); empty for the
+  # theme's own finish.
+  host_glow: ""
+  # "1", with host_bench "1": the entry recorded as pictures, the screen every 50 ms
+  # (host_bench.h bench_frame), for make host-frames.
+  host_frames: ""
+  # "1" counts what LVGL redraws each second while the page stands still and as CLOCK's time moves
+  # on (host_redraws.h), logs each second ("redraws: screen N second S ...") and exits: make
+  # host-redraws. Empty for no count.
+  host_redraws: ""
+
+packages:
+  # base-d1001-host.yaml is a slim copy of base-host.yaml that DROPS
+  # the `qr_code:` component (LVGL bundles its own qrcodegen — including
+  # ESPHome's qr_code: too creates duplicate symbols at link time).
+  base: !include common/base-d1001-host.yaml
+  fonts: !include common/fonts.yaml
+
+esphome:
+  # LVGL's chart widget (lv_charts.h), which no YAML widget asks ESPHome to build in.
+  build_flags:
+    - -DLV_USE_CHART=1
+    # LVGL's snapshot (picture.h draws each bar chart once into a picture: ADR-003).
+    - -DLV_USE_SNAPSHOT=1
+  includes:
+    - common/d1001/host_palette.h
+    - common/d1001/status_line.h
+    - common/d1001/usage_format.h
+    - common/d1001/theme_styles.h
+    - common/d1001/spark_chart.h
+    - common/d1001/area_levels.h
+    - common/d1001/picture.h
+    - common/d1001/area_render.h
+    - common/d1001/area_chart.h
+    - common/d1001/context_render.h
+    - common/d1001/context_chart.h
+    - common/d1001/donut_render.h
+    - common/d1001/donut_chart.h
+    - common/d1001/sessions_view.h
+    - common/d1001/requests_view.h
+    - common/d1001/band_rows.h
+    - common/d1001/columns.h
+    - common/d1001/motion_queue.h
+    - common/d1001/paint_timing.h
+    - common/d1001/host_bench.h
+    - common/d1001/host_redraws.h
+    - common/d1001/motion.h
+    - common/d1001/rotation.h
+    - common/d1001/settings_panel.h
+    - common/d1001/clock_view.h
+    - common/d1001/insights_view.h
+    - common/d1001/flip_card.h
+    - common/d1001/chrome.h
+    - common/d1001/today_view.h
+    - common/d1001/breakdown_view.h
+    - common/d1001/host_view.h
+    - common/d1001/trends_view.h
+    - common/d1001/big_cards.h
+    - common/d1001/answers.h
+    - common/d1001/host_dev.h
+    - common/d1001/table_widgets.h
+    - common/d1001/lv_charts.h
+    - common/d1001/host_fixtures.h
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            // ============================================================
+            // FIXTURE — same data the lambda host loads.
+            // ============================================================
+            id(display_name) = "desk";
+            // The theme pack and scheme the Makefile picked (HOST_THEME, HOST_SCHEME), as GET
+            // /config's palette.
+            id(palette_json) = HOST_PALETTE;
+            // The night clock (-s host_night), as rotation_tick sets it in the night hours.
+            luxtokens_ui::rotation().night_clock = std::string("${host_night}") == "clock" ||
+                                                   std::string("${host_night}") == "red_clock";
+            luxtokens_ui::rotation().clock_red = std::string("${host_night}") == "red_clock";
+            // The config's theme and packs (HOST_THEME_CONFIG, tooling/palette.py) and a brightness
+            // schedule, read by the device's parser into the display panel's state.
+            {
+              JsonDocument cfg;
+              deserializeJson(cfg, HOST_THEME_CONFIG);
+              cfg["brightness"]["day"] = 60;
+              cfg["brightness"]["night"] = 20;
+              cfg["brightness"]["night_start_hour"] = 22;
+              cfg["brightness"]["night_end_hour"] = 7;
+              cfg["timezone_offset_minutes"] = -360;
+              luxtokens_ui::parse_display_settings(cfg.as<JsonObjectConst>(), luxtokens_ui::display_settings());
+            }
+            luxtokens_ui::apply_theme(id(palette_json), {id(th_page), id(th_rule), id(th_dim), id(th_text), id(th_accent), id(th_accent_2), id(th_card), id(th_glow), id(th_accent_text), id(th_warn_text), id(th_on_accent_text), id(th_outline), id(th_panel)});
+            luxtokens_ui::set_time_format("${host_time_format}");
+            luxtokens_ui::clock_flip() = std::string("${host_flip}") == "1";
+            luxtokens_ui::host_clock_minutes() = ${host_clock_at};
+            id(usage_today) = 659.02;
+            id(usage_week) = 2065.73;
+            id(usage_month) = 2065.73;
+            id(usage_rate) = 48.12;
+            id(usage_read_at) = "2026-12-04T17:45:21Z";
+            id(usage_stale) = false;
+            id(usage_share_src)[0] = "main";      id(usage_share_usd)[0] = 412.50;
+            id(usage_share_src)[1] = "subagent";  id(usage_share_usd)[1] = 246.52;
+            id(usage_share_src)[2] = "";          id(usage_share_usd)[2] = NAN;
+            id(usage_share_src)[3] = "";          id(usage_share_usd)[3] = NAN;
+            {
+              std::vector<double> opus, sonnet, haiku;
+              for (int i = 0; i < 72; i++) {
+                double t = i / 71.0;
+                opus.push_back(2.2 + 1.6 * std::sin(t * 7.0) + (i > 50 ? 2.0 : 0.0));
+                sonnet.push_back(i % 9 < 4 ? 0.9 : 0.2);
+                haiku.push_back(0.15 + 0.1 * std::cos(t * 13.0));
+              }
+              id(usage_spark_models) = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"};
+              id(usage_spark_usd) = {opus, sonnet, haiku};
+              id(usage_spark_buckets) = 72;
+            }
+            id(usage_tokens) = {182400.0, 96310.0, 55534265.0, 2380770.0};
+            id(usage_activity) = {1240.0, 386.0, 14.0, 23.0};
+
+            // ACTIVE NOW: four sessions read at 17:45:21Z; one past the context warning, one
+            // with no main request yet, subagents under two.
+            {
+              using luxtokens_ui::Session;
+              using luxtokens_ui::Subagent;
+              auto agent = [](const char *label, const char *model, double tokens, const char *at) {
+                Subagent a;
+                a.label = label; a.model = model; a.tokens = tokens; a.at = at;
+                return a;
+              };
+              Session a;
+              a.session_id = "7f3c9a21-4b8e-4d10-9c2f-1a6e5b7d8c90";
+              a.host = "host10.example.net"; a.repo = "luxtokens"; a.model = "claude-opus-5-5";
+              a.last_seen = "2026-12-04T17:45:09Z"; a.usd = 48.27; a.context_tokens = 862400; a.hook_ms = 6100;
+              a.subagents = {agent("Explore: find the active-session view", "claude-haiku-5-5", 41200, "2026-12-04T17:43:51Z"),
+                             agent("attack round: firmware port", "claude-opus-5-5", 318700, "2026-12-04T17:44:58Z")};
+              Session b;
+              b.session_id = "c41e0d77-90aa-4f3e-8a5b-6c2d1e9f0b34";
+              b.host = "host10.example.net"; b.repo = "luxtokens"; b.model = "claude-opus-5-5";
+              b.last_seen = "2026-12-04T17:44:40Z"; b.usd = 21.93; b.context_tokens = 412300; b.hook_ms = 2400;
+              b.subagents = {agent("review: device API contract", "claude-sonnet-5-5", 128900, "2026-12-04T17:42:10Z")};
+              Session c;
+              c.session_id = "0b9a27ed-a972-4fc8-b8f5-3e4d2c1b0a99";
+              c.host = "host20.example.net"; c.repo = "luxwx"; c.model = "claude-sonnet-5-5";
+              c.last_seen = "2026-12-04T17:42:02Z"; c.usd = 3.18; c.context_tokens = 93600; c.hook_ms = 640;
+              Session d;
+              d.session_id = "e2d4f6a8-1357-4bdf-9ace-0246813579bd";
+              d.host = "host12.example.net"; d.repo = "luxpm"; d.model = "";
+              d.last_seen = "2026-12-04T17:41:30Z"; d.usd = 0.06; d.context_tokens = NAN; d.hook_ms = NAN;
+              // Their agents' context over the hour: a's main agent compacts at minute 25 (780k down
+              // to 140k) and climbs past the warning; b's is idle from minute 31 to 38.
+              using luxtokens_ui::AgentStrip;
+              auto strip = [](const char *label, bool main, std::vector<std::pair<int, int>> runs) {
+                AgentStrip s;
+                s.label = label; s.main = main;
+                // runs: [minute, k] stops; each minute between two stops on the line between them,
+                // a stop at k < 0 ending the run before it (no request until the next stop).
+                for (size_t i = 0; i < runs.size(); i++) {
+                  if (runs[i].second < 0) continue;
+                  s.points.push_back(runs[i]);
+                  if (i + 1 < runs.size() && runs[i + 1].second >= 0) {
+                    for (int m = runs[i].first + 1; m < runs[i + 1].first; m++) {
+                      s.points.push_back({m, runs[i].second + (runs[i + 1].second - runs[i].second) *
+                                                                 (m - runs[i].first) / (runs[i + 1].first - runs[i].first)});
+                    }
+                  }
+                }
+                return s;
+              };
+              a.context = {strip("main", true, {{0, 310}, {24, 780}, {-1, -1}, {25, 140}, {59, 862}}),
+                           strip("attack round: firmware port", false, {{35, 60}, {59, 318}}),
+                           strip("Explore: find the active-session view", false, {{48, 18}, {56, 41}})};
+              b.context = {strip("main", true, {{5, 196}, {30, 288}, {-1, -1}, {39, 301}, {59, 412}}),
+                           strip("review: device API contract", false, {{40, 31}, {52, 129}})};
+              c.context = {strip("main", true, {{44, 12}, {58, 94}})};
+              luxtokens_ui::sessions_read().sessions = {a, b, c, d};
+              luxtokens_ui::sessions_read().context_read = true;
+              luxtokens_ui::sessions_read().dropped = 0;
+              luxtokens_ui::sessions_read().read_at = "2026-12-04T17:45:21Z";
+              luxtokens_ui::sessions_read().stale = false;
+            }
+
+            // INSIGHTS: the last day to 17:45:21Z, one hook and one tool past their thresholds.
+            {
+              using luxtokens_ui::InsightRow;
+              auto ins = [](const char *name, double runs, double total_ms, double failed, double p50, double p90,
+                            bool hot) {
+                InsightRow r;
+                r.name = name; r.runs = runs; r.total_ms = total_ms; r.failed = failed;
+                r.p50_ms = p50; r.p90_ms = p90; r.hot = hot;
+                return r;
+              };
+              luxtokens_ui::InsightsRead &in = luxtokens_ui::insights_read();
+              in.hooks = {ins("PreToolUse:Bash", 12526, 2861000, NAN, 120, 3500, true),
+                          ins("PostToolUse:Edit", 3412, 904000, NAN, 210, 640, false),
+                          ins("Stop", 418, 611000, NAN, 1100, 2900, false),
+                          ins("UserPromptSubmit", 402, 188000, NAN, 380, 910, false),
+                          ins("SessionStart", 37, 96000, NAN, 2200, 4100, false),
+                          ins("PreCompact", 9, 12000, NAN, 1200, 1900, false)};
+              in.tools = {ins("Bash", 9412, NAN, 212, 820, 14000, true),
+                          ins("Read", 6120, NAN, 14, 40, 120, false),
+                          ins("Edit", 3388, NAN, 41, 60, 180, false),
+                          ins("Grep", 1904, NAN, 3, 90, 400, false),
+                          ins("Write", 412, NAN, 2, 50, 140, false),
+                          ins("Agent", 96, NAN, 1, 61000, 240000, false),
+                          ins("WebFetch", 41, NAN, 6, 2100, 9000, false),
+                          ins("mcp__luxpm__luxpm_list_issues", 33, NAN, 0, 310, 900, false)};
+              in.agents = {ins("general-purpose", 41, NAN, NAN, 92000, 310000, false),
+                           ins("Explore", 30, NAN, NAN, 41000, 120000, false),
+                           ins("fork", 12, NAN, NAN, 280000, 900000, false),
+                           ins("web-fetch", 9, NAN, NAN, 18000, 40000, false)};
+              in.skills = {ins("wrap-up", 14, NAN, NAN, NAN, NAN, false), ins("fleet-start", 11, NAN, NAN, NAN, NAN, false),
+                           ins("adversarial", 4, NAN, NAN, NAN, NAN, false), ins("release", 1, NAN, NAN, NAN, NAN, false)};
+              in.compactions = 6;
+              in.alerts = {"hook PreToolUse:Bash: slow runs take 3.5 s over 12,526 runs, 3 ran over 30 s",
+                           "tool Bash: 212 of 9,412 runs failed (2.3%)"};
+              in.read_at = "2026-12-04T17:45:21Z";
+              in.stale = false;
+              in.read_once = true;
+            }
+
+            // LAST REQUESTS: the 21 the device asks for (REQUESTS_MAX), newest first, read at 17:45:21Z.
+            {
+              using luxtokens_ui::Request;
+              struct Fix { const char *at, *model, *host, *repo; double usd, out, ms, ctx; };
+              const Fix fix[] = {
+                {"2026-12-04T17:45:09.512Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.4127, 1124, 6100, 862400},
+                {"2026-12-04T17:44:58Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.2310, 812, 14300, 318700},
+                {"2026-12-04T17:44:51Z", "claude-haiku-5-5", "host10.example.net", "luxtokens", 0.0098, 96, 900, 41200},
+                {"2026-12-04T17:44:40Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.1984, 655, 9800, 412300},
+                {"2026-12-04T17:44:12Z", "claude-sonnet-5-5", "host10.example.net", "luxtokens", 0.0611, 1402, 21200, 128900},
+                {"2026-12-04T17:43:51Z", "claude-haiku-5-5", "host10.example.net", "luxtokens", 0.0072, 64, 700, 40800},
+                {"2026-12-04T17:42:02Z", "claude-sonnet-5-5", "host20.example.net", "luxwx", 0.0430, 387, 5400, 93600},
+                {"2026-12-04T17:41:30Z", "claude-opus-5-5", "host12.example.net", "luxpm", 0.0600, 210, 3100, 12400},
+                {"2026-12-04T17:39:47Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.3712, 2210, 31900, 850100},
+                {"2026-12-04T17:38:20Z", "claude-sonnet-5-5", "host20.example.net", "luxwx", 0.0388, 301, 4800, 92100},
+                {"2026-12-04T17:37:55Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.2875, 940, 12800, 801300},
+                {"2026-12-04T17:37:31Z", "claude-haiku-5-5", "host10.example.net", "luxtokens", 0.0081, 77, 800, 39900},
+                {"2026-12-04T17:36:48Z", "claude-opus-5-5", "host9.example.net", "luxarch", 0.1520, 488, 7600, 231000},
+                {"2026-12-04T17:36:02Z", "claude-sonnet-5-5", "host20.example.net", "luxwx", 0.0402, 356, 5100, 90400},
+                {"2026-12-04T17:35:40Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.3390, 1810, 26400, 788200},
+                {"2026-12-04T17:34:19Z", "claude-opus-5-5", "host12.example.net", "luxpm", 0.0712, 260, 3600, 15800},
+                {"2026-12-04T17:33:57Z", "claude-haiku-5-5", "host9.example.net", "luxarch", 0.0064, 58, 600, 22100},
+                {"2026-12-04T17:33:05Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.2648, 702, 11200, 760500},
+                {"2026-12-04T17:32:41Z", "claude-sonnet-5-5", "host30.example.net", "luxupt", 0.0517, 611, 8300, 64700},
+                {"2026-12-04T17:31:26Z", "claude-opus-5-5", "host9.example.net", "luxarch", 0.1385, 433, 6900, 219800},
+                {"2026-12-04T17:30:58Z", "claude-opus-5-5", "host10.example.net", "luxtokens", 0.3044, 1290, 18700, 742000},
+              };
+              std::vector<Request> rs;
+              for (const Fix &f : fix) {
+                Request q;
+                q.at = f.at; q.model = f.model; q.host = f.host; q.repo = f.repo;
+                q.usd = f.usd; q.output_tokens = f.out; q.duration_ms = f.ms; q.context_tokens = f.ctx;
+                rs.push_back(q);
+              }
+              luxtokens_ui::requests_read().requests = rs;
+              luxtokens_ui::requests_read().read_at = "2026-12-04T17:45:21Z";
+              luxtokens_ui::requests_read().stale = false;
+            }
+
+            // TODAY: every section read, at 17:45:21Z.
+            {
+              using namespace luxtokens_ui;
+              TodayRead &t = today_read();
+              t.read_at = "2026-12-04T17:45:21Z";
+              t.cache_known = t.latency_known = t.tools_known = t.code_known = t.hooks_known = true;
+              t.cache = { {"claude-opus-5-5", 52104331, 94.6, 287.12},
+                         {"claude-sonnet-5-5", 2981240, 88.1, 9.84},
+                         {"claude-haiku-5-5", 448694, 71.3, 0.61} };
+              t.cache_hit = 93.9;
+              t.cache_saved = 297.57;
+              t.latency = { {"claude-opus-5-5", 412, 1840, 5210, 14300, 61800},
+                           {"claude-sonnet-5-5", 96, 910, 2440, 6100, 21200},
+                           {"claude-haiku-5-5", 233, 420, 980, 900, 2600} };
+              t.tools = { {"Bash", 214, 3, 9, 1284000, 312000}, {"Agent", 18, 0, 1, 1104000, 288000},
+                         {"Read", 388, 0, 2, 74300, 2100}, {"Edit", 141, 4, 6, 52800, 1900},
+                         {"Grep", 96, 0, 0, 21100, 900}, {"mcp__luxpm__luxpm_log_activity", 22, 0, 0, 13400, 1200} };
+              t.code = { {"luxtokens", 1240, 386, 14}, {"luxwx", 212, 40, 3}, {"luxpm", 18, 2, 1} };
+              t.hook_runs = 1124;
+              t.hook_ms = 744000;
+            }
+
+            // TODAY BY: the repo split, read at 17:45:21Z (the stand-in fetch_breakdown below
+            // serves the other splits).
+            luxtokens_ui::breakdown_read().read_at = "2026-12-04T17:45:21Z";
+            if (!std::string("${host_breakdown}").empty()) luxtokens_ui::breakdown_pick("${host_breakdown}");
+            id(fetch_breakdown).execute();
+
+            // HOSTS: six hosts over the span before 17:45:21Z (6 h unless -s host_hosts picks
+            // another) in 72 buckets, sorted as -s host_hosts says (name unless cpu or mem).
+            {
+              using namespace luxtokens_ui;
+              HostsRead &hr = hosts_read();
+              hr.read_at = "2026-12-04T17:45:21Z";
+              std::string picks = "${host_hosts}";
+              size_t comma = picks.find(',');
+              hr.span = host_span(picks.substr(0, comma));
+              hr.asked_span = hr.span;
+              if (comma != std::string::npos) hr.sort = host_sort(picks.substr(comma + 1));
+              long long span_s = span_seconds(hr.span);
+              long long start = 1796406321LL - span_s;
+              auto wave = [&](double base, double amp, double freq, double phase) {
+                HostBand b;
+                b.start = start;
+                b.bucket = span_s / 72;
+                for (int i = 0; i < 72; i++) b.values.push_back(std::max(0.0, base + amp * std::sin(i * freq + phase)));
+                return b;
+              };
+              const double G = 1024.0 * 1024.0 * 1024.0;
+              struct Fix { const char *name; double cores, used, total, load, mem, cache, swap; };
+              const Fix fix[] = { {"host10.example.net", 32, 41 * G, 125.7 * G, 38, 33, 24, 2},
+                                 {"host12.example.net", 32, 18 * G, 125.7 * G, 12, 14, 30, 0},
+                                 {"host9.example.net", 16, 22 * G, 62.6 * G, 61, 35, 18, 0},
+                                 {"host20.example.net", 12, 27 * G, 36 * G, 22, 75, 10, 9},
+                                 {"host30.example.net", 64, 96 * G, 251 * G, 74, 38, 20, 0},
+                                 {"host21.example.net", 4, 5 * G, 15.5 * G, 6, 32, 41, 1} };
+              int k = 0;
+              for (const Fix &f : fix) {
+                Host h;
+                h.host = f.name; h.cores = f.cores; h.mem_used_bytes = f.used; h.mem_total_bytes = f.total;
+                h.cpu[0] = wave(f.load * 0.75, f.load * 0.4, 0.21, k);
+                h.cpu[1] = wave(f.load * 0.2, f.load * 0.1, 0.33, k + 1);
+                h.cpu[2] = wave(f.load * 0.05, f.load * 0.05, 0.5, k + 2);
+                h.mem[0] = wave(f.mem, 2, 0.05, k);
+                h.mem[1] = wave(f.cache, 1, 0.04, k);
+                if (f.swap > 0) h.swap = wave(f.swap, 0.5, 0.1, k);
+                hr.hosts.push_back(h);
+                k++;
+              }
+            }
+
+            // TRENDS: 30 days to Dec 4, spend by model family (the stand-in fetch_trends below
+            // builds it), read at 17:45:21Z; -s host_trends picks its buttons first.
+            {
+              std::string picks = "${host_trends}";
+              const char *fields[4] = {"range", "measure", "group", "stack"};
+              for (int f = 0; f < 4 && !picks.empty(); f++) {
+                size_t comma = picks.find(',');
+                luxtokens_ui::trends_pick(fields[f], picks.substr(0, comma));
+                picks = comma == std::string::npos ? "" : picks.substr(comma + 1);
+              }
+            }
+            id(fetch_trends).execute();
+
+            // MONTH: thirty days to Dec 4 (the stand-in fetch_month below), read at 17:45:21Z.
+            id(fetch_month).execute();
+
+            // -s host_fixture huge|empty: the hostile answers in place of the fixture above.
+            const std::string fixture = "${host_fixture}";
+            if (fixture == "huge") {
+              id(display_name) = "The very long name an admin gave the display on the kitchen counter";
+              id(usage_today) = 1234567.89;
+              id(usage_week) = 98765432.10;
+              id(usage_month) = 987654321.98;
+              id(usage_rate) = 123456.78;
+              id(usage_stale) = true;
+              const char *srcs[4] = {"main", "subagent", "an-unknown-source-name-from-a-newer-server", "🔥 修正"};
+              for (int i = 0; i < 4; i++) {
+                id(usage_share_src)[i] = srcs[i];
+                id(usage_share_usd)[i] = 250000.0 * (i + 1);
+              }
+              std::vector<std::vector<double>> spark;
+              for (int m = 0; m < 5; m++) {
+                std::vector<double> v;
+                for (int i = 0; i < 72; i++) v.push_back(i == 40 ? 90000.0 : 900.0 * (m + 1));
+                spark.push_back(v);
+              }
+              id(usage_spark_models) = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+                                        luxtokens_ui::NEW_MODEL, "some-other-vendor-model"};
+              id(usage_spark_usd) = spark;
+              id(usage_tokens) = {9.9e14, 9.9e14, 9.9e14, 9.9e14};
+              id(usage_activity) = {9.9e9, 9.9e9, 9.9e9, 9.9e9};
+            } else if (fixture == "empty") {
+              id(display_name) = "";
+              id(usage_today) = NAN;
+              id(usage_week) = NAN;
+              id(usage_month) = NAN;
+              id(usage_rate) = NAN;
+              for (int i = 0; i < 4; i++) {
+                id(usage_share_src)[i] = "";
+                id(usage_share_usd)[i] = NAN;
+              }
+              id(usage_spark_models) = {};
+              id(usage_spark_usd) = {};
+              id(usage_spark_buckets) = 0;
+              id(usage_tokens) = {NAN, NAN, NAN, NAN};
+              id(usage_activity) = {NAN, NAN, NAN, NAN};
+            }
+            luxtokens_ui::hostile_reads(fixture);
+
+            // -s host_data dev: the pages read on boot drawn from dev's answers, each through the
+            // device's parser (host_dev.h); the rest read theirs as they show (the stand-ins below).
+            if (std::string("${host_data}") == "dev") {
+              using namespace luxtokens_ui;
+              host_dev_read("overview", [](JsonObject env) {
+                OverviewRead o;
+                if (!parse_overview(env, o)) return false;
+                id(usage_today) = o.today;
+                id(usage_week) = o.week;
+                id(usage_month) = o.month;
+                id(usage_rate) = o.rate;
+                id(usage_read_at) = o.read_at;
+                id(usage_stale) = o.stale;
+                id(usage_tokens).assign(o.tokens, o.tokens + 4);
+                id(usage_activity).assign(o.activity, o.activity + 4);
+                for (int i = 0; i < 4; i++) {
+                  id(usage_share_src)[i] = o.share_src[i];
+                  id(usage_share_usd)[i] = o.share_usd[i];
+                }
+                id(usage_spark_models) = o.spark_models;
+                id(usage_spark_usd) = o.spark_usd;
+                id(usage_spark_buckets) = o.spark_buckets;
+                return true;
+              });
+              host_dev_read("sessions", [](JsonObject env) { return parse_sessions(env, sessions_read()); });
+              host_dev_read("requests", [](JsonObject env) { return parse_requests(env, requests_read()); });
+              host_dev_read("today", [](JsonObject env) { return parse_today(env, today_read()); });
+              host_dev_read("insights", [](JsonObject env) { return parse_insights(env, insights_read()); });
+              host_dev_read("hosts-" + host_span(hosts_read().asked_span),
+                            [](JsonObject env) { return parse_hosts(env, hosts_read()); });
+            }
+
+            // -s host_detail first: open the first row's detail on a table page, as a tap does.
+            if (std::string("${host_detail}") == "first") {
+              auto &bd = luxtokens_ui::breakdown_read();
+              bd.detail_label = bd.rows.empty() ? "" : bd.rows[0].label;
+              auto &ss = luxtokens_ui::sessions_read();
+              if (!ss.sessions.empty()) ss.detail_id = ss.sessions[0].session_id;
+              auto &rq = luxtokens_ui::requests_read();
+              if (!rq.requests.empty()) rq.detail_key = luxtokens_ui::request_key(rq.requests[0]);
+              // TRENDS: a repo and a host chosen, and the filter menu open, as taps leave them.
+              luxtokens_ui::trends_toggle_filter("repo", "luxtokens");
+              luxtokens_ui::trends_toggle_filter("host", "studio.lan");
+              luxtokens_ui::trends_read().menu_open = true;
+              luxtokens_ui::trends_read().loading = false;
+              id(paint_trends).execute();
+            }
+
+            // Onboarding label fixtures
+            lv_label_set_text(id(setup_ssid_lbl),         "luxtokens-Setup-1234");
+            lv_label_set_text(id(setup_pin_lbl),          "12345678");
+            // Claim code per-cell binding — six chars, six labels.
+            const char *code = "${host_claim_code}";
+            lv_obj_t *claim_chars[6] = {
+              id(claim_char_0), id(claim_char_1), id(claim_char_2),
+              id(claim_char_3), id(claim_char_4), id(claim_char_5),
+            };
+            for (int i = 0; i < 6; i++) {
+              char ch[2] = { code[i], 0 };
+              lv_label_set_text(claim_chars[i], ch);
+            }
+            lv_label_set_text(id(wifi_auth_ssid_lbl),     "MyHomeNetwork");
+            lv_label_set_text(id(wifi_notfound_ssid_lbl), "MyHomeNetwork");
+            for (lv_obj_t *l : {id(wifi_auth_ap_ssid_lbl), id(wifi_notfound_ap_ssid_lbl)})
+              lv_label_set_text(l, "luxtokens-1A2B");
+            for (lv_obj_t *l : {id(wifi_auth_pin_lbl), id(wifi_notfound_pin_lbl)})
+              lv_label_set_text(l, "12345678");
+            lv_label_set_text(id(low_battery_pct_lbl),    "8%");
+
+            // Pick the page based on host_screen substitution.
+            int s = atoi("${host_screen}");
+            id(active_screen) = s;
+            lv_obj_t *target = nullptr;
+            switch (s) {
+              case 1:  target = id(page_setup)->obj;            break;
+              case 3:  target = id(page_claim)->obj;            break;
+              case 5:  target = id(page_firmware)->obj;         break;
+              case 6:  target = id(page_resetting)->obj;        break;
+              case 7:  target = id(page_reconnecting)->obj;     break;
+              case 9:  target = id(page_wifi_auth_fail)->obj;   break;
+              case 10: target = id(page_wifi_not_found)->obj;   break;
+              case 11: target = id(page_low_battery)->obj;      break;
+              case 12: target = id(header_page)->obj;           break;
+              case 13: target = id(sessions_page)->obj;         break;
+              case 14: target = id(requests_page)->obj;         break;
+              case 15: target = id(today_a_page)->obj;          break;
+              case 16: target = id(today_b_page)->obj;          break;
+              case 17: target = id(breakdown_page)->obj;        break;
+              case 18: target = id(hosts_page)->obj;            break;
+              case 19: target = id(trends_page)->obj;           break;
+              case 20: target = id(when_page)->obj;             break;
+              case 21: target = id(spark_page)->obj;            break;
+              case 22: target = id(now_page)->obj;              break;
+              case 23: target = id(month_page)->obj;            break;
+              case 24: target = id(days_page)->obj;             break;
+              case 25: target = id(clock_page)->obj;            break;
+              case 26: target = id(insights_page)->obj;         break;
+              default: target = id(page_setup)->obj;            break;
+            }
+            if (target) lv_screen_load(target);
+
+            // Over a usage page, the chrome the rotation puts there (chrome.h): the page dots with
+            // this page's lit, the pause button, and the countdown line still at 40%.
+            if (atoi("${host_chrome}") != 0 && luxtokens_ui::is_usage_screen(s)) {
+              luxtokens_ui::Rotation &r = luxtokens_ui::rotation();
+              r.slots = luxtokens_ui::rotation_slots("", "");
+              r.index = luxtokens_ui::slot_of(r.slots, s);
+              const std::string &pal = id(palette_json);
+              luxtokens_ui::Chrome &c = luxtokens_ui::chrome_make(id(font_control)->get_lv_font(), []() {},
+                                                                  []() { id(settings_open).execute(); });
+              luxtokens_ui::chrome_paint(r, luxtokens_ui::colour(pal, "accent", 0xe8a54b), luxtokens_ui::colour(pal, "line", 0x222a33),
+                                         luxtokens_ui::colour(pal, "dim", 0x7d8a98), luxtokens_ui::colour(pal, "line", 0x222a33));
+              lv_obj_set_width(c.line, 1280 * 2 / 5);
+              lv_obj_set_hidden(c.line, false);
+            }
+
+            // An error for the status pill, as the device's log_error
+            // records it (-s host_error_code / host_error_detail).
+            std::string err_code = "${host_error_code}";
+            if (!err_code.empty()) {
+              luxwx_status::record(err_code, "${host_error_detail}", "Dec 04 10:15");
+            }
+
+            // -s host_detail wifi | errors | settings: the WiFi pop-up (as SETUP's button opens it),
+            // the recent-errors pop-up (as a tap on the error pill opens it) or the display panel (as
+            // a tap on the gear opens it), over the page shown.
+            if (std::string("${host_detail}") == "settings") {
+              id(settings_open).execute();
+            } else if (std::string("${host_detail}") == "wifi") {
+              id(wifi_modal_scan_and_populate).execute();
+              lv_obj_set_hidden(id(wifi_modal), false);
+            } else if (std::string("${host_detail}") == "errors") {
+              luxwx_status::record("usage_fetch_failed", "HTTP 503", "Dec 04 10:15");
+              luxwx_status::record("config_fetch_failed", "timed out", "Dec 04 10:21");
+              lv_obj_set_hidden(id(error_modal), false);
+            }
+
+# The device's JSON library (ArduinoJson, as ESPHome's json: builds it), so the simulator parses
+# answers with the device's parsers (answers.h): `-s host_data dev` draws dev's real answers.
+json:
+
+# ---------------------------------------------------------------------------
+# Display — SDL surface at the device's native resolution.
+# ---------------------------------------------------------------------------
+display:
+  - platform: sdl
+    id: main_display
+    auto_clear_enabled: false
+    update_interval: never
+    dimensions:
+      width: 1280
+      height: 800
+
+# ---------------------------------------------------------------------------
+# Sensor aliases: the chrome (refresh_chrome.yaml) reads the device's battery and WiFi sensors
+# (luxtokens_d1001_battery_voltage, luxtokens_d1001_WiFi_Signal). On host they are template
+# sensors with the same IDs, fed from the sim_* globals, so the chrome's code runs unchanged.
+# They report every second, so a 3 s snapshot already shows the footer's
+# WiFi and battery glyphs.
+# ---------------------------------------------------------------------------
+sensor:
+  - platform: template
+    id: luxtokens_d1001_battery_voltage
+    name: "battery_voltage (host sim)"
+    lambda: 'return id(sim_battery_voltage);'
+    update_interval: 1s
+    accuracy_decimals: 2
+  - platform: template
+    id: luxtokens_d1001_WiFi_Signal
+    name: "WiFi Signal (host sim)"
+    lambda: 'return id(sim_wifi_rssi);'
+    update_interval: 1s
+    accuracy_decimals: 0
+
+# ---------------------------------------------------------------------------
+# LVGL: the device's page set. The pages' flash reads (luxwx_nvs) are gated with
+# `#ifdef USE_HOST`, so the same paint scripts run on host.
+# ---------------------------------------------------------------------------
+lvgl:
+  draw_rounding: 2
+  full_refresh: false
+  byte_order: little_endian
+  # Mirror device theme — flat default + named panel_shadow style.
+  # See eink-d1001.yaml for the full reasoning.
+  theme:
+    obj:
+      radius: 16
+      shadow_width: 16
+      shadow_color: 0x000000
+      shadow_opa: 50%
+      shadow_offset_x: 6
+      shadow_offset_y: 6
+      shadow_spread: 0
+    label:
+      radius: 0
+      shadow_width: 0
+      shadow_opa: TRANSP
+  style_definitions: !include common/d1001/style_definitions.yaml
+  default_font: font_info_body
+  # The WiFi popup floats above every page, as on the device (eink-d1001.yaml).
+  top_layer:
+    widgets:
+      - !include common/d1001/modal_wifi.yaml
+      - !include common/d1001/modal_errors.yaml
+      - !include common/d1001/modal_settings.yaml
+  pages:
+    - !include common/d1001/page_setup.yaml
+    - !include common/d1001/page_claim.yaml
+    - !include common/d1001/page_reconnecting.yaml
+    - !include common/d1001/page_firmware_update.yaml
+    - !include common/d1001/page_resetting.yaml
+    - !include common/d1001/page_wifi_auth_fail.yaml
+    - !include common/d1001/page_wifi_not_found.yaml
+    - !include common/d1001/page_low_battery.yaml
+    - !include common/d1001/page_header.yaml
+    - !include common/d1001/page_sessions.yaml
+    - !include common/d1001/page_requests.yaml
+    - !include common/d1001/page_today_a.yaml
+    - !include common/d1001/page_today_b.yaml
+    - !include common/d1001/page_breakdown.yaml
+    - !include common/d1001/page_hosts.yaml
+    - !include common/d1001/page_trends.yaml
+    - !include common/d1001/page_when.yaml
+    - !include common/d1001/page_spark.yaml
+    - !include common/d1001/page_now.yaml
+    - !include common/d1001/page_month.yaml
+    - !include common/d1001/page_clock.yaml
+    - !include common/d1001/page_insights.yaml
+    - !include common/d1001/page_days.yaml
+
+# The device's scripts the simulator runs, and stand-ins for those that need the device.
+script:
+  # The display panel (modal_settings.yaml), filled as on the device; the save and the backlight are
+  # stand-ins below.
+  - !include common/d1001/settings_open.yaml
+  - !include common/d1001/settings_fill.yaml
+  - !include common/d1001/paint_header.yaml
+  - !include common/d1001/paint_sessions.yaml
+  - !include common/d1001/paint_requests.yaml
+  - !include common/d1001/paint_today.yaml
+  - !include common/d1001/paint_breakdown.yaml
+  - !include common/d1001/paint_hosts.yaml
+  - !include common/d1001/paint_trends.yaml
+  - !include common/d1001/paint_cards.yaml
+  - !include common/d1001/paint_clock.yaml
+  - !include common/d1001/paint_insights.yaml
+  - !include common/d1001/refresh_chrome.yaml
+  # Simulator stand-ins for the device's WiFi popup scripts (eink-d1001.yaml), which
+  # scan and connect through the ESP-IDF radio. Same ids; fixture networks, no radio.
+  # Simulator stand-in for the device's fetch_breakdown (no server): each split from a fixture, so
+  # a tap on the toggle shows that split.
+  - id: fetch_breakdown
+    mode: queued
+    max_runs: 2
+    then:
+      - lambda: |-
+          using luxtokens_ui::BreakdownRow;
+          auto &read = luxtokens_ui::breakdown_read();
+          std::string by = luxtokens_ui::breakdown_dim(read.by);
+          if (by == "repo") {
+            read.rows = { {"luxtokens", 412.37}, {"luxwx", 118.20}, {"luxpm", 61.75}, {"luxarch", 33.40},
+                         {"luxupt", 18.06}, {"(none)", 9.12}, {"luxios", 6.12} };
+          } else if (by == "host") {
+            read.rows = { {"host10.example.net", 498.11}, {"host20.example.net", 121.52}, {"host12.example.net", 39.39} };
+          } else if (by == "model") {
+            read.rows = { {"claude-opus-5-5", 560.40}, {"claude-sonnet-5-5", 81.30}, {"claude-haiku-5-5", 17.32} };
+          } else if (by == "skill") {
+            read.rows = { {"(none)", 402.55}, {"wrap-up", 96.40}, {"fleet-start", 41.10}, {"adversarial", 38.75},
+                         {"pin-bump", 12.02} };
+          } else if (by == "mcp") {
+            read.rows = { {"(none)", 433.12}, {"luxpm", 211.30}, {"claude-artifacts", 14.60} };
+          } else if (by == "effort") {
+            read.rows = { {"high", 388.20}, {"medium", 201.44}, {"low", 69.38} };
+          } else if (by == "user") {
+            read.rows = { {"owner@example.com", 611.40}, {"ci@example.com", 41.20}, {"(none)", 6.42} };
+          } else {
+            read.rows = {};
+          }
+          luxtokens_ui::hostile_breakdown(read, "${host_fixture}");
+          if (std::string("${host_data}") == "dev") {
+            std::string answered_by;
+            luxtokens_ui::host_dev_read("breakdown-" + by, [&](JsonObject env) {
+              return luxtokens_ui::parse_breakdown(env, read, answered_by);
+            });
+          }
+          read.loading = false;
+          luxtokens_ui::breakdown_keep();
+      - script.execute: paint_breakdown
+  # Simulator stand-in for the device's fetch_month (no server): thirty days to Dec 4 of made-up
+  # spend, the month so far against Nov 1-4, and the run rate, as GET /usage/trends answers them.
+  - id: fetch_month
+    mode: single
+    then:
+      - lambda: |-
+          using namespace luxtokens_ui;
+          MonthRead r;
+          long long last = 0;
+          day_number("2026-12-04", &last);
+          for (int i = 0; i < 30; i++) {
+            long long d = last - 29 + i;
+            int y, m, dd;
+            civil(d, &y, &m, &dd);
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%04d-%02d-%02d", y % 10000, m % 100, dd % 100);
+            bool weekend = weekday_of(d) >= 5;
+            double v = (weekend ? 120 : 520) + 180 * std::sin(i * 0.37) + (i > 21 ? 140 : 0);
+            r.bars.push_back({buf, i == 29 ? 659.02 : v, i == 29});
+          }
+          r.first = r.bars.front().start;
+          r.last = r.bars.back().start;
+          r.days = 30;
+          r.read_at = "2026-12-04T17:45:21Z";
+          r.month = 2065.73;
+          r.previous = 1712.40;
+          r.change = 20.6;
+          r.month_start = "2026-12-01";
+          r.month_end = "2026-12-04";
+          r.previous_start = "2026-11-01";
+          r.previous_end = "2026-11-04";
+          r.run_rate = 16010.41;
+          r.read_once = true;
+          hostile_month(r, "${host_fixture}");
+          if (std::string("${host_data}") == "dev") {
+            r = MonthRead();
+            host_dev_read("month", [&](JsonObject env) { return parse_month(env, r); });
+            r.read_once = true;
+          }
+          month_read() = r;
+      - script.execute: paint_cards
+  # Simulator stand-in for the device's fetch_trends (no server): the range's days of made-up
+  # spend by family, tokens by type or sessions, so every button shows its kind of chart.
+  - id: fetch_trends
+    mode: queued
+    max_runs: 2
+    then:
+      - lambda: |-
+          using namespace luxtokens_ui;
+          TrendsRead &t = trends_read();
+          int days = t.range == "7d" ? 7 : t.range == "90d" ? 90 : t.range == "all" ? 120 : t.range == "mtd" ? 4 : 30;
+          long long last = 0;
+          day_number(t.range == "last-month" ? "2026-11-30" : "2026-12-04", &last);
+          long long first = last - days + 1;
+          auto date_of = [](long long d) {
+            int y, m, dd;
+            civil(d, &y, &m, &dd);
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%04d-%02d-%02d", y % 10000, m % 100, dd % 100);
+            return std::string(buf);
+          };
+          t.first = date_of(first);
+          t.last = date_of(last);
+          t.days = days;
+          t.read_at = "2026-12-04T17:45:21Z";
+          t.stale = false;
+          t.unit = t.measure == "usd" ? "usd" : "count";
+          // The series by the stack chosen (parts: spend by model family, tokens by type, or
+          // sessions; model, repo or host: the six largest and "other", as the API's), each a share
+          // of the day's figure.
+          std::vector<double> shares;
+          if (t.stack == "repo") {
+            t.series = { {"luxtokens", "luxtokens", "m-1"}, {"luxwx", "luxwx", "m-2"}, {"luxarch", "luxarch", "m-3"},
+                        {"luxpm", "luxpm", "m-4"}, {"luxcapital", "luxcapital", "seg-1"}, {"luxios", "luxios", "seg-2"},
+                        {"other", "other", "m-5"} };
+            shares = {0.34, 0.22, 0.16, 0.1, 0.08, 0.06, 0.04};
+          } else if (t.stack == "user") {
+            t.series = { {"owner@example.com", "owner@example.com", "m-1"}, {"ci@example.com", "ci@example.com", "m-2"} };
+            shares = {0.93, 0.07};
+          } else if (t.stack == "host") {
+            t.series = { {"studio.lan", "studio.lan", "m-1"}, {"mini.lan", "mini.lan", "m-2"}, {"air.lan", "air.lan", "m-3"} };
+            shares = {0.5, 0.3, 0.2};
+          } else if (t.stack == "model" || t.measure == "usd") {
+            t.series = { {"opus", "opus", "m-1"}, {"sonnet", "sonnet", "m-2"}, {"haiku", "haiku", "m-3"} };
+            shares = {0.82, 0.13, 0.05};
+          } else if (t.measure == "tokens") {
+            t.series = { {"cache_read_tokens", "cache read", "seg-1"}, {"cache_write_tokens", "cache write", "seg-2"},
+                        {"input_tokens", "input", "seg-3"}, {"output_tokens", "output", "seg-4"} };
+            shares = {90000.0 / 94460, 4000.0 / 94460, 300.0 / 94460, 160.0 / 94460};
+          } else {
+            t.series = { {"sessions", "sessions", "m-1"} };
+            shares = {1.0};
+          }
+          // Each day's figure; then the bars by the group chosen: a day each, or a week (Monday
+          // first) or a month each, the one still going on partial.
+          t.bars.clear();
+          t.calendar.clear();
+          std::vector<double> totals;
+          for (int i = 0; i < days; i++) {
+            long long d = first + i;
+            bool weekend = weekday_of(d) >= 5;
+            double base = (weekend ? 120 : 520) + 180 * std::sin(i * 0.37) + (i > days - 8 ? 140 : 0);
+            double figure = t.measure == "tokens" ? base * 94460 : t.measure == "sessions" ? std::round(base / 22) : base;
+            totals.push_back(figure);
+            t.calendar.push_back({date_of(d), figure, true});
+            std::string key;
+            if (t.group == "week") {
+              key = date_of(d - weekday_of(d));
+            } else if (t.group == "month") {
+              key = date_of(d).substr(0, 8) + "01";
+            } else {
+              key = date_of(d);
+            }
+            if (t.bars.empty() || t.bars.back().start != key) {
+              TrendBar b;
+              b.start = key;
+              b.total = 0;
+              b.parts.assign(shares.size(), 0.0);
+              t.bars.push_back(b);
+            }
+            TrendBar &b = t.bars.back();
+            for (size_t s = 0; s < shares.size(); s++) b.parts[s] += figure * shares[s];
+            b.total += figure;
+          }
+          if (!t.bars.empty()) t.bars.back().partial = t.range != "last-month";
+          t.avg7.clear();
+          for (size_t i = 0; i < totals.size(); i++) {
+            if (i < 6) {
+              t.avg7.push_back(NAN);
+              continue;
+            }
+            double s = 0;
+            for (size_t k = i - 6; k <= i; k++) s += totals[k];
+            t.avg7.push_back(s / 7);
+          }
+          t.line_label = t.group == "day" ? "7-day average" : "";
+          if (t.group != "day") t.avg7.clear();
+          // The cards whatever the measure, as the API's: spend is the days' dollars.
+          double spend = 0;
+          for (int i = 0; i < days; i++) {
+            bool weekend = weekday_of(first + i) >= 5;
+            spend += (weekend ? 120 : 520) + 180 * std::sin(i * 0.37) + (i > days - 8 ? 140 : 0);
+          }
+          t.cards[0] = {spend, spend * 0.88, 13.6, true};
+          t.cards[1] = {1.62e9 * days / 30, 1.71e9 * days / 30, -5.3, true};
+          t.cards[2] = {412.0 * days / 30, 380.0 * days / 30, 8.4, true};
+          t.cards[3] = {18240.0 * days / 30, 18300.0 * days / 30, -0.3, true};
+          t.cards[4] = {96.0 * days / 30, 71.0 * days / 30, 35.2, true};
+          t.cards[5] = {93.4, 91.2, 2.4, true};
+          t.cards[6] = {spend * 2.8, spend * 2.4, 16.7, true};
+          // The pulse rows and run rate, whatever the range.
+          t.pulse.clear();
+          TrendPulse wk, mo;
+          wk.label = "this week";
+          wk.cards[0] = {2310.55, 2063.0, 12.0, true};
+          wk.cards[1] = {2.61e8, 2.89e8, -9.7, true};
+          wk.cards[2] = {71, 66, 7.6, true};
+          wk.cards[3] = {4120, 5010, -17.8, true};
+          wk.cards[4] = {22, 22, 0.0, true};
+          wk.cards[5] = {94.1, 92.8, 1.4, true};
+          wk.cards[6] = {6420.10, 5530.0, 16.1, true};
+          mo.label = "this month";
+          mo.cards[0] = {2065.73, 1702.4, 21.3, true};
+          mo.cards[1] = {2.35e8, 2.12e8, 10.8, true};
+          mo.cards[2] = {58, 61, -4.9, true};
+          mo.cards[3] = {3380, NAN, NAN, false};
+          mo.cards[4] = {14, 9, 55.6, true};
+          mo.cards[5] = {93.0, 93.6, -0.6, true};
+          mo.cards[6] = {5810.44, NAN, NAN, false};
+          t.pulse = {wk, mo};
+          t.run_rate = 16010.41;
+          t.hours_known = true;
+          for (int d = 0; d < 7; d++) {
+            for (int h = 0; h < 24; h++) {
+              bool work = d < 5 && h >= 8 && h <= 18;
+              double v = work ? 18 + 14 * std::sin(h * 0.6 + d) : (h >= 20 && h <= 23 ? 6 : 0);
+              t.hour_week[d][h] = std::max(0.0, v);
+            }
+          }
+          // The values each filter offers, most spent first, as the answer's filter_values.
+          t.options = {
+              {"repo", {"luxtokens", "luxwx", "luxarch", "luxpm", "luxcapital"}},
+              {"host", {"studio.lan", "mini.lan", "air.lan"}},
+              {"model", {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}},
+              {"skill", {"wrap-up", "fleet-start", "adversarial", "pin-bump"}},
+              {"mcp", {"luxpm", "claude-artifacts"}},
+              {"effort", {"high", "medium", "low"}},
+              {"source", {"cli", "desktop"}},
+              {"user", {"owner@example.com", "ci@example.com"}},
+          };
+          hostile_trends(t, "${host_fixture}");
+          // -s host_data dev: the answer for these choices (make dev-answers saves the range,
+          // measure, group and stack choices one at a time, none with a filter chosen).
+          if (std::string("${host_data}") == "dev") {
+            TrendsRead fresh;
+            if (host_dev_read("trends-" + t.range + "-" + t.measure + "-" + t.group + "-" + t.stack,
+                              [&](JsonObject env) { return parse_trends(env, fresh); })) {
+              fresh.range = t.range;
+              fresh.measure = t.measure;
+              fresh.group = t.group;
+              fresh.stack = t.stack;
+              fresh.filters = t.filters;
+              fresh.menu_open = t.menu_open;
+              t = std::move(fresh);
+            }
+          }
+          t.loading = false;
+          t.read_once = true;
+      - script.execute: paint_trends
+  # Simulator stand-in for the device's fetch_hosts: the fixture's hosts drawn over the span a
+  # button chose.
+  - id: fetch_hosts
+    mode: queued
+    max_runs: 2
+    then:
+      - lambda: |-
+          auto &r = luxtokens_ui::hosts_read();
+          r.span = luxtokens_ui::host_span(r.asked_span);
+          if (std::string("${host_data}") == "dev") {
+            luxtokens_ui::host_dev_read("hosts-" + r.span,
+                                        [&](JsonObject env) { return luxtokens_ui::parse_hosts(env, r); });
+          }
+          r.loading = false;
+      - script.execute: paint_hosts
+  - id: wifi_modal_scan_and_populate
+    mode: restart
+    then:
+      - lambda: |-
+          auto& raw_ssids = id(wifi_modal_scan_ssids);
+          raw_ssids = {"HomeNetwork", "Office-5G", "Guest"};
+          lv_dropdown_set_options(id(wifi_modal_ssid_dd)->obj,
+              "HomeNetwork  (-48dBm)\nOffice-5G  (-67dBm)\n"
+              "Guest  (-74dBm, open)\n+ Other (hidden network)");
+  # Simulator stand-ins for the panel's backlight and save (settings_light.yaml, settings_save.yaml):
+  # no backlight and no server.
+  - id: settings_light
+    mode: restart
+    parameters:
+      level: int
+      keep: bool
+    then:
+      - lambda: 'ESP_LOGI("settings", "simulator: backlight %d%%%s", level, keep ? ", kept" : "");'
+  - id: settings_save
+    mode: queued
+    parameters:
+      body: string
+    then:
+      - lambda: |-
+          ESP_LOGI("settings", "simulator: would save %s", body.c_str());
+          lv_label_set_text(id(settings_status_lbl), "Simulator: no server to save to.");
+  - id: wifi_modal_force_rescan
+    mode: restart
+    then:
+      - script.execute: wifi_modal_scan_and_populate
+  - id: wifi_modal_test_connection
+    mode: restart
+    then:
+      - lambda: |-
+          ESP_LOGI("wifi_modal", "simulator: would test SSID '%s'",
+                   id(wifi_test_new_ssid).c_str());
+          lv_label_set_text(id(wifi_modal_status_lbl),
+                            "Simulator: no WiFi radio to test with");
+
+interval:
+  # Paint the page -s host_screen picks once, about 500 ms after boot, when LVGL and the fonts
+  # are up. Single-shot: a static bool guards it.
+  - interval: 500ms
+    then:
+      - lambda: |-
+          static bool painted = false;
+          if (painted) return;
+          painted = true;
+          bool bench = std::string("${host_bench}") == "1";
+          if (std::string("${host_glow}") == "0") luxtokens_ui::glow_off(id(th_card), id(th_glow));
+          if (bench) luxtokens_ui::entering() = true;
+          if (id(active_screen) == 12) id(paint_header).execute();
+          if (id(active_screen) == 13) id(paint_sessions).execute();
+          if (id(active_screen) == 14) id(paint_requests).execute();
+          if (id(active_screen) == 15 || id(active_screen) == 16) id(paint_today).execute();
+          if (id(active_screen) == 17) id(paint_breakdown).execute();
+          if (id(active_screen) == 18) id(paint_hosts).execute();
+          if (id(active_screen) == 19 || id(active_screen) == 20 || id(active_screen) == 24) id(paint_trends).execute();
+          if (id(active_screen) >= 21 && id(active_screen) <= 23) id(paint_cards).execute();
+          if (id(active_screen) == 25) id(paint_clock).execute();
+          if (id(active_screen) == 26) id(paint_insights).execute();
+          if (bench) {
+            luxtokens_ui::entering() = false;
+            luxtokens_ui::bench_start(id(active_screen));
+          }
+  # The entry recorded as pictures (-s host_frames 1).
+  - interval: 10ms
+    then:
+      - lambda: |-
+          if (std::string("${host_frames}") == "1") luxtokens_ui::bench_frame(millis());
+          if (std::string("${host_frames}") == "1") luxtokens_ui::redraws_frame(millis());
+  # The bench's log (-s host_bench 1): the entry's frames once they have run, then the redraws.
+  - interval: 100ms
+    then:
+      - lambda: |-
+          if (std::string("${host_bench}") == "1") luxtokens_ui::bench_tick(millis());
+  # The redraw count (-s host_redraws 1): each second, the page painted again as the device
+  # paints it (rotation_tick paints CLOCK every second), from the first paint on.
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (std::string("${host_redraws}") != "1" || millis() < 1000) return;
+          // A digit of CLOCK's time: its minutes' box (page_clock.yaml; font_clock is monospaced),
+          // rounded out to even pixels as LVGL rounds what it redraws (lvgl: draw_rounding: 2).
+          lv_area_t box;
+          lv_obj_get_coords(lv_obj_get_parent(id(ck_m2)), &box);
+          uint64_t digit = (uint64_t)((box.x2 | 1) - (box.x1 & ~1) + 1) * (uint64_t)((box.y2 | 1) - (box.y1 & ~1) + 1);
+          luxtokens_ui::redraws_tick(id(active_screen), digit, luxtokens_ui::clock_flip(),
+                                     std::string("${host_frames}") == "1", [] {
+            if (id(active_screen) == 25) id(paint_clock).execute();
+          });
+  # Same chrome tick as the device (base-d1001.yaml).
+  - interval: 1s
+    then:
+      - script.execute: refresh_chrome

@@ -1,0 +1,682 @@
+# luxtokens on the Seeed reTerminal D1001 (ESP32-P4, esp32_hosted C6 radio, 1280x800 MIPI-DSI
+# LCD, GSL3670 touch, LVGL): the device-specific config, and the published build as it is (`make
+# release-firmware`): it holds no secret, and updates only from its server. The dev build,
+# d1001-dev.yaml, adds ESPHome's native API and LAN update (common/lan_access.yaml). The state machine, captive portal,
+# HTTP/OTA flows, sensors, status LED, brightness and reset gestures are in
+# common/base-d1001.yaml; the pages in common/d1001/page_*.yaml. Ported from luxwx's
+# eink-d1001.yaml.
+#
+# Data flow: state_operational (base) → fetch_overview → GET /api/v1/usage/overview → usage_*
+# globals → the rotation (rotation_show) → each page's paint script.
+
+substitutions:
+  # The luxtokens server built in: none, so the display asks for it in the setup portal. The
+  # Makefile passes the one it builds for (API, from DEV_API or PROD_API; RELEASE_API, empty).
+  api_base: ""
+  web_base: ""
+  web_host: ""
+  fw_version: "0.0.0"
+  fw_build: "0.0.0-dev"
+  hw_model: "D1001"
+  display_model: "RGB565"
+  devicename: luxtokens_d1001
+
+
+esphome:
+  name: ${devicename}
+  friendly_name: reTerminal D1001
+  on_boot:
+    # Priority 800: LCD power rails on. The base also runs at priority 800
+    # (OTA rollback detection) — both blocks execute, no conflict.
+    - priority: 800
+      then:
+        - output.turn_on: lcd_pwr_en
+        - output.turn_on: lcd_backlight_en
+        - output.set_level:
+            id: lcd_backlight_pwm
+            level: 60%
+    # Priority -100, once everything is set up: a chime on power-on only (plugged in, or the
+    # battery switched on), never after an OTA, a crash or a software restart, so the display
+    # stays quiet through the night's updates.
+    - priority: -100
+      then:
+        - if:
+            condition:
+              lambda: 'return esp_reset_reason() == ESP_RST_POWERON;'
+            then:
+              - script.execute:
+                  id: play_chime
+                  tune: "luxtokens_boot:d=16,o=6,b=180:c,e,g,8c7"
+
+# Shared globals (daily_*, hourly_*, theme_*, current_*) + state machine +
+# captive portal + HTTP/OTA + sensors live in base-d1001.yaml. Fonts in
+# fonts-d1001-lvgl.yaml.
+packages:
+  base: !include common/base-d1001.yaml
+  fonts: !include common/fonts.yaml
+
+esp32:
+  board: esp32-p4
+  cpu_frequency: 360MHz
+  framework:
+    type: esp-idf
+    version: recommended
+    advanced:
+      enable_idf_experimental_features: true
+      # Code built for speed: LVGL measures up to 30 % faster overall on Espressif chips (its
+      # Espressif "tips and tricks"), for a larger image.
+      compiler_optimization: PERF
+      # LVGL draws on the loop task: an antialiased line's masks run deep, and code built for speed
+      # uses more stack than for size. ESPHome's 8 KB overflowed drawing HOSTS' charts; each page
+      # logs the least it left free ("loop stack N bytes never used").
+      loop_task_stack_size: 16384
+      # App rollback: the bootloader starts an updated image pending verification and boots the
+      # previous one again if it restarts before it is marked valid. ESPHome turns this on (its
+      # USE_OTA_ROLLBACK, and the bootloader's CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) only with both
+      # `ota:` and `safe_mode:` below; without them it marks every image valid at boot, so an update
+      # that fails never rolls back and base-d1001.yaml's priority-800 check never sees
+      # ESP_OTA_IMG_PENDING_VERIFY (firmware_updated is never reported).
+      enable_ota_rollback: true
+      # The D1001's flash answers as a generic chip (ESPHome names the driver at boot): only that
+      # driver is built, which leaves the other vendors' drivers out of IRAM.
+      flash_chip: generic
+    sdkconfig_options:
+      # The L2 cache Espressif's LVGL adapter sets for the P4. It is carved out of the 768 KB of
+      # internal L2 memory, so a larger cache leaves less internal heap.
+      CONFIG_CACHE_L2_CACHE_256KB: "y"
+      # malloc and new reach PSRAM: an allocation of 16 KB or more goes there first, smaller ones
+      # stay in internal RAM, and either falls back to the other when it runs short. Internal RAM
+      # then holds the draw buffer below without starving TLS and the usage answers.
+      CONFIG_SPIRAM_USE_MALLOC: "y"
+      # Tell the bootloader where to find our custom partition table
+      # (declared via the `partitions:` key below). Without these the
+      # bootloader uses ESPHome's auto-generated single-app layout, which
+      # has no OTA slots at all.
+      CONFIG_PARTITION_TABLE_CUSTOM: "y"
+      CONFIG_PARTITION_TABLE_CUSTOM_FILENAME: "partitions-d1001.csv"
+      # Execute-in-place from PSRAM. P4 has separate caches for flash
+      # (MSPI0) and PSRAM (MSPI1); when SPI flash ops disable the flash
+      # cache, code that was running from flash gets pulled out from under
+      # the CPU, panicking esp_task_stack_is_sane_cache_disabled() in
+      # cache_utils.c. Moving instructions + rodata to PSRAM at boot lets
+      # the CPU keep executing during flash ops because the PSRAM cache
+      # stays enabled. Required on engineering-sample ESP32-P4 v1.3 chips
+      # (esp32p4-eco2-20240710 ROM). See ESPHome issue #15336.
+      CONFIG_SPIRAM_XIP_FROM_PSRAM: "y"
+  flash_size: 32MB
+  partitions: partitions-d1001.csv
+
+psram:
+  # The P4's PSRAM runs at 200 MHz: its IDF options are 200, 80 and 20 MHz, and ESPHome builds
+  # 200 MHz (CONFIG_SPIRAM_SPEED=200) for a speed of 100MHz too.
+  speed: 200MHz
+
+esp_ldo:
+  - channel: 3
+    voltage: 2.5V
+
+i2c:
+  - id: i2c_lcd
+    sda: GPIO37
+    scl: GPIO38
+    scan: true
+    frequency: 400kHz
+  - id: i2c_misc
+    sda: GPIO20
+    scl: GPIO21
+    scan: false
+    frequency: 400kHz
+
+xl9535:
+  - id: xl9535_hub
+    i2c_id: i2c_misc
+    address: 0x20
+
+output:
+  # XL9535 (PCA9535-compatible) IO expander pins. Names follow Seeed BSP
+  # esp32_p4_re_terminal_d1001.h. The BSP's `(1ULL << N)` macros refer to
+  # the GPIO bit position in the chip's 16-bit register; ESPHome's xl9535
+  # uses octal-style pin numbering (P0_x = 0..7, P1_x = 10..17, pins 8/9
+  # do not exist). Translation:
+  #   bit 0..7   → ESPHome 0..7    (port 0)
+  #   bit 8..15  → ESPHome 10..17  (port 1, +2 offset)
+  # Order: power-up sequence.
+  - platform: gpio
+    id: pwr_hold              # bit 8 (P1_0) — must be high or device shuts off on battery
+    pin: { xl9535: xl9535_hub, number: 10 }
+  - platform: gpio
+    id: bat_read_en           # bit 6 (P0_6) — gates the battery ADC mux
+    pin: { xl9535: xl9535_hub, number: 6 }
+  - platform: gpio
+    id: lcd_pwr_en            # bit 0 (P0_0) — LCD VDD/VDDIO supply
+    pin: { xl9535: xl9535_hub, number: 0 }
+  - platform: gpio
+    id: lcd_backlight_en      # bit 7 (P0_7) — backlight power rail (gates the PWM)
+    pin: { xl9535: xl9535_hub, number: 7 }
+  - platform: gpio
+    id: power_amp_en          # bit 11 (P1_3, BSP EN_PA) — NS4150B speaker amp, on only while a chime plays
+    pin: { xl9535: xl9535_hub, number: 13 }
+  - platform: ledc
+    id: lcd_backlight_pwm     # GPIO14 — backlight brightness PWM
+    pin: GPIO14
+    frequency: 1000Hz
+
+light:
+  # LCD backlight — driven by the brightness number in base-d1001.yaml.
+  # Default off; the state_machine in base restores the user's NVS
+  # brightness ("brightness" key) on every boot and pushes it through
+  # brightness_number → backlight light.
+  - platform: monochromatic
+    output: lcd_backlight_pwm
+    name: "Display Backlight"
+    id: backlight
+    restore_mode: ALWAYS_OFF
+
+# WiFi block lives in base-d1001.yaml (AP fallback for captive portal). ESPHome's native API and
+# LAN update are the dev build's only (common/lan_access.yaml, d1001-dev.yaml).
+
+# ESP32-P4 hosts the WiFi via SDIO to the C6 co-processor. Pins verified
+# from the Seeed BSP (BSP_WIFI_SDIO_*).
+esp32_hosted:
+  variant: esp32c6
+  clk_pin: GPIO11
+  cmd_pin: GPIO6
+  reset_pin: GPIO13
+  d0_pin: GPIO7
+  d1_pin: GPIO8
+  d2_pin: GPIO9
+  d3_pin: GPIO10
+
+# The C6's own firmware (ESP-Hosted's network adapter) must match the host library's major version,
+# or the C6 reports "major version mismatch" at every boot. ESPHome's build of it for the C6, at the
+# host library's version (esp32_hosted pins esp_hosted 3.1.0), is built into this image: fetched at
+# build time and refused unless it matches the sha256 below (ESPHome's manifest,
+# esphome.github.io/esp-hosted-firmware/manifest/esp32c6.json). At boot the C6's version is compared
+# with it, and a C6 behind is written by base-d1001.yaml's config cycle once this image is settled
+# (ota_confirm.h radio_update_now); both chips then restart.
+update:
+  - platform: esp32_hosted
+    id: radio_firmware
+    type: embedded
+    url: https://esphome.github.io/esp-hosted-firmware/v3.1.0/network_adapter_esp32c6.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
+    on_update_available:
+      - lambda: |-
+          ESP_LOGW("radio", "WiFi radio firmware %s, this build carries %s: written once this image is settled",
+                   x.current_version.c_str(), x.latest_version.c_str());
+          id(radio_update_due) = true;
+
+# HTTP client — used by base-d1001.yaml's registration and claim poll, on status pages that neither
+# move nor take touch. Every other request (the usage reads, /config, telemetry, a settings save)
+# runs on a task of its own off the loop, through a held connection (common/d1001/usage_client.h,
+# usage_worker.h).
+http_request:
+  id: http_client
+  verify_ssl: true
+  timeout: 10s
+  watchdog_timeout: 15s
+  buffer_size_rx: 2048
+  buffer_size_tx: 512
+  # Never follow a redirect: the client keeps every header on the new host, so a 3xx would carry
+  # the display's key there.
+  follow_redirects: false
+
+# App rollback's two halves (esp32: advanced: enable_ota_rollback above). An updated image is
+# confirmed by base-d1001.yaml at the end of its first config cycle that reached the server, and one
+# that has not done so within 10 minutes is restarted still pending, so the bootloader boots the
+# previous image, which then refuses that build when offered again (ota_confirm.h). safe_mode's own confirmation stays out of its way: never on a
+# shutdown (an orderly restart of an image that never reached the server), and only after 15
+# minutes up (ota_confirm.h SAFE_MODE_GOOD_AFTER_MS), past that limit. Ten restarts in a row before
+# then start safe mode for reboot_timeout. The `ota:` platform is http_request: an update the device
+# fetches from a URL, never a listener on the LAN, so the published build still takes no LAN update
+# (d1001-dev.yaml adds a LAN one); the server's update runs through do_ota's esp_https_ota as before.
+safe_mode:
+  boot_is_good_after: 15min
+  boot_is_good_on_shutdown: false
+
+ota:
+  - platform: http_request
+
+# JSON parser — used by every HTTP script in the base for response parsing
+# (registration response, /config, claim poll, screen-advance, weather).
+json:
+
+# ---------------------------------------------------------------------------
+# Speaker — ES8311 codec (i2c_misc 0x18) on I2S (MCLK 33, BCLK 32, LRCLK 31, DOUT 30) into
+# the NS4150B amp, whose enable is power_amp_en (Seeed wiki "Driving reTerminal D1001
+# Speaker"). Output only: no microphone. play_chime turns the amp on, plays one RTTTL
+# tune, and the player turns the amp off when it finishes. Tones are made by the firmware:
+# no audio files.
+# ---------------------------------------------------------------------------
+i2s_audio:
+  - id: speaker_i2s
+    i2s_mclk_pin: GPIO33
+    i2s_bclk_pin: GPIO32
+    i2s_lrclk_pin: GPIO31
+
+audio_dac:
+  - platform: es8311
+    id: speaker_dac
+    i2c_id: i2c_misc
+
+speaker:
+  - platform: i2s_audio
+    id: speaker_out
+    i2s_audio_id: speaker_i2s
+    i2s_dout_pin: GPIO30
+    dac_type: external
+    audio_dac: speaker_dac
+
+rtttl:
+  - id: chime_player
+    speaker: speaker_out
+    on_finished_playback:
+      - output.turn_off: power_amp_en
+
+# ---------------------------------------------------------------------------
+# Display — mipi_dsi panel, no lambda. LVGL drives the rendering below.
+# The SEEED-RETERMINAL-D1001 model pulses LCD_RST (XL9535 pin 2) at init, the BSP reset, so no
+# lcd_rst output is declared here (one would claim the same pin). tests/test_hardware_wiring.py
+# checks the model stays.
+# ---------------------------------------------------------------------------
+display:
+  - platform: mipi_dsi
+    id: main_display
+    model: SEEED-RETERMINAL-D1001
+    auto_clear_enabled: false
+    update_interval: never
+
+# ---------------------------------------------------------------------------
+# Touchscreen — GSL3670 on i2c_lcd (ESPHome's built-in gsl3670 platform). The
+# `model: seeed-reterminal-d1001` profile pre-fills swap_xy/mirror_x/mirror_y and
+# drives the touch reset itself (XL9535 pin 14), matching the BSP `bsp_touch_new` config.
+# ESPHome auto-registers the touchscreen as an LVGL input device when both
+# `touchscreen:` and `lvgl:` are present on the same display.
+# ---------------------------------------------------------------------------
+touchscreen:
+  - platform: gsl3670
+    i2c_id: i2c_lcd
+    model: seeed-reterminal-d1001
+    # Override the model's mirror_x/mirror_y. The model presets
+    # `swap_xy: true, mirror_x: true, mirror_y: true` which were chosen for
+    # an unrotated LVGL canvas; combined with our `lvgl: rotation: 270` they
+    # over-rotated touch by 180° (verified 2026-05-09: all four corner taps
+    # mapped to the diagonally opposite corner). Keep swap_xy from the
+    # model, drop the mirrors — touch then matches LVGL's rotated canvas
+    # cleanly across both axes.
+    # `model: seeed-reterminal-d1001` chose these defaults for this exact
+    # panel + LVGL `rotation: 270` combination. Keep them as-is — earlier
+    # attempts to "fix" perceived 180° / X-mirror issues were chasing
+    # flawed math; the model defaults are correct.
+    transform:
+      swap_xy: true
+      mirror_x: true
+      mirror_y: true
+    # Any touch holds the page the rotation shows for TOUCH_HOLD_MS (rotation.h).
+    on_touch:
+      - lambda: |-
+          auto &r = luxtokens_ui::rotation();
+          r.held = true;
+          r.held_until = millis() + luxtokens_ui::TOUCH_HOLD_MS;
+
+# ---------------------------------------------------------------------------
+# LVGL — page composer. Each page lives in its own file under common/d1001/.
+# Each page's paint script (common/d1001/paint_*.yaml) fills it; rotation_show runs it.
+# ---------------------------------------------------------------------------
+lvgl:
+  # An eighth of the screen (250 KB), which ESPHome allocates in internal RAM: Espressif measures a
+  # draw buffer of 10-25 % of the screen in internal RAM faster than any in PSRAM. It is safe only
+  # with CONFIG_SPIRAM_USE_MALLOC above (tests/test_memory_config.py).
+  buffer_size: 12.5%
+  draw_rounding: 2
+  full_refresh: false
+  byte_order: little_endian
+  rotation: 270    # panel native portrait 800×1280, mounted landscape
+
+  # Flat DEFAULT theme — no rounded corners, no soft shadow on every
+  # widget. E-paper renders hard rectangles only (frame.h uses
+  # `it.rectangle()` / `it.filled_rectangle()` — no radius API exists
+  # on the Display class). LCD inherits LVGL's default theme which
+  # adds shadow_width:6 + a small radius to every obj, producing the
+  # right/bottom "artifact" lines you see around QR pedestals + panels
+  # before this override lands.
+  theme:
+    # `obj` widgets get rounded corners + soft drop shadow BY DEFAULT.
+    # That's what panels/cards/cells should look like — and they're
+    # the majority. Chrome bands (header, accent stripes, footer) opt
+    # out via `styles: flat` because they span the full screen edge
+    # to edge — rounded corners would leave triangles in the screen
+    # corners and shadows would just clip off-screen.
+    obj:
+      radius: 16
+      shadow_width: 16
+      shadow_color: 0x000000
+      shadow_opa: 50%
+      shadow_offset_x: 6
+      shadow_offset_y: 6
+      shadow_spread: 0
+      # Default-disable scrolling on every obj. LVGL ships with
+      # SCROLLABLE on by default; without this, touching/dragging the
+      # status bar, header bands, panels, etc. pans them around.
+      # Widgets that legitimately need scrolling (dropdown popups,
+      # the wifi-modal roller — currently unused) handle it themselves.
+      scrollable: false
+    label:
+      radius: 0
+      shadow_width: 0
+      shadow_opa: TRANSP
+
+  style_definitions: !include common/d1001/style_definitions.yaml
+  default_font: font_info_body
+
+  # Top layer — overlay widgets that float above ALL pages. WiFi config
+  # modal lives here so it works from any screen (weather, claim, setup,
+  # etc.) by toggling `lvgl.widget.show: wifi_modal`.
+  top_layer:
+    widgets:
+      - !include common/d1001/modal_wifi.yaml
+      - !include common/d1001/modal_errors.yaml
+      - !include common/d1001/modal_settings.yaml
+
+  # lvgl.on_idle drives no repaint: it fires only when LVGL turns idle, and `lvgl.update` does not
+  # always wake it, so a page could swap without its data. Every page swap and paint runs
+  # synchronously, from render_screen (base-d1001.yaml) and each page's paint script.
+  on_idle:
+    timeout: 100ms
+    then:
+      - lambda: |-
+          // render_screen and the paint scripts paint synchronously; this only clears
+          // render_dirty when it is set.
+          if (!id(render_dirty)) return;
+          id(render_dirty) = false;
+          return;
+
+  pages:
+    - !include common/d1001/page_setup.yaml
+    - !include common/d1001/page_claim.yaml
+    - !include common/d1001/page_reconnecting.yaml
+    - !include common/d1001/page_firmware_update.yaml
+    - !include common/d1001/page_resetting.yaml
+    - !include common/d1001/page_wifi_auth_fail.yaml
+    - !include common/d1001/page_wifi_not_found.yaml
+    - !include common/d1001/page_low_battery.yaml
+    - !include common/d1001/page_header.yaml
+    - !include common/d1001/page_sessions.yaml
+    - !include common/d1001/page_requests.yaml
+    - !include common/d1001/page_today_a.yaml
+    - !include common/d1001/page_today_b.yaml
+    - !include common/d1001/page_breakdown.yaml
+    - !include common/d1001/page_hosts.yaml
+    - !include common/d1001/page_trends.yaml
+    - !include common/d1001/page_when.yaml
+    - !include common/d1001/page_spark.yaml
+    - !include common/d1001/page_now.yaml
+    - !include common/d1001/page_month.yaml
+    - !include common/d1001/page_clock.yaml
+    - !include common/d1001/page_insights.yaml
+    - !include common/d1001/page_days.yaml
+
+# ---------------------------------------------------------------------------
+# Scripts — paint and fetch entry points. State machine + HTTP scripts
+# (do_register, do_fetch_config, do_post_telemetry, monitor_reset_hold,
+# render_screen, state_*) live in common/base-d1001.yaml.
+# ---------------------------------------------------------------------------
+script:
+  # One RTTTL tune on the speaker: amp on, a short settle, play; chime_player's
+  # on_finished_playback turns the amp off. restart: a newer chime replaces one still playing.
+  - id: play_chime
+    mode: restart
+    parameters:
+      tune: string
+    then:
+      - output.turn_on: power_amp_en
+      - delay: 20ms
+      - rtttl.play:
+          id: chime_player
+          rtttl: !lambda 'return tune;'
+  # The display panel the top bar's gear opens (modal_settings.yaml).
+  - !include common/d1001/settings_open.yaml
+  - !include common/d1001/settings_fill.yaml
+  - !include common/d1001/settings_light.yaml
+  - !include common/d1001/settings_save.yaml
+  - !include common/d1001/paint_header.yaml
+  - !include common/d1001/paint_sessions.yaml
+  - !include common/d1001/paint_requests.yaml
+  - !include common/d1001/paint_today.yaml
+  - !include common/d1001/paint_breakdown.yaml
+  - !include common/d1001/paint_hosts.yaml
+  - !include common/d1001/paint_trends.yaml
+  - !include common/d1001/paint_cards.yaml
+  - !include common/d1001/paint_clock.yaml
+  - !include common/d1001/paint_insights.yaml
+  - !include common/d1001/fetch_overview.yaml
+  - !include common/d1001/fetch_sessions.yaml
+  - !include common/d1001/fetch_requests.yaml
+  - !include common/d1001/fetch_today.yaml
+  - !include common/d1001/fetch_breakdown.yaml
+  - !include common/d1001/fetch_hosts.yaml
+  - !include common/d1001/fetch_trends.yaml
+  - !include common/d1001/fetch_month.yaml
+  - !include common/d1001/fetch_insights.yaml
+  - !include common/d1001/rotation_start.yaml
+  - !include common/d1001/rotation_show.yaml
+  - !include common/d1001/rotation_read.yaml
+  - !include common/d1001/rotation_tick.yaml
+  - !include common/d1001/entry_log.yaml
+  - !include common/d1001/refresh_chrome.yaml
+
+  # Test new WiFi creds before saving (LUXWX-710). Mirrors the captive
+  # portal verify-before-save flow at captive_portal.cpp:78-198, but
+  # implemented as an ESPHome script with a `while:` loop + `delay:`
+  # actions that YIELD between iterations — vTaskDelay in a single
+  # lambda would block the main loop > 5s and trip the task watchdog.
+  #
+  # Inputs come from globals: id(wifi_test_new_ssid), id(wifi_test_new_psk).
+  # Old creds are snapshotted into id(wifi_test_old_ssid) / _psk so we
+  # can roll back on failure.
+  - id: wifi_modal_test_connection
+    mode: restart
+    then:
+      # 1. PAUSE ESPHome's wifi component (its retry would otherwise
+      # immediately reconnect using its own stored preferences, which
+      # silently undoes our test config). disable() also turns the
+      # radio off; we bring it back manually as STA-only and apply the
+      # test creds directly via IDF. ESPHome's preferences are NOT
+      # touched — bad creds never persist to flash.
+      - lambda: |-
+          ESP_LOGI("wifi_modal", "TEST: pausing ESPHome wifi, trying SSID '%s'",
+                   id(wifi_test_new_ssid).c_str());
+          lv_label_set_text(id(wifi_modal_status_lbl),
+                            "Testing connection...");
+
+          // Pause ESPHome's wifi state machine. After this its loop()
+          // is a no-op until enable() — it can't fight us.
+          wifi::global_wifi_component->disable();
+
+          // disable() called wifi_mode_(false,false) which set radio
+          // mode to NONE. Bring it back as STA and start.
+          esp_wifi_set_mode(WIFI_MODE_STA);
+          esp_wifi_start();
+
+          // Apply the test creds to IDF's runtime wifi_config_t.
+          wifi_config_t new_cfg = {};
+          // Connect (modal_wifi.yaml) has refused a name or password too long for its field.
+          luxtokens_portal::wifi_fields(id(wifi_test_new_ssid), id(wifi_test_new_psk),
+                                        new_cfg.sta.ssid, sizeof(new_cfg.sta.ssid),
+                                        new_cfg.sta.password, sizeof(new_cfg.sta.password));
+          esp_wifi_set_config(WIFI_IF_STA, &new_cfg);
+          esp_wifi_connect();
+
+          id(wifi_test_attempt) = 0;
+          id(wifi_test_connected) = false;
+
+      # 2. Poll for IP every 500ms, max 50 attempts (25s). Each
+      # `delay:` yields the main loop, so no watchdog kill.
+      - while:
+          condition:
+            lambda: |-
+              return id(wifi_test_attempt) < 50
+                  && !id(wifi_test_connected);
+          then:
+            - delay: 500ms
+            - lambda: |-
+                id(wifi_test_attempt)++;
+                esp_netif_ip_info_t ip_info;
+                esp_netif_t *sta_netif =
+                    esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+                if (sta_netif != nullptr &&
+                    esp_netif_get_ip_info(sta_netif, &ip_info) == ESP_OK &&
+                    ip_info.ip.addr != 0) {
+                  id(wifi_test_connected) = true;
+                  return;
+                }
+                if (id(wifi_test_attempt) == 10) {
+                  ESP_LOGW("wifi_modal", "no IP @5s — retry connect");
+                  esp_wifi_connect();
+                } else if (id(wifi_test_attempt) == 24) {
+                  ESP_LOGW("wifi_modal", "no IP @12s — retry connect");
+                  esp_wifi_connect();
+                }
+
+      # 3. Either persist + reboot, or re-enable ESPHome wifi (restores
+      # original creds from its untouched preferences).
+      - if:
+          condition:
+            lambda: 'return id(wifi_test_connected);'
+          then:
+            - lambda: |-
+                ESP_LOGI("wifi_modal", "TEST PASSED — persisting creds");
+                // CRITICAL ORDER: save_wifi_sta MUST come BEFORE
+                // wifi.enable(). enable() calls start() which reads
+                // preferences and calls set_sta() — so any creds we
+                // save AFTER enable() get overwritten by start()'s
+                // re-read. See LUXWX-710 activity log for the
+                // debug timeline.
+                wifi::global_wifi_component->save_wifi_sta(
+                    id(wifi_test_new_ssid),
+                    id(wifi_test_new_psk));
+                luxwx_nvs::write_string("saved_ssid",
+                                        id(wifi_test_new_ssid));
+                lv_label_set_text(id(wifi_modal_status_lbl),
+                                  "Connected - rebooting...");
+            - delay: 500ms
+            - lambda: 'App.safe_reboot();'
+          else:
+            - lambda: |-
+                ESP_LOGW("wifi_modal",
+                         "TEST FAILED for '%s' — re-enabling ESPHome wifi",
+                         id(wifi_test_new_ssid).c_str());
+                // Disconnect from any half-connected state, then hand
+                // the radio back to ESPHome. enable() re-runs ESPHome's
+                // wifi setup which re-reads its preferences (we never
+                // modified them), so it reconnects to the original
+                // network cleanly. No save_wifi_sta restore needed.
+                esp_wifi_disconnect();
+                wifi::global_wifi_component->enable();
+                lv_label_set_text(id(wifi_modal_status_lbl),
+                                  "Couldn't connect - check password");
+  # Kick off a WiFi scan + populate the modal's network roller from the
+  # current scan cache. Used by both the wifi-icon tap on the weather
+  # page AND the RESCAN button in the modal header. Scan is async;
+  # whoever calls this should also expect to call it AGAIN ~3s later
+  # (or the user taps RESCAN) once results have actually arrived.
+  # Repopulate the modal's network roller from the CURRENT scan cache.
+  # Does NOT trigger a fresh scan — active scanning while connected
+  # causes "Association Leave" disconnects (AP kicks the STA when it
+  # leaves channel for an active scan). The boot-time scan is kept in
+  # cache via set_keep_scan_results(true) (set at on_boot priority -100).
+  - id: wifi_modal_scan_and_populate
+    mode: restart
+    then:
+      - lambda: |-
+          auto& results = wifi::global_wifi_component->get_scan_result();
+          ESP_LOGI("wifi_modal", "Scan cache: %d results", (int)results.size());
+
+          // Dedupe by SSID (multiple BSSIDs with the same SSID are
+          // mesh-roaming siblings; user only cares about the SSID).
+          // Keep the strongest RSSI seen for each.
+          struct Entry { int8_t rssi; bool auth; };
+          std::map<std::string, Entry> best;
+          for (auto& r : results) {
+            std::string ssid(r.get_ssid().c_str(), r.get_ssid().size());
+            if (ssid.empty()) continue;
+            auto it = best.find(ssid);
+            if (it == best.end() || r.get_rssi() > it->second.rssi) {
+              best[ssid] = { r.get_rssi(), r.get_with_auth() };
+            }
+          }
+
+          // Sort by RSSI descending (strongest networks at top).
+          std::vector<std::pair<std::string, Entry>> sorted(best.begin(), best.end());
+          std::sort(sorted.begin(), sorted.end(),
+                    [](const auto& a, const auto& b) {
+                      return a.second.rssi > b.second.rssi;
+                    });
+
+          // Build display strings + parallel SSID list. Connect handler
+          // reads SSID by dropdown's selected index, NOT by parsing the
+          // formatted line — keeps the SSID exact even with weird chars.
+          // Append "+ Other (hidden network)..." at index == size() so
+          // the dropdown's on_change can detect it (reveals the hidden-
+          // SSID textarea).
+          // No padding hack — just SSID (RSSI) [auth]. Dropdown collapsed
+          // view truncates anyway, so multi-column alignment doesn't pay
+          // off. Auth shown only for open networks (uncommon, worth flagging).
+          auto& raw_ssids = id(wifi_modal_scan_ssids);
+          raw_ssids.clear();
+          std::string options;
+          char line[96];
+          for (auto& [ssid, e] : sorted) {
+            raw_ssids.push_back(ssid);
+            std::string shown = luxtokens_portal::list_row_name(ssid);
+            if (e.auth) {
+              snprintf(line, sizeof(line), "%s  (%ddBm)",
+                       shown.c_str(), (int)e.rssi);
+            } else {
+              snprintf(line, sizeof(line), "%s  (%ddBm, open)",
+                       shown.c_str(), (int)e.rssi);
+            }
+            if (!options.empty()) options += "\n";
+            options += line;
+          }
+          if (!options.empty()) options += "\n";
+          options += "+ Other (hidden network)";
+
+          lv_dropdown_set_options(id(wifi_modal_ssid_dd)->obj, options.c_str());
+
+  # Explicit user-triggered scan from the RESCAN button. Uses ESP-IDF
+  # directly with WIFI_SCAN_TYPE_PASSIVE + short per-channel dwell +
+  # frequent home-channel return. Background: ESPHome's default
+  # `start_scanning()` triggered an STA-initiated disconnect on D1001
+  # (`Association Leave` frame, STA→AP, sent by our device, not by the
+  # AP). Cause TBD — ESPHome API design or ESP-IDF C6-hosted radio
+  # concurrent-STA-SCAN limitation. Passive scan + short dwell is the
+  # least-intrusive scan config available; if it ALSO triggers an
+  # Association Leave, the disconnect is at the chip/driver level and
+  # we need a different approach (e.g., beacon-listen-only).
+  - id: wifi_modal_force_rescan
+    mode: restart
+    then:
+      - lambda: |-
+          ESP_LOGI("wifi_modal",
+                   "RESCAN: passive scan w/ short dwell + frequent "
+                   "home-channel returns (avoids AP disassoc)");
+          wifi_scan_config_t cfg = {};
+          cfg.ssid = nullptr;
+          cfg.bssid = nullptr;
+          cfg.channel = 0;                    // all channels
+          cfg.show_hidden = true;
+          cfg.scan_type = WIFI_SCAN_TYPE_PASSIVE;
+          cfg.scan_time.passive = 80;          // ms per channel
+          cfg.home_chan_dwell_time = 30;       // ms back on home ch
+          esp_err_t err = esp_wifi_scan_start(&cfg, false /* async */);
+          if (err != ESP_OK) {
+            ESP_LOGW("wifi_modal", "esp_wifi_scan_start: %s",
+                     esp_err_to_name(err));
+          }
+          lv_dropdown_set_options(id(wifi_modal_ssid_dd)->obj,
+                                  "Scanning... (results in ~5s)");
+      # After ~5s the scan completes; auto-repopulate so user doesn't have
+      # to tap RESCAN twice in a row.
+      - delay: 5s
+      - script.execute: wifi_modal_scan_and_populate

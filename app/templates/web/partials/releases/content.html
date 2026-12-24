@@ -1,0 +1,43 @@
+{# One release's picker row and document, swapped in whole by the picker and its buttons
+   (bb-boutique's partials/release_notes/content.html, BOUTIQUE-159): ◀ Older, the version
+   dropdown, Newer ▶ (the fleet's chevron buttons, luxwx's history pager), then the release
+   notes or the change log. Swapping the row with the document keeps the dropdown and the
+   buttons on the version shown. #}
+{% from "macros/cards.html" import card %}
+{% from "macros/badges.html" import info_box %}
+{% from "macros/forms.html" import select %}
+{% from "macros/buttons.html" import button %}
+{% from "macros/navigation.html" import tabs as tab_row %}
+{# A swap (an htmx request) also redraws the tab row, so each tab opens the version picked. #}
+{% if request.headers.get("HX-Request") %}
+<div id="release-tabs" hx-swap-oob="true">{{ tab_row(release_tabs, "Releases") }}</div>
+{% endif %}
+<div class="flex items-center gap-2 my-4">
+  {% if older %}
+    {{ button("", variant="secondary", size="md", extra_classes="h-11 w-11", icon_left="chevron-left", title="Older: " ~ older,
+              hx_get=content_url ~ "?v=" ~ older, hx_target="#release-content", hx_swap="innerHTML") }}
+  {% else %}
+    {{ button("", variant="secondary", size="md", extra_classes="h-11 w-11", icon_left="chevron-left", title="This is the oldest release", disabled=true) }}
+  {% endif %}
+  <div class="min-w-[9rem]">
+    {{ select("v", version_options, "Release", value=selected.version if selected else "",
+        hx_get=content_url, hx_trigger="change", hx_target="#release-content", hx_swap="innerHTML") }}
+  </div>
+  {% if newer %}
+    {{ button("", variant="secondary", size="md", extra_classes="h-11 w-11", icon_left="chevron-right", title="Newer: " ~ newer,
+              hx_get=content_url ~ "?v=" ~ newer, hx_target="#release-content", hx_swap="innerHTML") }}
+  {% else %}
+    {{ button("", variant="secondary", size="md", extra_classes="h-11 w-11", icon_left="chevron-right", title="This is the newest release", disabled=true) }}
+  {% endif %}
+  <span class="text-xs text-neutral-400 ml-1">{{ entries|length }} release{{ "s" if entries|length != 1 else "" }}</span>
+</div>
+{% if selected_not_found %}
+  <div class="mb-4">{% call info_box("Release " ~ requested_version ~ " not found", "exclamation-triangle", "warning") %}Showing the latest release below.{% endcall %}</div>
+{% endif %}
+{% if selected %}
+  {% call card() %}
+  <article class="markdown-content">
+    {{ selected.raw_markdown | markdown | safe }}
+  </article>
+  {% endcall %}
+{% endif %}

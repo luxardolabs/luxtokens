@@ -1,0 +1,273 @@
+"""The trends read (docs/API.md, "Usage reads"): the Trends page's figures for one choice, as raw
+values. It reads the history as one page view does, and computes the bars, the average and the
+calendar with the page's own rules (trends_core_service)."""
+
+from collections.abc import Mapping
+from datetime import date, datetime
+
+from app.models.enum_model import (
+    Coverage,
+    HistoryDimension,
+    TrendGroup,
+    TrendMeasure,
+)
+from app.schemas.history_schema import (
+    HistoryChoice,
+    HistoryFacts,
+    HourGrid,
+    Period,
+    PeriodTotals,
+)
+from app.schemas.usage_api_schema import (
+    CalendarDay,
+    HourWeek,
+    TrendBar,
+    TrendCalendar,
+    TrendCard,
+    TrendCards,
+    TrendPulse,
+    TrendRange,
+    TrendSeries,
+    UsageTrends,
+)
+from app.services.core import history_core_service as history
+from app.services.core import token_figures_core_service as token_figures
+from app.services.core.history_core_service import HistoryUnavailableError
+from app.services.core.trends_core_service import (
+    AVERAGE_DAYS,
+    add,
+    buckets,
+    chart_parts,
+    figure,
+    measure_value,
+    moving_average,
+    pulse_periods,
+    pulse_span,
+    resolve,
+    span_label,
+)
+from app.services.core.usage_core_service import utc_now
+
+USD = "usd"
+COUNT = "count"
+CARD_FIELDS = {
+    "spend": "usd",
+    "tokens": "tokens",
+    "sessions": "sessions",
+    "lines_added": "lines_added",
+    "commits": "commits",
+}
+
+
+def _card(value: float | None, before: float | None) -> TrendCard:
+    return TrendCard(
+        value=value,
+        previous=before,
+        change_percent=history.change(value, before).percent,
+    )
+
+
+def period_cards(now: PeriodTotals, previous: PeriodTotals | None) -> TrendCards:
+    """Each total against the period before (previous null when that period has no data)."""
+    out: dict[str, TrendCard] = {}
+    for name, field in CARD_FIELDS.items():
+        value = figure(now.totals, field)
+        before = None if previous is None else figure(previous.totals, field)
+        out[name] = _card(value, before)
+    return TrendCards(
+        **out,
+        cache_hit_percent=_card(
+            token_figures.hit_rate(now.totals),
+            None if previous is None else token_figures.hit_rate(previous.totals),
+        ),
+        cache_saved_usd=_card(
+            token_figures.saved_at_least(now.by_model),
+            None
+            if previous is None
+            else token_figures.saved_at_least(previous.by_model),
+        ),
+    )
+
+
+def period_totals(
+    facts: HistoryFacts,
+    period: Period,
+    filters: Mapping[HistoryDimension, tuple[str, ...]],
+) -> PeriodTotals:
+    return PeriodTotals(
+        totals=history.totals(facts, period, filters),
+        by_model=token_figures.models(facts, period, filters),
+    )
+
+
+def _compared(
+    facts: HistoryFacts,
+    period: Period,
+    before: Period,
+    filters: Mapping[HistoryDimension, tuple[str, ...]],
+) -> TrendCards:
+    previous = (
+        None
+        if history.coverage(before) is Coverage.NONE
+        else period_totals(facts, before, filters)
+    )
+    return period_cards(period_totals(facts, period, filters), previous)
+
+
+# Answers computed from one state of the history (HistoryFacts.version), kept until the history
+# reads the store again (today's figures at most once a LIVE_TTL): a repeat read of the same
+# choice is the same answer, with only its read time and run rate, which run on the clock,
+# brought up to date.
+_HELD: dict[tuple[object, ...], tuple[UsageTrends, float | None]] = {}
+HELD_ANSWERS = 64
+
+
+class UsageTrendsCoreService:
+    @staticmethod
+    async def trends(choice: HistoryChoice, now: datetime | None = None) -> UsageTrends:
+        """The Trends page's figures for `choice`; HistoryUnavailableError when the history
+        cannot be read."""
+        now = now or utc_now()
+        today = history.today(now)
+        period = resolve(choice, today)
+        before = history.previous_period(period)
+        pulse_days = pulse_span(today)
+        span = Period(
+            first=min(before.first, pulse_days.first),
+            last=max(period.last, pulse_days.last),
+        )
+        filters = dict(choice.filters)
+        facts = await history.history_core_service.facts(span, now)
+        try:
+            grid = await history.history_core_service.hourly(period, filters, now)
+        except HistoryUnavailableError:
+            grid = None
+        key = (
+            choice.range,
+            choice.first,
+            choice.last,
+            choice.measure,
+            choice.group,
+            choice.stack,
+            tuple(sorted((d.value, tuple(v)) for d, v in filters.items())),
+            today,
+            facts.version,
+            facts.stale,
+            None if grid is None else grid.read_at,
+        )
+        held = _HELD.get(key) if facts.version else None
+        if held is None:
+            month_usd = history.totals(
+                facts, Period(first=today.replace(day=1), last=today), filters
+            ).usd
+            held = (
+                _answer(choice, today, period, before, filters, facts, grid),
+                month_usd,
+            )
+            if facts.version:
+                while len(_HELD) >= HELD_ANSWERS:
+                    del _HELD[next(iter(_HELD))]
+                _HELD[key] = held
+        answer, month_usd = held
+        return answer.model_copy(
+            update={
+                "read_at": facts.read_at,
+                # The month's spend so far carried to its end, whatever the range.
+                "run_rate": history.month_run_rate(month_usd, now),
+            }
+        )
+
+
+def _shown(value: float | None) -> float | None:
+    """A figure to a hundredth of a cent: a year of days stays inside what a display takes."""
+    return None if value is None else round(value, 4)
+
+
+# What a display draws at the most (firmware/d1001/common/d1001/fetch_trends.yaml): the newest bars
+# and calendar days. Sending more only grows the answer with the history.
+BARS_SENT = 400
+CALENDAR_DAYS_SENT = 420
+
+
+def _answer(
+    choice: HistoryChoice,
+    today: date,
+    period: Period,
+    before: Period,
+    filters: Mapping[HistoryDimension, tuple[str, ...]],
+    facts: HistoryFacts,
+    grid: HourGrid | None,
+) -> UsageTrends:
+    """The answer for `choice` from one snapshot of the history, its run rate left to the
+    caller (it runs on the clock)."""
+    points, series, values = chart_parts(facts, period, choice)
+    daily = choice.group is TrendGroup.DAY
+    bars = []
+    for bucket in buckets(points, values, choice.group, today):
+        total: float | None = 0.0
+        for value in bucket.values.values():
+            total = add(total, value)
+        bars.append(
+            TrendBar(
+                start=bucket.start,
+                total=_shown(total),
+                parts={k: _shown(v) for k, v in bucket.values.items()},
+                partial=bucket.partial,
+            )
+        )
+    hours: dict[tuple[int, int], float | None] = (
+        {} if grid is None else {(c.weekday, c.hour): c.usd for c in grid.cells}
+    )
+    return UsageTrends(
+        read_at=facts.read_at,
+        stale=facts.stale,
+        range=TrendRange(
+            start=period.first,
+            end=period.last,
+            days=(period.last - period.first).days + 1,
+        ),
+        period_label=span_label(period),
+        measure=choice.measure,
+        group=choice.group,
+        stack=choice.stack,
+        unit=USD if choice.measure is TrendMeasure.USD else COUNT,
+        filters={d: list(v) for d, v in filters.items()},
+        filter_values=history.filter_values(facts, period, filters, HistoryDimension),
+        cards=_compared(facts, period, before, filters),
+        pulse=[
+            TrendPulse(
+                label=label,
+                start=current.first,
+                end=current.last,
+                previous_start=earlier.first,
+                previous_end=earlier.last,
+                cards=_compared(facts, current, earlier, filters),
+            )
+            for label, current, earlier in pulse_periods(today)
+        ],
+        run_rate=None,
+        series=[TrendSeries(key=s.key, label=s.label, color=s.color) for s in series],
+        bars=bars[-BARS_SENT:],
+        avg7=[_shown(v) for v in moving_average(points, values)][-BARS_SENT:]
+        if daily
+        else [],
+        line_label=f"{AVERAGE_DAYS}-day average" if daily else "",
+        hour_week=None
+        if grid is None
+        else HourWeek(
+            values=[
+                [_shown(hours.get((d, h), 0.0)) for h in range(24)] for d in range(7)
+            ],
+            clipped=grid.clipped,
+        ),
+        calendar=TrendCalendar(
+            days=[
+                CalendarDay(
+                    date=p.day,
+                    value=_shown(measure_value(p.measures, choice.measure)),
+                    has_data=p.has_data,
+                )
+                for p in points[-CALENDAR_DAYS_SENT:]
+            ]
+        ),
+    )

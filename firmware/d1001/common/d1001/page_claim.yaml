@@ -1,0 +1,90 @@
+# active_screen == 3 — CLAIM: the display is registered and waits for an admin to claim it
+# (docs/API.md, "Onboarding"). It shows its claim code and a QR code for
+# <server>/admin/devices/claim/<code> (the server is id(api_base); claim_link.h); render_screen fills
+# claim_char_0..5, one character per cell so each sits at its cell's centre, claim_qr_lvgl and
+# claim_url_lbl. Under the top bar: the code's six cells sharing the width, then how to claim it
+# in the rest of the page.
+id: page_claim
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: claim, title: "CLAIM THIS DISPLAY", subtitle: "step 2 of 2: claim" } }
+  - obj:
+      align: TOP_LEFT
+      x: 12
+      y: 60
+      width: 1256
+      height: 696
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 16
+      widgets:
+        # ── The code: six cells sharing the width ────────────────────────────────────────────────────
+        - obj:
+            width: 100%
+            height: 300
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              pad_column: 12
+            widgets:
+              - obj: { flex_grow: 1, height: 100%, pad_all: 0, scrollable: false, styles: [cell_grouped, th_card], widgets: [ { label: { id: claim_char_0, text: "", align: CENTER, text_font: font_onb_hero, styles: th_accent_text } } ] }
+              - obj: { flex_grow: 1, height: 100%, pad_all: 0, scrollable: false, styles: [cell_grouped, th_card], widgets: [ { label: { id: claim_char_1, text: "", align: CENTER, text_font: font_onb_hero, styles: th_accent_text } } ] }
+              - obj: { flex_grow: 1, height: 100%, pad_all: 0, scrollable: false, styles: [cell_grouped, th_card], widgets: [ { label: { id: claim_char_2, text: "", align: CENTER, text_font: font_onb_hero, styles: th_accent_text } } ] }
+              - obj: { flex_grow: 1, height: 100%, pad_all: 0, scrollable: false, styles: [cell_grouped, th_card], widgets: [ { label: { id: claim_char_3, text: "", align: CENTER, text_font: font_onb_hero, styles: th_accent_text } } ] }
+              - obj: { flex_grow: 1, height: 100%, pad_all: 0, scrollable: false, styles: [cell_grouped, th_card], widgets: [ { label: { id: claim_char_4, text: "", align: CENTER, text_font: font_onb_hero, styles: th_accent_text } } ] }
+              - obj: { flex_grow: 1, height: 100%, pad_all: 0, scrollable: false, styles: [cell_grouped, th_card], widgets: [ { label: { id: claim_char_5, text: "", align: CENTER, text_font: font_onb_hero, styles: th_accent_text } } ] }
+        # ── How to claim it: scan, or open the page and type the code ──────────────────────────────
+        - obj:
+            width: 100%
+            flex_grow: 1
+            pad_all: 32
+            styles: [cell_grouped, th_card]
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_cross: CENTER
+              pad_column: 40
+            widgets:
+              - obj:
+                  width: 300
+                  height: 300
+                  bg_opa: COVER
+                  bg_color: 0xFFFFFF
+                  border_width: 0
+                  radius: 12
+                  pad_all: 0
+                  styles: cell_grouped
+                  widgets:
+                    - qrcode: { id: claim_qr_lvgl, align: CENTER, size: 268, text: "${web_base}/admin/devices/claim", dark_color: 0x000000, light_color: 0xFFFFFF }
+              - obj:
+                  flex_grow: 1
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: COLUMN
+                    pad_row: 18
+                  widgets:
+                    - label: { text: "Scan to claim it", text_font: font_onb_card, styles: th_text }
+                    - label: { text: "or open this page and enter the code:", text_font: font_label, styles: th_dim }
+                    - label: { id: claim_url_lbl, text: "${web_host}/admin/devices/claim", width: 100%, long_mode: WRAP, text_font: font_label, styles: th_text }
+                    - label: { text: "Waiting for an admin to claim it", text_font: font_label, styles: th_dim }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

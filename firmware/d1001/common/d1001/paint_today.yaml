@@ -1,0 +1,160 @@
+# Paint TODAY · CACHE and LATENCY (15) and TODAY · TOOLS and CODE (16) from today_read()
+# (fetch_today fills it) and the palette: the web page's four "today" tables (today_view.h) in
+# table_widgets.h tables, each with the web page's line when it is empty or could not be read.
+# A section's rows fill its table as bands, each over a bar of its figure (band_rows.h).
+id: paint_today
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      const TodayRead &t = today_read();
+      // Where this paint's time goes, logged at its end (paint_timing.h).
+      PaintTiming pt(millis());
+      const std::string &pal = id(palette_json);
+      uint32_t bg = colour(pal, "bg", 0x0d1014);
+      uint32_t line = colour(pal, "line", 0x222a33);
+      uint32_t text = colour(pal, "text", 0xd6dde5);
+      uint32_t dim = colour(pal, "dim", 0x7d8a98);
+      uint32_t warn = colour(pal, "warn", 0xe0675a);
+      uint32_t ok = colour(pal, "ok", 0x4fc08d);
+      uint32_t track = colour(pal, "track", line);
+      uint32_t accent = colour(pal, "accent", 0xe8a54b);
+      uint32_t m[6] = {dim,
+                       colour(pal, "m-1", 0xe8a54b), colour(pal, "m-2", 0x6fc3ea),
+                       colour(pal, "m-3", 0x9be08b), colour(pal, "m-4", 0xc670c0),
+                       colour(pal, "m-5", 0x7d8a98)};
+      auto paint = [](lv_obj_t *o, uint32_t c) { lv_obj_set_style_text_color(o, lv_color_hex(c), 0); };
+      const lv_font_t *head_f = id(font_web_head)->get_lv_font();
+      const lv_font_t *text_f = id(font_web_text)->get_lv_font();
+      const lv_font_t *mono_f = id(font_web_mono)->get_lv_font();
+      static const int ROWS = (int)TODAY_ROWS_MAX;
+
+      // The web page's columns for each table (×1.7, laid out for a 616 px half; table_fit stretches
+      // them to the half's width).
+      static const Column cache_cols[4] = {
+          {0, 220, false, false, "MODEL"}, {230, 110, true, true, "READ"},
+          {350, 110, true, true, "HIT"},   {470, 110, true, true, "SAVED"} };
+      // A latency cell holds "12.4m / 61.8s": 13 mono characters, 12 px each.
+      static const Column latency_cols[4] = {
+          {0, 140, false, false, "MODEL"},          {150, 60, true, true, "REQS"},
+          {220, 170, true, true, "FIRST TOKEN", true}, {400, 180, true, true, "WHOLE REQUEST", true} };
+      static const Column tool_cols[6] = {
+          {0, 120, false, false, "TOOL"},     {130, 70, true, true, "RUNS"},
+          {210, 105, true, true, "REJECTED"}, {325, 70, true, true, "FAILED"},
+          {405, 70, true, true, "AVG"},       {485, 95, true, true, "SLOWEST"} };
+      static const Column code_cols[4] = {
+          {0, 260, false, false, "REPO"},     {270, 100, true, true, "ADDED"},
+          {380, 100, true, true, "REMOVED"},  {490, 90, true, true, "COMMITS"} };
+      static Table cache_t, latency_t, tool_t, code_t;
+      table_build(cache_t, id(tc_table), cache_cols, 4, ROWS, laid_out_width(id(tc_table)), head_f, text_f, mono_f, nullptr);
+      table_build(latency_t, id(tl_table), latency_cols, 4, ROWS, laid_out_width(id(tl_table)), head_f, text_f, mono_f, nullptr);
+      table_build(tool_t, id(tt_table), tool_cols, 6, ROWS, laid_out_width(id(tt_table)), head_f, text_f, mono_f, nullptr);
+      table_build(code_t, id(tk_table), code_cols, 4, ROWS, laid_out_width(id(tk_table)), head_f, text_f, mono_f, nullptr);
+      for (Table *tb : {&cache_t, &latency_t, &tool_t, &code_t}) table_add_bars(*tb);
+      // Each section's rows fill its table as bands, a bar under each row's text (band_rows.h).
+      static const lv_coord_t BAND_GAP = 14;
+      auto fill = [&](Table &table, lv_obj_t *box, size_t n) {
+        table_fit_rows(table, (int)n);
+        lv_obj_update_layout(box);
+        table_bands(table, (int)n, lv_obj_get_height(box), BAND_GAP);
+      };
+      auto bar_colours = [&](uint32_t model) {
+        struct C { uint32_t c[5]; };
+        return C{ {model, fade(model, track, 0.6), accent, ok, warn} };
+      };
+
+      // The pages, the section rules and heads and the dim text carry the theme's styles
+      // (style_definitions.yaml th_*).
+      #ifdef USE_HOST
+      uint32_t tz_biased = 0;
+      #else
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      #endif
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      std::string live = live_marker(t.read_at, t.stale, tz_off);
+      for (lv_obj_t *o : {id(ta_live), id(tb_live)}) live_paint(o, live, t.stale, ok, warn);
+
+      // A section: its rows, or the web page's line when it could not be read or is empty.
+      auto section = [&](Table &table, lv_obj_t *empty, bool known, size_t n, const char *unknown_text,
+                         const char *empty_text) {
+        bool show = known && n > 0;
+        table_heads(table, show, dim);
+        if (show) {
+          lv_obj_set_hidden(empty, true);
+        } else {
+          lv_label_set_text(empty, known ? empty_text : unknown_text);
+          lv_obj_set_hidden(empty, false);
+        }
+        for (int r = (show ? (int)n : 0); r < ROWS; r++) table_row(table, r, nullptr, nullptr);
+        return show;
+      };
+
+      pt.mark("setup", millis());
+      // Cache: model, read (dim), hit, saved; the aside is the day's hit and saved.
+      lv_label_set_text(id(tc_aside), cache_aside(t).c_str());
+      auto cache = cache_lines(t.cache);
+      if (section(cache_t, id(tc_empty), t.cache_known, cache.size(), "cache figures unavailable right now",
+                  "no request yet today")) {
+        for (size_t r = 0; r < cache.size() && (int)r < ROWS; r++) {
+          const CacheLine &c = cache[r];
+          const std::string cells[4] = {c.model, c.read, c.hit, c.saved};
+          const uint32_t colours[4] = {m[c.model_colour], dim, text, text};
+          table_row(cache_t, (int)r, cells, colours);
+          table_bar(cache_t, (int)r, cache_bar(t.cache[r]), track, bar_colours(m[c.model_colour]).c);
+        }
+        fill(cache_t, id(tc_table), cache.size());
+      }
+
+      pt.mark("cache", millis());
+      // Latency: model, requests (dim), "p50 / p95" with the p95 dim.
+      lv_label_set_text(id(tl_aside), "p50 / p95");
+      auto lat = latency_lines(t.latency);
+      if (section(latency_t, id(tl_empty), t.latency_known, lat.size(), "latency figures unavailable right now",
+                  "no request yet today")) {
+        for (size_t r = 0; r < lat.size() && (int)r < ROWS; r++) {
+          const LatencyLine &l = lat[r];
+          const std::string cells[4] = {l.model, l.requests, l.ttft_p50 + " " + coloured(dim, "/ " + l.ttft_p95),
+                                        l.took_p50 + " " + coloured(dim, "/ " + l.took_p95)};
+          const uint32_t colours[4] = {m[l.model_colour], dim, text, text};
+          table_row(latency_t, (int)r, cells, colours);
+          table_bar(latency_t, (int)r, latency_bar(t.latency[r], t.latency), track, bar_colours(m[l.model_colour]).c);
+        }
+        fill(latency_t, id(tl_table), lat.size());
+      }
+
+      pt.mark("latency", millis());
+      // Tools: tool, runs, rejected (dim), failed (dim), average, slowest (dim).
+      lv_label_set_text(id(tt_aside), "most run time");
+      auto tools = tool_lines(t.tools);
+      if (section(tool_t, id(tt_empty), t.tools_known, tools.size(), "tool figures unavailable right now",
+                  "no tool run yet today")) {
+        for (size_t r = 0; r < tools.size() && (int)r < ROWS; r++) {
+          const ToolLine &l = tools[r];
+          const std::string cells[6] = {l.tool, l.runs, l.rejected, l.failed, l.avg, l.slowest};
+          const uint32_t colours[6] = {text, text, dim, dim, text, dim};
+          table_row(tool_t, (int)r, cells, colours);
+          table_bar(tool_t, (int)r, tool_bar(t.tools[r], t.tools), track, bar_colours(accent).c);
+        }
+        fill(tool_t, id(tt_table), tools.size());
+      }
+
+      pt.mark("tools", millis());
+      // Code: repo, added, removed (dim), commits.
+      lv_label_set_text(id(tk_aside), "by repo");
+      auto code = code_lines(t.code);
+      if (section(code_t, id(tk_empty), t.code_known, code.size(), "code figures unavailable right now",
+                  "no code yet today")) {
+        for (size_t r = 0; r < code.size() && (int)r < ROWS; r++) {
+          const CodeLine &l = code[r];
+          const std::string cells[4] = {l.repo, l.added, l.removed, l.commits};
+          const uint32_t colours[4] = {text, text, dim, text};
+          table_row(code_t, (int)r, cells, colours);
+          table_bar(code_t, (int)r, code_bar(t.code[r], t.code), track, bar_colours(accent).c);
+        }
+        fill(code_t, id(tk_table), code.size());
+      }
+
+      lv_label_set_text(id(tb_hooks), hooks_line(t).c_str());
+      pt.mark("code", millis());
+      ESP_LOGD("paint", "%s", pt.line(id(active_screen), millis()).c_str());
+  - lvgl.update:

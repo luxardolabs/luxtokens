@@ -1,0 +1,17 @@
+# The display's LAN-side access, for the dev build only (d1001-dev.yaml): ESPHome's native API
+# (logs and diagnostics, `esphome logs`) and its LAN update (`esphome upload`, the ESPHome
+# updater). Both are behind secrets that secrets.yaml compiles into the image, so the published
+# build (d1001.yaml, `make release-firmware`) leaves this file out: a public image would give every
+# display the same update password. A published display updates only from its server (/config's
+# firmware_url).
+api:
+  encryption:
+    key: !secret api_encryption_key
+  # No reboot when no native-API client connects: the default (15 min) assumes Home Assistant;
+  # the API here is for logs and diagnostics only.
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    # Behind its password (secrets.yaml): without one, anyone on the network could push a firmware.
+    password: !secret ota_password

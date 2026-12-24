@@ -1,0 +1,40 @@
+{
+  "guard": "luxaudit",
+  "guard_version": "0.24.0",
+  "repo": "/repo",
+  "packages": 228,
+  "source": "poetry.lock, package-lock.json",
+  "summary": {
+    "PASS": 228,
+    "FAIL": 0,
+    "XFAIL": 0,
+    "INERT": 1
+  },
+  "vulnerable": [],
+  "deferred": [],
+  "banned": [],
+  "not_audited": [],
+  "vendored": [],
+  "deptry_drift": "",
+  "by_public_version": [],
+  "warnings": [],
+  "image": {
+    "ref": "luxardolabs/luxtokens:2026.12.25",
+    "inert": true,
+    "inert_reason": "luxardolabs/luxtokens:2026.12.25: not in the registry, so nothing was released at this VERSION. A deploy that pins `:sha-\u2026` is not visible from the mount; name it in `[image] refs`",
+    "error": "",
+    "not_released": [
+      "luxardolabs/luxtokens:2026.12.25"
+    ],
+    "os": [],
+    "vulnerable": [],
+    "deferred": []
+  },
+  "ignore_rows": {
+    "stale": [],
+    "expired": [],
+    "unjudged": []
+  },
+  "commit": "3179f7dc37ff911ca23aebfaccbe004514d374f0",
+  "generated_at": "2026-12-24T04:44:20Z"
+}

@@ -1,0 +1,39 @@
+# The one card a status page with a single message shows (RECONNECTING, RESETTING, LOW_BATTERY):
+# across the page under its top bar (chrome_header.yaml), its icon, title, a value the state machine
+# fills (hidden on a page with none) and a dim note, a column centred in the card. Ember dark, as
+# chrome_header.yaml.
+#
+#   - !include { file: status_message.yaml, vars: { icon: "\U000F05D6", icon_style: th_accent_text, title: "Reconnecting to WiFi",
+#                value_id: reconnecting_ssid_lbl, value_font: font_onb_card, value_style: th_accent_text, value_hidden: "false", note: "..." } }
+obj:
+  align: TOP_LEFT
+  x: 12
+  y: 60
+  width: 1256
+  height: 696
+  pad_all: 24
+  styles: [cell_grouped, th_card]
+  scrollable: false
+  layout:
+    type: FLEX
+    flex_flow: COLUMN
+    flex_align_main: CENTER
+    flex_align_cross: CENTER
+    flex_align_track: CENTER
+    pad_row: 24
+  widgets:
+    - label:
+        text: "${icon}"
+        text_font: font_onb_mdi_xl
+        styles: ${icon_style}
+    - label: { text: "${title}", text_font: font_onb_card, styles: th_text }
+    - label:
+        id: ${value_id}
+        text: ""
+        hidden: ${value_hidden}
+        width: 1100
+        long_mode: DOT
+        text_align: CENTER
+        text_font: ${value_font}
+        styles: ${value_style}
+    - label: { text: "${note}", text_font: font_label, styles: th_dim }

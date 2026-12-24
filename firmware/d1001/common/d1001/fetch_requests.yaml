@@ -1,0 +1,37 @@
+# GET /api/v1/usage/requests?limit=REQUESTS_MAX (docs/API.md), read by answers.h parse_requests into
+# requests_read(), then paint_requests. A failed read keeps the last rows on screen and marks them
+# stale.
+id: fetch_requests
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string url = id(api_base) + "/api/v1/usage/requests?limit=" + std::to_string(REQUESTS_MAX);
+      // REQUESTS_MAX rows of a few hundred bytes each fit well inside 32 KB.
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 32768, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            requests_read().stale = true;
+            id(log_error).execute("usage_fetch_failed", res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          RequestsRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_requests(env, fresh);
+          });
+          if (!parsed) {
+            requests_read().stale = true;
+            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+            return;
+          }
+          RequestsRead &read = requests_read();
+          read.requests = std::move(fresh.requests);
+          read.read_at = fresh.read_at;
+          read.stale = fresh.stale;
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_requests).execute();
+      });

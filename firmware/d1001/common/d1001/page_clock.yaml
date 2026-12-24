@@ -1,0 +1,166 @@
+# active_screen == 25 — CLOCK (page id `clock`, clock_view.h): the time as large as the panel holds
+# it, with AM or PM beside it in a 12h clock; the date under it; today's and this month's spend at
+# the foot, from the overview read (GET /usage/overview). In a playlist it is a usage page like the
+# others. The night clock (night_mode clock or red_clock, rotation.h night_clock_at) shows it on its
+# own with the top bar hidden and the body taking the whole panel; red_clock draws it all in one red
+# on black (paint_clock).
+#
+# Ember dark until paint_clock repaints from the palette GET /config sends.
+id: clock_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  # The top bar, the page's first child: paint_clock hides it for the night clock.
+  - !include { file: web_top.yaml, vars: { prefix: ck, title: "CLOCK", aside: "" } }
+
+  # The body: the time with the date under it, as one block centred in the height the spend leaves.
+  - obj:
+      id: ck_body
+      align: TOP_LEFT
+      x: 12
+      y: 56
+      width: 1256
+      height: 712
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        flex_align_cross: CENTER
+        flex_align_track: CENTER
+        pad_row: 8
+      widgets:
+        - obj:
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              # The block as a whole is centred in the panel: without it LVGL stands the block, as
+              # wide as its widest line, at the left edge.
+              flex_align_track: CENTER
+              pad_row: 0
+            widgets:
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 20
+                  widgets:
+                    # As wide as the AM or PM and never seen, so the digits are centred over the date
+                    # (clock_view.h clock_balance); hidden, taking no room, when it is empty.
+                    - label: { id: ck_balance, text: "", text_font: font_onb_section, text_opa: TRANSP, hidden: true }
+                    # The time, a label for each place (clock_view.h clock_places), so a minute
+                    # redraws only the digits it changes: each a digit wide (font_clock is
+                    # monospaced) and empty when its place is (a 12h clock before 10, with the
+                    # flip clock off). Each label sits in a box its own size, which clips what it redraws: LVGL draws a label
+                    # a quarter of its line height beyond its edges (125 px at font_clock), which
+                    # would redraw its neighbours with it.
+                    - obj:
+                        id: ck_time
+                        width: SIZE_CONTENT
+                        height: SIZE_CONTENT
+                        bg_opa: TRANSP
+                        border_width: 0
+                        pad_all: 0
+                        styles: flat
+                        scrollable: false
+                        layout:
+                          type: FLEX
+                          flex_flow: ROW
+                          pad_column: 0
+                        widgets:
+                          - obj: &clock_place
+                              width: SIZE_CONTENT
+                              height: SIZE_CONTENT
+                              bg_opa: TRANSP
+                              border_width: 0
+                              pad_all: 0
+                              styles: flat
+                              scrollable: false
+                              widgets:
+                                - label: { id: ck_h1, text: "", text_font: font_clock, styles: th_text }
+                          - obj:
+                              <<: *clock_place
+                              widgets:
+                                - label: { id: ck_h2, text: "–", text_font: font_clock, styles: th_text }
+                          - obj:
+                              <<: *clock_place
+                              widgets:
+                                - label: { id: ck_colon, text: "", text_font: font_clock, styles: th_text }
+                          - obj:
+                              <<: *clock_place
+                              widgets:
+                                - label: { id: ck_m1, text: "", text_font: font_clock, styles: th_text }
+                          - obj:
+                              <<: *clock_place
+                              widgets:
+                                - label: { id: ck_m2, text: "", text_font: font_clock, styles: th_text }
+                    - label: { id: ck_suffix, text: "", text_font: font_onb_section, styles: th_dim }
+              - label: { id: ck_date, text: "", text_font: font_onb_section, styles: th_dim }
+        - obj: { id: ck_rule, width: 100%, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+        - obj:
+            width: 100%
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            pad_top: 8
+            styles: flat
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_EVENLY
+              flex_align_cross: CENTER
+            widgets:
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 18
+                  widgets:
+                    - label: { id: ck_today_lbl, text: "TODAY", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: ck_today, text: "–", text_font: font_fig_md, styles: th_text }
+              - obj:
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  styles: flat
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 18
+                  widgets:
+                    - label: { id: ck_month_lbl, text: "THIS MONTH", text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+                    - label: { id: ck_month, text: "–", text_font: font_fig_md, styles: th_text }

@@ -1,0 +1,24 @@
+# One of the web page's toggle buttons (.toggle button): a choice a page offers (TODAY BY's
+# dimension, HOSTS' span and sort). A tap runs ${action}, C++ that records the choice and runs the
+# page's scripts; the page's paint fills the chosen one in the accent. 40 px tall, so a finger
+# finds it.
+#
+#   - !include { file: web_choice.yaml, vars: { id: hs_span_0, text: "1h", action: "…" } }
+button:
+  id: ${id}
+  height: 40
+  width: SIZE_CONTENT
+  pad_left: 14
+  pad_right: 14
+  pad_top: 0
+  pad_bottom: 0
+  bg_opa: TRANSP
+  border_width: 2
+  border_color: 0x222a33
+  radius: 6
+  shadow_width: 0
+  shadow_opa: TRANSP
+  widgets:
+    - label: { id: "${id}_lbl", text: "${text}", align: CENTER, text_font: font_web_text, styles: th_dim }
+  on_click:
+    - lambda: '${action}'

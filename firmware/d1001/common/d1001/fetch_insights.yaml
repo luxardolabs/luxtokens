@@ -1,0 +1,37 @@
+# GET /api/v1/usage/insights (docs/API.md: the last day's hooks, tools, subagent types, skills,
+# compactions and alert lines), read by answers.h parse_insights into insights_read()
+# (insights_view.h), then paint_insights. A failed read (a 503 while the store cannot be read among
+# them) keeps the last figures and marks them stale.
+id: fetch_insights
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string url = id(api_base) + "/api/v1/usage/insights";
+      auto failed = [](const std::string &why) {
+        insights_read().stale = true;
+        id(log_error).execute("usage_fetch_failed", why);
+      };
+      // Four lists of 8 rows and 8 alert lines: the server holds the answer well under 8 KB.
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 16384, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            failed(res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          InsightsRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_insights(env, fresh);
+          });
+          if (!parsed) {
+            failed("unreadable answer");
+            return;
+          }
+          insights_read() = std::move(fresh);
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_insights).execute();
+      });

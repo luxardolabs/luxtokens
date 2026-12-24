@@ -1,0 +1,52 @@
+# GET /api/v1/usage/trends?range=&measure=&group=&stack= and each filter chosen (repo=, host=, …,
+# once per value) (docs/API.md), read by answers.h parse_trends into trends_read(), then
+# paint_trends. An answer for choices no longer shown (a button moved while it was read) is
+# dropped. A failed read keeps the last charts and marks them stale.
+id: fetch_trends
+mode: queued
+max_runs: 2
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      std::string query = trends_query(trends_read());
+      std::string url = id(api_base) + "/api/v1/usage/trends?" + query;
+      auto failed = [](const std::string &why) {
+        trends_read().stale = true;
+        trends_read().loading = false;
+        id(log_error).execute("usage_fetch_failed", why);
+      };
+      // Two years of daily bars in the server's most series, each part named, with the calendar, are
+      // under 256 KB (tests/test_answers.cpp).
+      luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 262144, [=](const luxtokens_net::UsageResult &res) {
+        [&]() {
+          using namespace luxtokens_ui;
+          if (!res.ok()) {
+            failed(res.failure);
+            return;
+          }
+          const std::string &body = res.body;
+          TrendsRead fresh;
+          bool parsed = json::parse_json(body, [&](JsonObject env) -> bool {
+            if (config_version_changed(answer_config_version(env))) id(config_refresh).execute();
+            return parse_trends(env, fresh);
+          });
+          if (!parsed) {
+            failed("unreadable answer");
+            return;
+          }
+          TrendsRead &read = trends_read();
+          // A button moved while this was read: the read it queued for the new choices paints.
+          if (trends_query(read) != query) return;
+          fresh.range = read.range;
+          fresh.measure = read.measure;
+          fresh.group = read.group;
+          fresh.stack = read.stack;
+          fresh.filters = read.filters;
+          fresh.menu_open = read.menu_open;
+          fresh.loading = false;
+          fresh.read_once = true;
+          read = std::move(fresh);
+          luxwx_status::resolve("usage_fetch_failed");
+        }();
+        id(paint_trends).execute();
+      });

@@ -1,0 +1,93 @@
+# active_screen == 1 — SETUP: the display has no WiFi yet and runs its own access point (the
+# captive portal). Join it by scanning the QR code, or by its name and password, or set the WiFi up
+# on the display itself (the WiFi popup, modal_wifi.yaml). render_screen fills setup_ssid_lbl,
+# setup_pin_lbl and setup_qr_lvgl. Two cards share the page under its top bar, each a column
+# centred in its half, as the other status pages' (status_wifi.yaml).
+id: page_setup
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: setup, title: "SET UP", subtitle: "step 1 of 2: WiFi" } }
+  - obj:
+      align: TOP_LEFT
+      x: 12
+      y: 60
+      width: 1256
+      height: 696
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: ROW
+        pad_column: 24
+      widgets:
+        # ── Scan to join the display's WiFi ─────────────────────────────────────────────────────────
+        - obj:
+            flex_grow: 1
+            height: 100%
+            pad_all: 24
+            styles: [cell_grouped, th_card]
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              flex_align_track: CENTER
+              pad_row: 14
+            widgets:
+              - label: { text: "Scan with your phone", text_font: font_onb_card, styles: th_text }
+              - label: { text: "to join the display's WiFi", text_font: font_label, styles: th_dim }
+              - obj:
+                  width: 420
+                  height: 420
+                  bg_opa: COVER
+                  bg_color: 0xFFFFFF
+                  border_width: 0
+                  radius: 12
+                  pad_all: 0
+                  styles: cell_grouped
+                  widgets:
+                    - qrcode: { id: setup_qr_lvgl, align: CENTER, size: 380, text: "WIFI:T:WPA;S:luxtokens-Setup;P:00000000;;", dark_color: 0x000000, light_color: 0xFFFFFF }
+        # ── Or join it by name, or set up WiFi here ───────────────────────────────────────────────────
+        - obj:
+            flex_grow: 1
+            height: 100%
+            pad_all: 24
+            styles: [cell_grouped, th_card]
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              flex_align_track: CENTER
+              pad_row: 14
+            widgets:
+              - label: { text: "or join it by name", text_font: font_onb_card, styles: th_text }
+              - label: { text: "network", text_font: font_label, styles: th_dim }
+              - label: { id: setup_ssid_lbl, text: "", width: 520, long_mode: DOT, text_align: CENTER, text_font: font_onb_card, styles: th_text }
+              - label: { text: "password", text_font: font_label, styles: th_dim }
+              - label: { id: setup_pin_lbl, text: "", text_font: font_fig_md, styles: th_accent_text }
+              # The no-phone fallback: the same WiFi popup the display uses to change networks later.
+              # While it tests a network, the setup access point drops for ~25 s.
+              - button:
+                  id: setup_open_modal_btn
+                  width: 480
+                  height: 72
+                  radius: 12
+                  shadow_width: 0
+                  styles: th_accent
+                  on_click:
+                    - lvgl.textarea.update:
+                        id: wifi_modal_psk_ta
+                        text: ""
+                    - script.execute: wifi_modal_scan_and_populate
+                    - lvgl.widget.show: wifi_modal
+                  widgets:
+                    - label: { align: CENTER, text: "Set up WiFi on this display", text_font: font_label, styles: th_on_accent_text }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

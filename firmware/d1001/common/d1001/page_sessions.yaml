@@ -1,0 +1,64 @@
+# active_screen == 13 — ACTIVE NOW: the web page's "active now" section as a whole screen at web
+# density (panel.html: each active agent's context over the last hour as a chart, then host, repo,
+# session, model, seen, context, hooks, cost; each session's subagents indented under it). paint_sessions builds the rows (sessions_view.h, table_widgets.h)
+# in ss_table; a tap on a session's row, or one of its subagents', opens ss_detail with what the
+# table cuts short: the whole id and host, the local time last seen, every subagent with its age.
+#
+# Ember dark until paint_sessions repaints from the palette GET /config sends.
+id: sessions_page
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: web_top.yaml, vars: { prefix: ss, title: "ACTIVE NOW", aside: "last 5 min · context, last hour" } }
+  # The body: the table, the whole page under the top bar.
+  - obj:
+      id: ss_body
+      align: TOP_LEFT
+      x: 12
+      y: 76
+      width: 1256
+      height: 692
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+      styles: flat
+      scrollable: false
+      layout:
+        type: FLEX
+        flex_flow: COLUMN
+        pad_row: 10
+      widgets:
+        # Each active agent's context over the last hour, as web Today's chart over the table: a
+        # picture paint_sessions draws (context_chart.h) in ss_ctx_chart, and right of it a gutter
+        # holding the two gridline labels, each right-aligned and level with its gridline. Hidden
+        # with no session, or when the answer could not read the hour.
+        - obj:
+            id: ss_ctx
+            width: 100%
+            height: 109
+            hidden: true
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - obj: { id: ss_ctx_chart, align: TOP_LEFT, x: 0, y: 0, width: 100%, height: 100%, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
+              - label: { id: ss_ctx_tick_top, text: "", align: TOP_LEFT, x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: ss_ctx_tick_mid, text: "", align: TOP_LEFT, x: 0, y: 0, text_font: font_web_mono, styles: th_dim }
+              - label: { id: ss_ctx_empty, text: "No agent made a request in this span.", hidden: true, align: TOP_LEFT, x: 0, y: 14, text_font: font_web_text, styles: th_dim }
+        # A paint area: table_build lays its head and rows inside it.
+        - obj:
+            id: ss_table
+            width: 100%
+            height: 0
+            flex_grow: 1
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            styles: flat
+            scrollable: false
+            widgets:
+              - label: { id: ss_empty, text: "no session in the last 5 minutes", hidden: true, align: TOP_LEFT, x: 0, y: 4, text_font: font_web_text, styles: th_dim }
+  - !include { file: web_detail.yaml, vars: { prefix: ss, on_close: "luxtokens_ui::sessions_read().detail_id.clear();" } }

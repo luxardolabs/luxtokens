@@ -1,0 +1,34 @@
+# Fills the display panel (modal_settings.yaml) from what GET /config last said (settings_panel.h
+# display_settings): which hours it is now (day or night, in the config's zone), that level on the
+# slider and as a figure, the schedule line, the packs with the display's chosen, and the scheme's
+# button filled as a chosen button in the palette. Until the display has read its settings since it
+# started (settings_known), the slider and the theme are greyed and take no touch, and the foot says
+# why. settings_open runs it, and do_fetch_config again
+# while the panel is open, so a saved theme repaints it.
+id: settings_fill
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      DisplaySettings &s = display_settings();
+      auto now = id(ntp).now();
+      s.night_now = night_now(now.is_valid(), (long long)now.timestamp, s);
+      int level = held_level(s.night_now ? s.night : s.day);
+      lv_label_set_text(id(settings_level_caption), slider_caption(s.night_now));
+      lv_slider_set_value(id(settings_level_slider), level, LV_ANIM_OFF);
+      lv_label_set_text(id(settings_level_lbl), level_text(level).c_str());
+      lv_label_set_text(id(settings_schedule_lbl), schedule_text(s).c_str());
+      lv_dropdown_set_options(id(settings_pack_dd)->obj, pack_options(s.packs).c_str());
+      lv_dropdown_set_selected(id(settings_pack_dd)->obj, (uint32_t)pack_index(s.packs, s.pack));
+      ThemeColours c = theme_colours(id(palette_json));
+      bool light = s.scheme == "light";
+      paint_choice(id(settings_dark_btn), id(settings_dark_lbl), !light, c);
+      paint_choice(id(settings_light_btn), id(settings_light_lbl), light, c);
+      bool known = settings_known(s);
+      for (lv_obj_t *o : {(lv_obj_t *)id(settings_level_slider), id(settings_pack_dd)->obj, (lv_obj_t *)id(settings_dark_btn),
+                          (lv_obj_t *)id(settings_light_btn)}) {
+        if (known) lv_obj_remove_state(o, LV_STATE_DISABLED);
+        else lv_obj_add_state(o, LV_STATE_DISABLED);
+        lv_obj_set_style_opa(o, known ? LV_OPA_COVER : LV_OPA_40, 0);
+      }
+      if (!known) lv_label_set_text(id(settings_status_lbl), "This display has not read its settings yet.");

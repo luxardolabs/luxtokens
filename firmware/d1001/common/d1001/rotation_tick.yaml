@@ -1,0 +1,129 @@
+# Every second (base-d1001.yaml's chrome tick): the chrome (chrome.h: the page dots, the countdown
+# line, the pause button) shows only over a usage page, the line filling while the rotation turns;
+# on TODAY BY, the page steps to its next dimension when one is due (breakdown_step_due);
+# on one, the rotation moves on, reads again or stays (rotation_step: a touch, an open detail, an
+# open pop-up (the display panel, WiFi, the recent errors) or the pause button holds the page; a
+# pop-up left with no touch for 2 minutes closes, popup_idle). Every 30 s, and at once when a touch
+# wakes a dark screen or its light runs out, the backlight follows the config's brightness schedule
+# and night_mode (brightness_at) in local time, once the display has read one (bright_set); it is
+# set only when its level changes, so a brightness set by hand holds until the next change between
+# day and night. At 0 the backlight is off and the wake shield (wake.h) covers the screen: a touch
+# lights it for WAKE_MS (backlight_level). The pages keep turning and reading while it is dark.
+id: rotation_tick
+mode: single
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      Rotation &r = rotation();
+      int screen = id(active_screen);
+      // The night clock shows CLOCK alone: no chrome, no turning.
+      bool usage = r.started && is_usage_screen(screen) && !r.night_clock;
+      bool detail = (screen == 13 && !sessions_read().detail_id.empty()) ||
+                    (screen == 14 && !requests_read().detail_key.empty()) ||
+                    (screen == 17 && !breakdown_read().detail_label.empty());
+      bool popup = popup_open({id(settings_modal), id(wifi_modal), id(error_modal)});
+      if (popup_idle(popup, lv_display_get_inactive_time(nullptr))) {
+        for (lv_obj_t *o : {(lv_obj_t *)id(settings_modal), (lv_obj_t *)id(wifi_modal), (lv_obj_t *)id(error_modal)}) {
+          lv_obj_set_hidden(o, true);
+        }
+        popup = false;
+      }
+      detail = detail || popup;
+      uint32_t now_ms = millis();
+      // The entry animations' frames, once they have run (entry_log.yaml).
+      id(entry_log).execute();
+      chrome_tick(usage, countdown(r, now_ms, detail));
+
+      // A touch on the dark screen wakes it now, through this tick (wake.h).
+      wake_make([]() {
+        luxtokens_ui::Wake &w = luxtokens_ui::wake();
+        w.until = millis() + luxtokens_ui::WAKE_MS;
+        if (w.until == 0) w.until = 1;
+        id(rotation_tick).execute();
+      });
+      static uint32_t lit_at = 0;
+      static int lit = -1;
+      static bool was_woken = false;
+      wake().until = wake_extend(wake().until, now_ms, lv_display_get_inactive_time(nullptr));
+      bool is_woken = woken(now_ms);
+      if (lit_at == 0 || reached(now_ms, lit_at + 30000) || is_woken != was_woken || wake().relight) {
+        lit_at = now_ms == 0 ? 1 : now_ms;
+        was_woken = is_woken;
+        // The slider let go (settings_light): its level shows now, even when it is what was lit.
+        if (wake().relight) lit = -1;
+        wake().relight = false;
+        auto now = id(ntp).now();
+        bool scheduled_now = now.is_valid() && !id(device_disabled) && luxwx_nvs::read_u8("bright_set") == 1;
+        if (!scheduled_now && lit == 0) {
+          // No schedule to follow now (a disabled display, no clock): never left dark under the shield.
+          lit = -1;
+          auto call = id(backlight).turn_on();
+          call.set_brightness(wake_level(0) / 100.0f);
+          call.perform();
+          wake_dark(false);
+        }
+        if (scheduled_now) {
+          uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+          int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+          int hour = (int)((((long long)now.timestamp + tz_off * 60LL) / 3600 % 24 + 24) % 24);
+          int day = luxwx_nvs::read_u8("bright_day");
+          int scheduled = brightness_at(hour, day, luxwx_nvs::read_u8("bright_night"), luxwx_nvs::read_u8("night_start"),
+                                        luxwx_nvs::read_u8("night_end"), night_mode_of(luxwx_nvs::read_u8("night_mode")));
+          int pct = backlight_level(scheduled, is_woken, day);
+          NightMode mode = night_mode_of(luxwx_nvs::read_u8("night_mode"));
+          r.night_clock = night_clock_at(hour, luxwx_nvs::read_u8("night_start"), luxwx_nvs::read_u8("night_end"), mode);
+          r.clock_red = mode == NightMode::RedClock;
+          if (pct != lit) {
+            lit = pct;
+            if (pct == 0) {
+              auto call = id(backlight).turn_off();
+              call.perform();
+            } else {
+              auto call = id(backlight).turn_on();
+              call.set_brightness(pct / 100.0f);
+              call.perform();
+            }
+            wake_dark(pct == 0);
+            ESP_LOGI("rotation", "backlight %d%% at %02d:00 local%s", pct, hour, is_woken ? " (woken by a touch)" : "");
+          }
+        }
+      }
+
+      // The night clock: CLOCK alone from the night start, the rotation back where it was at the
+      // night end; the overview read every NIGHT_READ_MS for the spend under the time.
+      // Only over the usage pages: a status page (setup, an update, a disabled display) keeps its place.
+      static bool was_night_clock = false;
+      if (r.started && r.night_clock && is_usage_screen(id(active_screen)) && !id(device_disabled)) {
+        if (id(active_screen) != 25) {
+          id(active_screen) = 25;
+          id(render_screen).execute();
+        }
+        if (age_ms(r.read_at, now_ms) >= NIGHT_READ_MS) {
+          r.read_at = now_ms;
+          id(fetch_overview).execute();
+        }
+      } else if (was_night_clock && !r.night_clock && r.started && !r.slots.empty() && id(active_screen) == 25) {
+        id(rotation_show).execute((int)(r.index % r.slots.size()));
+      }
+      was_night_clock = r.night_clock;
+      if (id(active_screen) == 25) id(paint_clock).execute();
+
+      if (usage && screen == 17 && !r.slots.empty()) {
+        // TODAY BY's next dimension, its show time split across the seven (breakdown_view.h); a
+        // swipe to the page holds the page, not its steps (rotation.h steps_held).
+        const Slot &s = r.slots[r.index % r.slots.size()];
+        const uint32_t step_ms = breakdown_step_ms(s.show > 0 ? s.show : r.rotate_seconds);
+        if (breakdown_step_due(now_ms, step_ms, steps_held(r, detail))) {
+          id(paint_breakdown).execute();
+          id(fetch_breakdown).execute();
+        }
+      }
+      if (usage) {
+        switch (rotation_step(r, now_ms, detail)) {
+          case Step::Advance: id(rotation_show).execute((int)slot_after(r, 1)); break;
+          case Step::Read: id(rotation_read).execute(); break;
+          case Step::Stay: break;
+        }
+      }
+      // A page shown raises the chrome (chrome_paint); the shield stays above it while dark.
+      if (wake().dark) wake_dark(true);

@@ -1,0 +1,144 @@
+# Paint CLOCK (screen 25, page_clock.yaml) from the clock and the overview read: the time in the
+# display's clock form with AM/PM beside it in 12h, the date, today's and this month's spend. Run on
+# show, by fetch_overview, and every second by rotation_tick while CLOCK is on screen; a label is set
+# only when its text changes, so the large time redraws once a minute, and the red face's colours
+# only when the face turns red or back. With the flip clock on (clock_view.h clock_flip), each digit
+# is on a card, and a digit that changes flips (flip_card.h).
+#
+# The night clock (rotation().night_clock) hides the top bar and gives the body the whole panel;
+# red (rotation().clock_red) draws every part in one red on black (clock_view.h CLOCK_RED). Otherwise
+# the page wears the theme's styles (th_*), its local colours removed.
+id: paint_clock
+mode: restart
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      if (id(active_screen) != 25) return;
+      Rotation &r = rotation();
+      bool night = r.night_clock;
+      bool red = night && r.clock_red;
+
+      #ifdef USE_HOST
+      // The simulator's clock: 2026-12-08 22:41 in Chicago, a night hour, moved on by the redraw
+      // count (host_redraws.h).
+      long long epoch = 1796791260LL + host_clock_minutes() * 60LL;
+      int tz_off = -360;
+      bool have_time = true;
+      // Its answers are of a day of their own: read two minutes before this clock's first minute.
+      std::string read_at = "2026-12-09T04:39:00Z";
+      #else
+      auto now = id(ntp).now();
+      long long epoch = (long long)now.timestamp;
+      bool have_time = now.is_valid();
+      uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+      int tz_off = (tz_biased > 0) ? (int)tz_biased - 720 : 0;
+      const std::string &read_at = id(usage_read_at);
+      #endif
+
+      auto set = [](lv_obj_t *o, const std::string &s) {
+        if (s != lv_label_get_text(o)) lv_label_set_text(o, s.c_str());
+      };
+      // The time, a place to a label (clock_view.h clock_places): a minute redraws only the digits
+      // it changes. With the flip clock on, each digit is on a card (flip_card.h), made once, and
+      // a digit that changes flips; not as the page comes up, which draws it in place.
+      lv_obj_t *places[] = {id(ck_h1), id(ck_h2), id(ck_colon), id(ck_m1), id(ck_m2)};
+      static const int card_of[5] = {0, 1, -1, 2, 3};
+      FlipCard *cards = flip_cards();
+      static bool built = false;
+      if (!built) {
+        built = true;
+        for (int i = 0; i < 5; i++) {
+          if (card_of[i] >= 0) flip_build(cards[card_of[i]], places[i], id(font_clock)->get_lv_font());
+        }
+      }
+      bool flip = clock_flip();
+      auto set_time = [&](const std::string &time) {
+        ClockPlaces p = clock_places(time);
+        for (int i = 0; i < 5; i++) {
+          std::string was = lv_label_get_text(places[i]);
+          set(places[i], p.text[i]);
+          if (card_of[i] < 0) continue;
+          FlipCard &c = cards[card_of[i]];
+          flip_show(c, flip && !p.text[i].empty());
+          if (flip && !entering() && flips(was, p.text[i])) flip_start(c, was, 25);
+        }
+      };
+      if (have_time) {
+        LocalTime t = local_time(epoch, tz_off);
+        ClockFace face = clock_face(t.hour, t.minute, clock_12h(), flip);
+        set_time(face.time);
+        set(id(ck_suffix), face.suffix);
+        set(id(ck_balance), clock_balance(face));
+        set(id(ck_date), date_line(t.year, t.month, t.day));
+      } else {
+        set_time(UNKNOWN);
+        set(id(ck_suffix), "");
+        set(id(ck_balance), "");
+        set(id(ck_date), "");
+      }
+      for (lv_obj_t *o : {id(ck_suffix), id(ck_balance)}) {
+        flip_hidden(o, std::string(lv_label_get_text(o)).empty());
+      }
+      ClockSpend spend = clock_spend_at(id(usage_today), id(usage_month), read_at, have_time, epoch, tz_off);
+      set(id(ck_today), clock_spend(spend.today));
+      set(id(ck_month), clock_spend(spend.month));
+      set(id(ck_today_lbl), clock_caption("TODAY", id(usage_stale)));
+      set(id(ck_month_lbl), clock_caption("THIS MONTH", id(usage_stale)));
+
+      // The night clock: the panel is the clock's alone, the top bar (the page's first child,
+      // page_clock.yaml) hidden.
+      lv_obj_t *page = id(clock_page)->obj;
+      lv_obj_t *top = lv_obj_get_child(page, 0);
+      if (top != nullptr && top != id(ck_body)) lv_obj_set_hidden(top, night);
+      lv_obj_set_y(id(ck_body), night ? 12 : 56);
+      lv_obj_set_height(id(ck_body), night ? 756 : 712);
+
+      // The flip clock's cards stand apart, and take the face's colours: the theme's panel, text
+      // and page, or the red clock's. Each set only when it changes.
+      // The colon's place narrows by the gaps (clock_view.h flip_colon_width), its mark centred.
+      static int gap = -1;
+      if (gap != (flip ? FLIP_GAP : 0)) {
+        gap = flip ? FLIP_GAP : 0;
+        lv_obj_set_style_pad_column(id(ck_time), gap, 0);
+        lv_obj_t *colon_box = lv_obj_get_parent(id(ck_colon));
+        lv_obj_set_width(colon_box, flip ? flip_colon_width(cards[0].w) : LV_SIZE_CONTENT);
+        lv_obj_set_x(id(ck_colon), flip ? -2 * FLIP_GAP : 0);
+      }
+      static std::string palette_was;
+      static ThemeColours theme{};
+      if (palette_was != id(palette_json)) {
+        palette_was = id(palette_json);
+        theme = theme_colours(palette_was);
+      }
+      FlipColours colours;
+      colours.card = red ? CLOCK_RED_CARD : flip_card_colour(theme.panel, theme.text);
+      colours.text = red ? CLOCK_RED : theme.text;
+      colours.split = red ? CLOCK_BLACK : theme.page;
+      static FlipColours colours_were;
+      static bool painted = false;
+      if (!painted || colours != colours_were) {
+        painted = true;
+        colours_were = colours;
+        for (int k = 0; k < FLIP_CARDS; k++) flip_paint(cards[k], colours);
+      }
+
+      // Red on black, or the theme's styles: set only when the face changes between them, since
+      // setting a style redraws the whole of what wears it, the page every second here.
+      static int face_red = -1;
+      if (face_red == (int)red) return;
+      face_red = red;
+      lv_obj_t *bright_parts[] = {id(ck_h1), id(ck_h2), id(ck_colon), id(ck_m1), id(ck_m2), id(ck_today), id(ck_month)};
+      lv_obj_t *dim_parts[] = {id(ck_suffix), id(ck_date), id(ck_today_lbl), id(ck_month_lbl)};
+      if (red) {
+        lv_obj_set_style_bg_color(page, lv_color_hex(CLOCK_BLACK), 0);
+        lv_obj_set_style_bg_grad_dir(page, LV_GRAD_DIR_NONE, 0);
+        lv_obj_set_style_bg_color(id(ck_rule), lv_color_hex(CLOCK_RED_DIM), 0);
+        for (lv_obj_t *o : bright_parts) lv_obj_set_style_text_color(o, lv_color_hex(CLOCK_RED), 0);
+        for (lv_obj_t *o : dim_parts) lv_obj_set_style_text_color(o, lv_color_hex(CLOCK_RED_DIM), 0);
+      } else {
+        lv_obj_remove_local_style_prop(page, LV_STYLE_BG_COLOR, 0);
+        lv_obj_remove_local_style_prop(page, LV_STYLE_BG_GRAD_DIR, 0);
+        lv_obj_remove_local_style_prop(id(ck_rule), LV_STYLE_BG_COLOR, 0);
+        for (lv_obj_t *o : bright_parts) lv_obj_remove_local_style_prop(o, LV_STYLE_TEXT_COLOR, 0);
+        for (lv_obj_t *o : dim_parts) lv_obj_remove_local_style_prop(o, LV_STYLE_TEXT_COLOR, 0);
+      }

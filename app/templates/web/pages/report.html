@@ -1,0 +1,38 @@
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header, section, stat_card, bar_row, heatmap %}
+{% from "macros/buttons.html" import button %}
+{% block title %}{{ view.title if view.available else "Report" }}{% endblock %}
+{% block content %}
+<div class="history page">
+{% if not view.available %}
+  <p class="down">The usage database is not answering ({{ view.reason }}). Reload to try again.</p>
+{% else %}
+  {% call page_header(view.title | lower, "monthly report · " ~ view.period_label) %}
+    {% if view.previous_url %}{{ button("Previous month", href=view.previous_url, variant="secondary", size="sm", icon_left="arrow-left") }}{% endif %}
+    {% if view.next_url %}{{ button("Next month", href=view.next_url, variant="secondary", size="sm", icon_right="arrow-right") }}{% endif %}
+  {% endcall %}
+
+  {% if view.note %}<p class="note">{{ view.note }}</p>{% endif %}
+
+  {% if not view.before_data %}
+  <div class="cards">{% for s in view.stats %}{{ stat_card(s) }}{% endfor %}</div>
+  <p class="compare">{{ view.compare_label }} · <a class="text-button" href="{{ view.trends_url }}">this month on Trends</a> · <a class="text-button" href="{{ view.breakdowns_url }}">its breakdowns</a></p>
+
+  {% for t in view.tops %}
+  {% call section(t.title, "a name opens the month on Trends, filtered to it") %}
+    {% if t.lines %}
+    <ul class="bars">{% for l in t.lines %}{{ bar_row(l.label, l.usd, l.percent, url=l.url) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Nothing this month.</p>{% endif %}
+  {% endcall %}
+  {% endfor %}
+
+  {% call section("busiest days", "a day opens it on Trends") %}
+    {% if view.busiest %}
+    <ul class="bars">{% for l in view.busiest %}{{ bar_row(l.label, l.usd, l.percent, url=l.url) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Nothing spent this month.</p>{% endif %}
+    {% if view.calendar %}{{ heatmap(view.calendar) }}{% endif %}
+  {% endcall %}
+  {% endif %}
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+# The display panel's slider (modal_settings.yaml) on the backlight: as the slider moves, `level` at
+# once, with no fade, never darker than PREVIEW_MIN (settings_panel.h), so the panel stays readable;
+# `keep` when it is let go, the level of the hours it is in, the day's or the night's (bright_day,
+# bright_night), and the schedule (rotation_tick.yaml) applies it at once: a 0 turns the screen off
+# under the wake shield (wake.h), and the schedule keeps it until the next settings read.
+id: settings_light
+mode: restart
+parameters:
+  level: int
+  keep: bool
+then:
+  - lambda: |-
+      if (keep) {
+        luxwx_nvs::write_u8(luxtokens_ui::display_settings().night_now ? "bright_night" : "bright_day",
+                            (uint8_t)luxtokens_ui::held_level(level));
+        luxtokens_ui::wake().relight = true;
+        id(rotation_tick).execute();
+        return;
+      }
+      int pct = luxtokens_ui::preview_level(level);
+      auto call = id(backlight).turn_on();
+      call.set_brightness(pct / 100.0f);
+      call.set_transition_length(0);
+      call.perform();

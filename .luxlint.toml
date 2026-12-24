@@ -1,0 +1,33 @@
+# luxlint key — luxtokens' code-style + type facts. Committed, not hidden.
+# luxlint owns the ruff/mypy CONFIG whole (byte-identical fleet-wide); this file only says
+# WHERE to look and WHAT the repo is. No [rules.deferred]: reds stay red.
+
+[source]
+# app/ at the repo root (FLEET-LAYOUT-STANDARD), and scripts/ (the emitted healthcheck probe the
+# image runs). conftest.py at the root is luxarch's shipped test block plumbing, linted with the
+# source.
+# alembic/ is the migration chain (env.py and the revisions). conftest.py and luxarch_test_db/ are
+# luxarch's test-db-bound block and its plugin package, emitted beside the tests.
+paths = ["app", "scripts", "alembic", "conftest.py", "luxarch_test_db"]
+# .claude/hooks/*.py are emitted Claude Code hooks — editor tooling, not app source.
+# firmware/ is the D1001's ESPHome firmware (LUXTOKENS-58): its .py files are ESPHome component
+# definitions vendored from luxwx's eink/ and its captive portal's build script, run by ESPHome's
+# own toolchain in its own image, not the py314 app (luxwx excludes its `eink` tree the same way).
+exclude = [".claude", "firmware"]
+
+[python]
+target = "py314"
+
+[js]
+# First-party JS is every file at the canonical app/static/js; vendor/ holds htmx.
+
+[test]
+# Coverage floor (test.coverage_floor_set): branch coverage `make test` must reach, the whole percent
+# the suite last measured at or above. It only ratchets up.
+coverage_min = 89
+
+# The one sanctioned slowapi carve-out (luxarch --doc FLEET-RATE-LIMIT-STANDARD §4), word for word:
+# slowapi 0.1.10's Limiter.limit calls the deprecated asyncio.iscoroutinefunction at decoration time.
+[[pytest.filterwarnings_ignore]]
+warning = "ignore:'asyncio.iscoroutinefunction' is deprecated:DeprecationWarning:slowapi.extension"
+reason = "slowapi 0.1.10 Limiter.limit calls the deprecated asyncio.iscoroutinefunction (upstream laurentS/slowapi#263, fix PRs unmerged). Scoped to the exact message AND module. REMOVE when slowapi ships the fix — on Python 3.16 the call becomes an AttributeError at startup, so this carve-out is a deadline, not a resolution. See luxarch --doc FLEET-RATE-LIMIT-STANDARD §4. Tracked in LUXTOKENS-39."

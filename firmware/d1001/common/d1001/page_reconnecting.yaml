@@ -1,0 +1,13 @@
+# active_screen == 7 — RECONNECTING: the display lost its WiFi (or its key, and is registering
+# again) and is trying the saved network; refresh_chrome names it in reconnecting_ssid_lbl.
+id: page_reconnecting
+styles: th_page
+pad_all: 0
+scrollable: false
+widgets:
+  - !include { file: chrome_header.yaml, vars: { prefix: recon, title: "RECONNECTING", subtitle: "" } }
+  - !include
+      file: status_message.yaml
+      vars: { icon: "\U000F05D6", icon_style: th_accent_text, title: "Reconnecting to WiFi", value_id: reconnecting_ssid_lbl,
+              value_font: font_onb_card, value_style: th_accent_text, value_hidden: "false", note: "It keeps trying on its own. Nothing to do yet." }
+  - label: { text: "${fw_build}", align: BOTTOM_RIGHT, x: -12, y: -14, text_font: font_label, styles: th_dim }

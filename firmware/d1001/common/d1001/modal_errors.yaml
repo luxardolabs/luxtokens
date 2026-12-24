@@ -1,0 +1,42 @@
+# The recent errors (a tap on the top bar's error pill opens it): the display's last errors, newest
+# first, as status_line.h keeps them (refresh_chrome.yaml fills error_history_lbl). A card on a
+# dimmed page as the usage screens' detail panel (web_detail.yaml), in the theme's styles: the
+# title dim and uppercase, "tap to close" at its right, the errors in the text colour. A tap
+# anywhere on the card closes it.
+obj:
+  id: error_modal
+  hidden: true
+  align: CENTER
+  width: 1280
+  height: 800
+  bg_opa: 70%
+  bg_color: 0x000000
+  border_width: 0
+  radius: 0
+  pad_all: 0
+  widgets:
+    - obj:
+        align: CENTER
+        y: 20
+        width: 1040
+        height: 660
+        clickable: true
+        pad_all: 0
+        scrollable: false
+        styles: th_card
+        on_click:
+          - lvgl.widget.hide: error_modal
+        widgets:
+          - label: { text: "RECENT ERRORS", align: TOP_LEFT, x: 36, y: 28, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+          - label: { text: "tap to close", align: TOP_RIGHT, x: -36, y: 30, text_font: font_web_head, styles: th_dim }
+          - label:
+              id: error_history_lbl
+              align: TOP_LEFT
+              x: 36
+              y: 76
+              width: 968
+              long_mode: WRAP
+              text_font: font_web_text
+              text_line_space: 9
+              styles: th_text
+              text: "No errors since the display started."

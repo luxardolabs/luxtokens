@@ -1,0 +1,38 @@
+# The detail a tap on a table row opens (table_widgets.h detail_show): a panel over the page with
+# its title, label/value lines in one font so they stay level, and an optional list under a rule
+# in four columns: names (label, model) in Inter and figures in JetBrains Mono, the Inter columns'
+# line spacing set by detail_show so every column's lines stay level. A tap on the panel closes it and runs ${on_close}, which
+# forgets what was open.
+#
+# Include it as a page's last widget:
+#   - !include { file: web_detail.yaml, vars: { prefix: ss, on_close: "luxtokens_ui::sessions_read().detail_id.clear();" } }
+obj:
+  id: ${prefix}_detail
+  hidden: true
+  clickable: true
+  align: CENTER
+  y: 20
+  width: 1040
+  height: 660
+  bg_opa: COVER
+  bg_color: 0x141920
+  border_width: 2
+  border_color: 0x222a33
+  radius: 10
+  pad_all: 0
+  styles: flat
+  scrollable: false
+  on_click:
+    - lambda: '${on_close}'
+    - lvgl.widget.hide: ${prefix}_detail
+  widgets:
+    - label: { id: "${prefix}_detail_title", text: "", align: TOP_LEFT, x: 36, y: 28, width: 800, long_mode: DOT, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+    - label: { id: "${prefix}_detail_close", text: "tap to close", align: TOP_RIGHT, x: -36, y: 30, text_font: font_web_head, styles: th_dim }
+    - label: { id: "${prefix}_detail_keys", text: "", align: TOP_LEFT, x: 36, y: 72, text_font: font_label, text_line_space: 9, styles: th_dim }
+    - label: { id: "${prefix}_detail_values", text: "", align: TOP_LEFT, x: 240, y: 72, width: 764, long_mode: CLIP, text_font: font_label, text_line_space: 9, styles: th_text }
+    - obj: { id: "${prefix}_detail_rule", align: TOP_LEFT, x: 36, y: 404, width: 968, height: 2, border_width: 0, radius: 0, styles: [flat, th_rule] }
+    - label: { id: "${prefix}_detail_list_h", text: "", align: TOP_LEFT, x: 36, y: 420, text_font: font_web_h, text_letter_space: 1, styles: th_dim }
+    - label: { id: "${prefix}_detail_list_0", text: "", align: TOP_LEFT, x: 36, y: 456, width: 460, long_mode: CLIP, text_font: font_web_text, text_line_space: 7, styles: th_text }
+    - label: { id: "${prefix}_detail_list_1", text: "", align: TOP_LEFT, x: 510, y: 456, width: 200, long_mode: CLIP, text_font: font_web_text, text_line_space: 7, recolor: true, styles: th_text }
+    - label: { id: "${prefix}_detail_list_2", text: "", align: TOP_RIGHT, x: -180, y: 456, text_font: font_web_mono, text_line_space: 7, text_align: RIGHT, recolor: true, styles: th_text }
+    - label: { id: "${prefix}_detail_list_3", text: "", align: TOP_RIGHT, x: -36, y: 456, text_font: font_web_mono, text_line_space: 7, text_align: RIGHT, styles: th_dim }

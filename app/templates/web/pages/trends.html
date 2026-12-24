@@ -1,0 +1,93 @@
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import page_header, section, link_option, filter_chip, stat_card, bar_chart, heatmap, pulse_row, date_input, submit_button %}
+{% block title %}Trends{% endblock %}
+{% block content %}
+<div class="history page" data-section-order="trends">
+{% if not view.available %}
+  <p class="down">The usage database is not answering ({{ view.reason }}). Reload to try again.</p>
+{% else %}
+  {{ page_header("trends", status=view.period_label, status_class="live " ~ ("stale" if view.stale else "ok")) }}
+
+  <div class="history-controls">
+    <nav class="toggle" aria-label="Range">{% for o in view.range_options %}{{ link_option(o) }}{% endfor %}</nav>
+    <details class="drop custom-range">
+      <summary class="drop-button">custom</summary>
+      <form class="drop-menu custom-form" method="get" action="{{ view.custom.action }}">
+        {% for f in view.custom.hidden %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}
+        {{ date_input("from", "from", view.custom.first, view.custom.earliest, view.custom.latest) }}
+        {{ date_input("to", "to", view.custom.last, view.custom.earliest, view.custom.latest) }}
+        {{ submit_button("show") }}
+      </form>
+    </details>
+    {% if view.filter_groups %}
+    <details class="drop filters"{% if view.filters_open %} open{% endif %}>
+      <summary class="drop-button">filter</summary>
+      <div class="drop-menu filter-menu">
+        {% for g in view.filter_groups %}
+        <div class="filter-group">
+          <span class="settings-label">{{ g.dimension }}</span>
+          <nav class="toggle" aria-label="Filter by {{ g.dimension }}">{% for o in g.values %}{{ link_option(o) }}{% endfor %}</nav>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+
+  {% if view.repo_filter %}
+  <div class="filter-row">
+    <span class="settings-label">{{ view.repo_filter.dimension }}</span>
+    <nav class="toggle" aria-label="Filter by {{ view.repo_filter.dimension }}">{% for o in view.repo_filter.values %}{{ link_option(o) }}{% endfor %}</nav>
+  </div>
+  {% endif %}
+
+  {% if view.chips %}
+  <div class="chips">{% for c in view.chips %}{{ filter_chip(c) }}{% endfor %}<a class="text-button" href="{{ view.clear_url }}">clear all</a></div>
+  {% endif %}
+  <div class="pulse">{% for row in view.pulse %}{{ pulse_row(row) }}{% endfor %}</div>
+
+  {% if view.coverage_note %}<p class="note">{{ view.coverage_note }}</p>{% endif %}
+
+  <div class="cards">{% for s in view.stats %}{{ stat_card(s) }}{% endfor %}</div>
+  <p class="compare">{{ view.compare_label }}{% if view.run_rate is not none %} · month on pace for <strong>{{ view.run_rate | usd }}</strong>{% endif %}</p>
+
+  {% call section(view.chart_title, move="chart") %}
+    <div class="chart-controls">
+      <nav class="toggle" aria-label="What the chart shows">{% for o in view.measure_options %}{{ link_option(o) }}{% endfor %}</nav>
+      <nav class="toggle" aria-label="One bar per">{% for o in view.group_options %}{{ link_option(o) }}{% endfor %}</nav>
+      <nav class="toggle" aria-label="Split each bar by">{% for o in view.stack_options %}{{ link_option(o) }}{% endfor %}</nav>
+    </div>
+    {{ bar_chart(view.chart) }}
+  {% endcall %}
+
+  {% if view.tokens %}
+  <div class="cards">{% for s in view.tokens.cards %}{{ stat_card(s) }}{% endfor %}</div>
+  {% call section("saved by caching", "at least: each write priced at its highest rate", move="saved") %}
+    {{ bar_chart(view.tokens.saved_chart) }}
+  {% endcall %}
+  {% call section("tokens per dollar", move="per-dollar") %}
+    {{ bar_chart(view.tokens.per_dollar_chart) }}
+  {% endcall %}
+  {% for t in view.tokens.tables %}
+  {% call section(t.title, "a name filters the page to it", move=t.title | replace(" ", "-")) %}
+    {% if t.rows %}
+    <div class="token-table">
+      <ul class="rows token-rows">
+        <li class="row head"><span>name</span><span class="num">tokens</span><span class="num">input</span><span class="num">output</span><span class="num">cache read</span><span class="num">cache write</span><span class="num">from cache</span><span class="num">spend</span><span>by day</span></li>
+        {% for r in t.rows %}<li class="row"><a class="clip" href="{{ r.filter_url }}">{{ r.value }}</a><span class="num">{{ r.tokens | compact }}</span><span class="num dim">{{ r.input_tokens | compact }}</span><span class="num dim">{{ r.output_tokens | compact }}</span><span class="num dim">{{ r.cache_read_tokens | compact }}</span><span class="num dim">{{ r.cache_write_tokens | compact }}</span><span class="num">{{ r.hit_rate | pct }}</span><span class="num">{{ r.usd | usd }}</span><span class="row-spark">{% if r.spark %}<svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ r.spark }}"/></svg>{% endif %}</span></li>{% endfor %}
+      </ul>
+    </div>
+    {% else %}<p class="empty">Nothing in this range.</p>{% endif %}
+  {% endcall %}
+  {% endfor %}
+  {% endif %}
+
+  {% call section("when", view.hours_note ~ (" They could not be read just now: these are from " ~ (view.hours_held_at | localtime(display_tz) | date('%b %-d, %-I:%M %p')) ~ "." if view.hours_held_at else ""), move="when") %}
+    {{ heatmap(view.hours) }}
+  {% endcall %}
+  {% call section(view.calendar_title, "a day opens it alone", move="calendar") %}
+    {{ heatmap(view.calendar) }}
+  {% endcall %}
+{% endif %}
+</div>
+{% endblock %}
