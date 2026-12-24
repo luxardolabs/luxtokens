@@ -1,5 +1,6 @@
 """`make screens`: one claimed display that has sent a report, so Admin lands on a display's own
-page (its tiles filled, the battery tile with its power) and the run renders it at every width.
+page (its tiles filled, the battery tile with its power) and the run renders it at every width. It
+prints the display's id and its key, a line each: run.sh reads the display's own answers with them.
 Runs only in the throwaway stack (scripts/screens/run.sh), through the app's own services."""
 
 import asyncio
@@ -40,6 +41,7 @@ async def main() -> None:
                 uptime_seconds=93_784,
             ),
         )
+    print(identity.id, registration.api_key, sep="\n")
 
 
 asyncio.run(main())

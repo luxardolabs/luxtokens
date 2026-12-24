@@ -46,9 +46,11 @@ substitutions:
   # line), as the rotation does; host-snapshot-all draws the pages without it ("0"), so
   # host-check-dots sees only the page in the dots band.
   host_chrome: "1"
-  # "dev" draws every page from dev's real answers (make dev-answers saves them; host_dev.h reads
-  # each with the device's parser), in place of the fixture; empty for the fixture.
-  host_data: ""
+  # Where the pages' figures come from: "sample", a server's answers on made-up usage (sample/);
+  # "dev", dev's real answers (make dev-answers saves them); both read with the device's parsers
+  # (host_dev.h). "fixture": the formulas in this file, which host-bench draws so its times compare
+  # with bench/device.json, and which host_fixture's hostile answers start from.
+  host_data: "sample"
   # The clock's form, as GET /config's time_format: 12h (the server's default) or 24h.
   host_time_format: "12h"
   # "1" turns the flip clock on (GET /config's clock_flip): CLOCK's digits on cards that flip as
@@ -130,6 +132,13 @@ esphome:
     - priority: -100
       then:
         - lambda: |-
+            // Where the pages' figures come from (host_dev.h): a hostile fixture starts from the
+            // formulas below, not from a server's answers.
+            const std::string data = "${host_data}";
+            const bool hostile = !std::string("${host_fixture}").empty();
+            luxtokens_ui::host_answers() = hostile || data == "fixture" ? ""
+                                           : data == "dev"              ? "builds/dev-answers/"
+                                                                        : "sample/";
             // ============================================================
             // FIXTURE — same data the lambda host loads.
             // ============================================================
@@ -453,9 +462,10 @@ esphome:
             }
             luxtokens_ui::hostile_reads(fixture);
 
-            // -s host_data dev: the pages read on boot drawn from dev's answers, each through the
-            // device's parser (host_dev.h); the rest read theirs as they show (the stand-ins below).
-            if (std::string("${host_data}") == "dev") {
+            // -s host_data sample or dev: the pages read on boot drawn from the saved answers, each
+            // through the device's parser (host_dev.h); the rest read theirs as they show (the
+            // stand-ins below).
+            if (!luxtokens_ui::host_answers().empty()) {
               using namespace luxtokens_ui;
               host_dev_read("overview", [](JsonObject env) {
                 OverviewRead o;
@@ -481,7 +491,10 @@ esphome:
               host_dev_read("requests", [](JsonObject env) { return parse_requests(env, requests_read()); });
               host_dev_read("today", [](JsonObject env) { return parse_today(env, today_read()); });
               host_dev_read("insights", [](JsonObject env) { return parse_insights(env, insights_read()); });
-              host_dev_read("hosts-" + host_span(hosts_read().asked_span),
+              // The sample has an answer a sort, as the server sorts them; dev's are by name.
+              const std::string by = hosts_read().sort;
+              host_dev_read("hosts-" + host_span(hosts_read().asked_span) +
+                                (by == "name" || std::string("${host_data}") == "dev" ? "" : "-" + by),
                             [](JsonObject env) { return parse_hosts(env, hosts_read()); });
             }
 
@@ -495,7 +508,7 @@ esphome:
               if (!rq.requests.empty()) rq.detail_key = luxtokens_ui::request_key(rq.requests[0]);
               // TRENDS: a repo and a host chosen, and the filter menu open, as taps leave them.
               luxtokens_ui::trends_toggle_filter("repo", "web-shop");
-              luxtokens_ui::trends_toggle_filter("host", "studio.lan");
+              luxtokens_ui::trends_toggle_filter("host", "studio");
               luxtokens_ui::trends_read().menu_open = true;
               luxtokens_ui::trends_read().loading = false;
               id(paint_trends).execute();
@@ -732,7 +745,7 @@ script:
             read.rows = {};
           }
           luxtokens_ui::hostile_breakdown(read, "${host_fixture}");
-          if (std::string("${host_data}") == "dev") {
+          if (!luxtokens_ui::host_answers().empty()) {
             std::string answered_by;
             luxtokens_ui::host_dev_read("breakdown-" + by, [&](JsonObject env) {
               return luxtokens_ui::parse_breakdown(env, read, answered_by);
@@ -775,7 +788,7 @@ script:
           r.run_rate = 16010.41;
           r.read_once = true;
           hostile_month(r, "${host_fixture}");
-          if (std::string("${host_data}") == "dev") {
+          if (!luxtokens_ui::host_answers().empty()) {
             r = MonthRead();
             host_dev_read("month", [&](JsonObject env) { return parse_month(env, r); });
             r.read_once = true;
@@ -932,9 +945,9 @@ script:
               {"user", {"owner@example.com", "ci@example.com"}},
           };
           hostile_trends(t, "${host_fixture}");
-          // -s host_data dev: the answer for these choices (make dev-answers saves the range,
+          // -s host_data sample or dev: the answer for these choices (dev-answers saves the range,
           // measure, group and stack choices one at a time, none with a filter chosen).
-          if (std::string("${host_data}") == "dev") {
+          if (!luxtokens_ui::host_answers().empty()) {
             TrendsRead fresh;
             if (host_dev_read("trends-" + t.range + "-" + t.measure + "-" + t.group + "-" + t.stack,
                               [&](JsonObject env) { return parse_trends(env, fresh); })) {
@@ -959,7 +972,7 @@ script:
       - lambda: |-
           auto &r = luxtokens_ui::hosts_read();
           r.span = luxtokens_ui::host_span(r.asked_span);
-          if (std::string("${host_data}") == "dev") {
+          if (!luxtokens_ui::host_answers().empty()) {
             luxtokens_ui::host_dev_read("hosts-" + r.span,
                                         [&](JsonObject env) { return luxtokens_ui::parse_hosts(env, r); });
           }

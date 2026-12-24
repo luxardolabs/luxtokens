@@ -1,7 +1,8 @@
-// The simulator's dev data (d1001-host.yaml `-s host_data dev`, `make dev-check`): each page drawn
-// from dev's real answers, as `make dev-answers` saved them (builds/dev-answers/<name>.json,
-// tooling/dev_display.py names them), each read by the device's own parser (answers.h). An answer
-// missing or unreadable logs an error, which fails the snapshot (Makefile host-snapshot).
+// The simulator's saved answers (d1001-host.yaml `-s host_data`): each page drawn from a server's
+// answers, each read by the device's own parser (answers.h): the sample ones, on made-up usage
+// (sample/<name>.json, `make docs-pictures` at the repo's root), or dev's real ones, as
+// `make dev-answers` saved them (builds/dev-answers/). tooling/dev_display.py names them. An
+// answer missing or unreadable logs an error, which fails the snapshot (Makefile host-snapshot).
 // Simulator only: d1001-host.yaml includes it, the device build does not.
 #pragma once
 
@@ -14,14 +15,18 @@
 
 namespace luxtokens_ui {
 
-static const char *const DEV_ANSWERS_DIR = "builds/dev-answers/";
+// Where the answers are, set on boot from host_data; empty: the pages keep the formulas' fixture.
+inline std::string &host_answers() {
+  static std::string dir;
+  return dir;
+}
 
 // Runs `parse` on the saved answer `name`; false, with an error logged, when it is missing, is not
 // JSON or the parser refuses it.
 template <typename Parse> inline bool host_dev_read(const std::string &name, Parse parse) {
-  std::ifstream file(DEV_ANSWERS_DIR + name + ".json");
+  std::ifstream file(host_answers() + name + ".json");
   if (!file) {
-    ESP_LOGE("dev", "no saved answer %s (run make dev-answers)", name.c_str());
+    ESP_LOGE("dev", "no saved answer %s%s.json", host_answers().c_str(), name.c_str());
     return false;
   }
   std::string body((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());

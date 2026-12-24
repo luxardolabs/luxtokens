@@ -266,6 +266,9 @@ int main() {
   expect(compact_figure("$12,345.679"), "$12.3k", "three places");
   expect(compact_figure("100.0%"), "100.0%", "under 1,000 unchanged");
   expect(compact_figure("$9.84"), "$9.84", "small money unchanged");
+  expect(compact_figure("$808.38"), "$808", "hundreds of dollars without their cents");
+  expect(compact_figure("-$808.38"), "-$808", "negative hundreds without their cents");
+  expect(compact_figure("$999.99"), "$1.0k", "rounded up to a thousand");
   expect(compact_figure("9,900.0k"), "9,900.0k", "a unit of size already");
   expect(compact_figure("+9.9B"), "+9.9B", "compact already");
   expect(compact_figure("1.8s / 5.2s"), "1.8s / 5.2s", "two figures");

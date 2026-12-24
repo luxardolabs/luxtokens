@@ -1,7 +1,7 @@
 """The test display on dev (LUXTOKENS-97): register it, and fetch every answer a display reads.
 
     python3 tooling/dev_display.py register <api> <key file> <mac> <build>
-    python3 tooling/dev_display.py answers <api> <key file> <out dir>
+    python3 tooling/dev_display.py answers <api> <key file> <out dir> [<range,measure,group,stack> ...]
     python3 tooling/dev_display.py settings <api> <key file>
 
 `register` makes a display on dev as a real one does (docs/API.md "Devices": POST
@@ -11,7 +11,8 @@ Admin -> Displays on dev; the key is never printed. It refuses when <key file> e
 the same MAC again after the claim leaves the new key pending.
 
 `answers` GETs, with that key, every answer the firmware reads (its config, and /usage/* with each
-choice the pages' buttons send) into <out dir>/<name>.json, and prints one line per answer: its
+choice the pages' buttons send, one button at a time, and the TRENDS choices named) into
+<out dir>/<name>.json, and prints one line per answer: its
 HTTP status and `read_at`, so a dev whose data is old shows as old. It fails when any answer is not
 200. The key goes only into the Authorization header.
 
@@ -106,8 +107,8 @@ def register(api: str, key_file: str, mac: str, build: str) -> int:
     return 0
 
 
-def _answers() -> list[tuple[str, str]]:
-    """(file name, path and query) for every answer the firmware reads."""
+def _answers(also: list[str]) -> list[tuple[str, str]]:
+    """(file name, path and query) for every answer the firmware reads, `also` more TRENDS choices."""
     out = [
         ("overview", "/api/v1/usage/overview"),
         ("today", "/api/v1/usage/today"),
@@ -119,18 +120,17 @@ def _answers() -> list[tuple[str, str]]:
     out += [(f"breakdown-{d}", f"/api/v1/usage/breakdown?by={d}") for d in BREAKDOWN_DIMS]
     out += [(f"hosts-{s}", f"/api/v1/usage/hosts?span={s}") for s in HOST_SPANS]
     base = {"range": "30d", "measure": "usd", "group": "day", "stack": "parts"}
-    seen = set()
-    for field, values in (("range", RANGES), ("measure", MEASURES), ("group", GROUPS), ("stack", STACKS)):
-        for v in values:
-            q = dict(base, **{field: v})
-            name = "trends-" + "-".join(q[k] for k in ("range", "measure", "group", "stack"))
-            if name not in seen:
-                seen.add(name)
-                out.append((name, "/api/v1/usage/trends?" + urllib.parse.urlencode(q)))
-    return out
+    choices = [
+        dict(base, **{field: v})
+        for field, values in (("range", RANGES), ("measure", MEASURES), ("group", GROUPS), ("stack", STACKS))
+        for v in values
+    ]
+    choices += [dict(zip(base, choice.split(","), strict=True)) for choice in also]
+    trends = {"trends-" + "-".join(q.values()): q for q in choices}
+    return out + [(name, "/api/v1/usage/trends?" + urllib.parse.urlencode(q)) for name, q in trends.items()]
 
 
-def answers(api: str, key_file: str, out_dir: str) -> int:
+def answers(api: str, key_file: str, out_dir: str, also: list[str]) -> int:
     key = read_key(key_file)
     if key is None:
         return 1
@@ -138,8 +138,9 @@ def answers(api: str, key_file: str, out_dir: str) -> int:
         device_id = f.read().strip()
     os.makedirs(out_dir, exist_ok=True)
     paths = [("config", f"/api/v1/devices/{urllib.parse.quote(device_id)}/config?firmware_version=e2e")]
+    paths += _answers(also)
     failed = 0
-    for name, path in paths + _answers():
+    for name, path in paths:
         status, raw = _request(api + path, key=key)
         with open(os.path.join(out_dir, name + ".json"), "wb") as f:
             f.write(raw)
@@ -151,7 +152,7 @@ def answers(api: str, key_file: str, out_dir: str) -> int:
             pass
         print(f"{status}  {name:<34} {len(raw):>7} B  read_at {read_at or '-'}")
         failed += status != 200
-    print(f"{failed} of {len(paths) + len(_answers())} answers not 200; saved in {out_dir}")
+    print(f"{failed} of {len(paths)} answers not 200; saved in {out_dir}")
     return 1 if failed else 0
 
 
@@ -238,8 +239,8 @@ def settings(api: str, key_file: str) -> int:
 def main(argv: list[str]) -> int:
     if len(argv) == 6 and argv[1] == "register":
         return register(argv[2].rstrip("/"), argv[3], argv[4], argv[5])
-    if len(argv) == 5 and argv[1] == "answers":
-        return answers(argv[2].rstrip("/"), argv[3], argv[4])
+    if len(argv) >= 5 and argv[1] == "answers":
+        return answers(argv[2].rstrip("/"), argv[3], argv[4], argv[5:])
     if len(argv) == 4 and argv[1] == "settings":
         return settings(argv[2].rstrip("/"), argv[3])
     print(__doc__, file=sys.stderr)

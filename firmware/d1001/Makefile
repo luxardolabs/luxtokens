@@ -229,7 +229,7 @@ host-palette:
 		$(HOST_SRC)/common/d1001/host_palette.h
 
 # HOST_FIXTURE=huge or empty shows the hostile answers (common/d1001/host_fixtures.h) in place of
-# the everyday fixture.
+# the sample answers (sample/).
 HOST_FIXTURE ?=
 host-compile: host-pull host-palette
 	$(COMPOSE) run --rm esphome-host $(if $(HOST_FIXTURE),-s host_fixture $(HOST_FIXTURE)) $(HOST_STILL) $(HOST_ARGS) \
@@ -243,7 +243,7 @@ host-headless: host-compile
 # Renders at exactly 1280x800 through an Xvfb of the container's own (compose.yml gives it neither the
 # host's X sockets nor its network), so snapshots taken at once never see each other's screen. A page that makes LVGL log a warning or an error fails: on the device
 # every such line goes out on the serial log and holds the loop. So does a page drawn from dev's
-# answers (-s host_data dev) when one is missing or its parser refuses it (host_dev.h). The capture
+# answers or the sample's when one is missing or its parser refuses it (host_dev.h). The capture
 # waits for the page to be painted (the simulator logs it, up to 30 s), then is taken again each
 # second, up to 10 s, while the screen is one colour, and fails if it never draws.
 SNAPSHOT ?= screenshots/d1001-latest.png
@@ -371,7 +371,7 @@ BENCH_LOG ?= .esphome/bench.log
 host-bench:
 	@mkdir -p $(HOST_SRC)/$(dir $(BENCH_LOG)); : > $(HOST_SRC)/$(BENCH_LOG)
 	@for s in $(BENCH_PAGES); do for g in on 0; do \
-		$(MAKE) --no-print-directory host-compile HOST_ARGS="-s host_screen $$s -s host_bench 1 -s host_glow $$g" \
+		$(MAKE) --no-print-directory host-compile HOST_ARGS="-s host_screen $$s -s host_bench 1 -s host_glow $$g -s host_data fixture" \
 			>/dev/null || exit 1; \
 		$(COMPOSE) run --rm -T --entrypoint /bin/bash -e SDL_VIDEODRIVER=dummy esphome-host -c '\
 			timeout 30 $(HOST_BIN) > $(BENCH_LOG).raw 2>&1' >/dev/null || { \

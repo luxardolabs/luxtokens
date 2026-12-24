@@ -3034,11 +3034,26 @@ screens: ## Render every web page at 402 px (WebKit), 620 and 1280 px and fail o
 	  DB_IMAGE=$(call sq,$(DBV_PG_IMAGE)) BROWSER_IMAGE=$(call sq,$(SCREENS_BROWSER)) \
 	  bash scripts/screens/run.sh
 
+# The shape the made-up usage follows (scripts/screens/shape.json): four weeks of dev's real spend
+# from SHAPE_FIRST, a Saturday, read-only, only its totals, each a proportion, with no session, day
+# or amount in them (scripts/screens/shape.py).
+SHAPE_FIRST ?=
+docs-shape: ## Take the made-up usage's shape from dev's four weeks from SHAPE_FIRST (a Saturday, YYYY-MM-DD)
+	@[ "$$(date -d $(call sq,$(SHAPE_FIRST)) +%u 2>/dev/null)" = 6 ] || { echo "REFUSING: SHAPE_FIRST must be a Saturday, YYYY-MM-DD" >&2; exit 2; }
+	@[ "$$(date -d $(call sq,$(SHAPE_FIRST) + 28 days) +%s)" -le "$$(date +%s)" ] || { echo "REFUSING: the four weeks from $(SHAPE_FIRST) have not ended" >&2; exit 2; }
+	@new=$$(mktemp) && trap 'rm -f "$$new"' EXIT && set -o pipefail && \
+	  ssh -o BatchMode=yes $(DEV_HOST) docker exec -i -e PGOPTIONS=-cdefault_transaction_read_only=on luxtokens_db \
+	    psql -X -q -At -v ON_ERROR_STOP=1 -v first=$(call sq,$(SHAPE_FIRST)) -v zone=America/Chicago \
+	    -U luxtokens -d luxtokens < scripts/screens/shape.sql \
+	  | python3 -I scripts/screens/shape.py > "$$new" && cat "$$new" > scripts/screens/shape.json
+
 # The web pages' pictures in the README and the guides: the same throwaway stack on made-up usage
-# (scripts/screens/demo.py), never anyone's usage. Look at them before they are committed.
+# (scripts/screens/demo.py, by shape.json), never anyone's usage. Look at them before they are committed.
 PICTURES_OUT ?= docs/images/web
+# The same run saves what the server answers a display, the display simulator's sample.
+ANSWERS_OUT ?= firmware/d1001/sample
 docs-pictures: ## Draw the docs' pictures of the web pages on made-up usage, into PICTURES_OUT
-	@PICTURES=1 SCREENS_OUT=$(call sq,$(PICTURES_OUT)) DAYS=0 \
+	@PICTURES=1 SCREENS_OUT=$(call sq,$(PICTURES_OUT)) ANSWERS_OUT=$(call sq,$(ANSWERS_OUT)) DAYS=0 \
 	  DB_IMAGE=$(call sq,$(DBV_PG_IMAGE)) BROWSER_IMAGE=$(call sq,$(SCREENS_BROWSER)) \
 	  bash scripts/screens/run.sh
 

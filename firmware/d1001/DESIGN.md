@@ -7,7 +7,9 @@ and in light (`screenshots/`, `screenshots/light/`):
     make host-snapshot-all host-check-dots
     make host-snapshot-all host-check-dots HOST_SCHEME=light SHOTS=screenshots/light
 
-`HOST_THEME` picks any of the web page's packs.
+`HOST_THEME` picks any of the web page's packs. The figures are a server's own answers on made-up
+usage (`sample/`), read with the device's parsers; `make docs-pictures`, at the repo's root, writes
+them and draws the web pages' pictures on the same usage.
 
 The hostile answers (`common/d1001/host_fixtures.h`) show the same pages with the longest names,
 figures far past a real day, every list at its cap, and nothing at all:

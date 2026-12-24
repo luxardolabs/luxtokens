@@ -71,11 +71,12 @@ throughout, in one change, if you rename them at all.
 |---|---|
 | `d1001-host.yaml`, `common/base-d1001-host.yaml`, `compose.yml` | The same pages on the build machine, with no hardware. |
 | `host_bench.h`, `host_redraws.h` | What drawing costs per page, and how much of the screen redraws while a page stands still. |
-| `host_fixtures.h`, `host_dev.h` | Hostile answers (the longest names, every list full, nothing at all) and dev's real answers. Write your own answers into the same shape. |
+| `host_fixtures.h`, `host_dev.h`, `sample/` | Hostile answers (the longest names, every list full, nothing at all), and a server's saved answers: `sample/`'s, on made-up usage, or dev's. Write your own answers into the same shape. |
 | `Makefile` | `unit`, `cycle-check`, `host-snapshot-all`, `host-check-dots`, `host-frames`, `host-bench`, `host-redraws`, `dev-check`, `release-firmware` and the rest. Its routes are luxtokens'; the servers and the registry come from the repo root's `Makefile.local`, which `Makefile.local.example` lists. |
 | `bench/device.json`, `tooling/bench_device.py` | The bench calibrated to the device, and its estimates. |
 | `tooling/check_layout.py`, `tooling/check_secrets.py` | What a build refuses: a page laid out by hand, and a secret left as its placeholder or too short. |
 | `tooling/dev_display.py`, `tooling/dev_check.cpp` | The dev check: the answers fetched as a test display, and each read by the device's parsers. Its routes are luxtokens'. |
+| `tooling/sample_answers.py` | Finishes a server's saved answers into `sample/`: its instants in the simulator's zone, and made-up machines' CPU and memory. |
 | `tooling/palette.py` | The simulator's palette, made from the web themes. |
 | `tooling/post_build_esp32_patched.py.script` | ESPHome's factory image step, patched; `compose.yml` mounts it over ESPHome's own. |
 | `tests/` | The unit tests for every file above. Copy each test with its file. |

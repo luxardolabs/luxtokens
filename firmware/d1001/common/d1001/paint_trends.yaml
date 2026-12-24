@@ -223,6 +223,7 @@ then:
           std::string unit = trend_card_unit(i);
           paint(card_lbl[i], dim);
           one_line(card_chg[i]);
+          one_line(card_val[i]);
           label_fit(card_val[i], amount(c.value, unit), laid_out_width(card[i]));
           paint(card_val[i], metric_c[i]);
           std::string change;

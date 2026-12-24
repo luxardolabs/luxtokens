@@ -238,7 +238,8 @@ inline std::string compact(double value) {
 // A formatted figure shortened for a column too narrow for it: its number compact, between the
 // same prefix and suffix ("$98,765.43" -> "$98.8k", "9,900,000,000" -> "9.9B", "2750.0h" ->
 // "2.8kh"). Unchanged when it is no single figure (two figures, text), already carries a unit of
-// size (k, M, B, T, P), or is under 1,000, so compacting would not shorten it.
+// size (k, M, B, T, P), or is under 1,000; but hundreds of dollars go without their cents ("$808.38" ->
+// "$808").
 inline std::string compact_figure(const std::string &text) {
   size_t first = text.find_first_of("0123456789");
   if (first == std::string::npos) return text;
@@ -256,7 +257,8 @@ inline std::string compact_figure(const std::string &text) {
     if (text[i] != ',') digits += text[i];
   }
   double v = std::strtod(digits.c_str(), nullptr);
-  if (!(v >= 1000)) return text;
+  bool hundreds = v >= 100 && prefix.find('$') != std::string::npos;
+  if (!(v >= 1000) && !hundreds) return text;
   return prefix + compact(v) + suffix;
 }
 
