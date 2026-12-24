@@ -1,6 +1,34 @@
 # luxtokens documentation
 
-luxtokens shows what Claude Code uses and spends across every machine you run it on, live. These guides are the same in the repository and in the app, under **Docs** in the gear menu.
+See what Claude Code is doing and spending, on every machine, live. In your browser, and on your desk.
+
+![The desk display turning through its screens, from today's spend to the red flip clock](images/display/reel.webp)
+
+These guides are the same in the repository and in the app, under **Docs** in the gear menu. The usage in every picture is made up.
+
+## What it tells you
+
+- **What is this costing?** Today, this week and this month, by repo, machine, model, skill or person: [Today](user-guide/today.md) and [Breakdowns](user-guide/breakdowns.md).
+- **What is running right now?** Every active session, its subagents, and how full each one's context is: [Today](user-guide/today.md#active-now).
+- **When do I work?** Spend by hour of the week, and every day on a calendar: [Trends](user-guide/trends.md#when).
+- **Why is it slow?** The hooks holding your agents up, the tools that keep failing, how long each model takes to answer: [Insights](user-guide/insights.md).
+- **Was this month worse than last?** One page per month, against the one before: [Report](user-guide/report.md).
+
+## In your browser
+
+![Today: spend, what needs a look, active sessions and today's spend by repo](images/web/today.webp)
+
+## On your desk
+
+The same figures on a touch screen of your own: [every screen, and how to set one up](user-guide/displays.md).
+
+![Today's spend by repo on the desk display, as a ring](images/display/breakdown.webp)
+
+## In your colours
+
+Fifteen themes, each dark and light, on the pages and on the display: [Appearance](user-guide/appearance.md).
+
+![The spend ring on the display in all 15 themes](images/display/themes.webp)
 
 ## I want to get it running
 
