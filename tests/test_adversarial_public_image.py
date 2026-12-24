@@ -47,7 +47,8 @@ def test_public_release_is_built_without_default_provenance() -> None:
     )
 
 
-def test_an_image_build_is_not_sent_the_machine_settings() -> None:
-    """Makefile.local names this machine's registry and hosts, and `COPY .` would read it."""
+def test_an_image_build_is_not_sent_the_machine_s_own_files() -> None:
+    """Makefile.local and the hooks' caches name this machine's registry and hosts, and
+    `COPY .` would read them."""
     patterns = (ROOT / ".dockerignore").read_text().splitlines()
-    assert "Makefile.local" in patterns
+    assert {"Makefile.local", ".claude/.luxpm-*.json"} <= set(patterns)

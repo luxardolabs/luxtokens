@@ -96,9 +96,9 @@ Thumbs.db
 # This machine's registry and host names (gitignored)
 Makefile.local
 
-# Local Claude settings
+# Local Claude settings, and the hooks' caches of LuxPM answers
 **/.claude/settings.local.json
-.claude/.luxpm-ledger.json
+.claude/.luxpm-*.json
 
 # Node: the css stage installs its own from package-lock.json; a local install never enters the build.
 **/node_modules
