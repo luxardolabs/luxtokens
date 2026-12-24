@@ -1,6 +1,7 @@
 """The Docs page: every guide in docs/ rendered in the app behind the sign-in, grouped in sections,
 the markdown escaped, reached from the gear menu's foot. The guides link to each other by relative
-path, and every such link and its anchor must work on the page and in the repository."""
+path, and every such link and its anchor must work on the page and in the repository. Their pictures
+are served from docs/images/ and nowhere else."""
 
 import re
 from collections.abc import AsyncIterator
@@ -20,6 +21,7 @@ from app.services.core.docs_core_service import (
     REPOSITORY,
     SECTIONS,
     DocsCoreService,
+    image_name,
     link_target,
 )
 from tests.conftest import signed_in_client
@@ -40,6 +42,18 @@ def _links(filename: str) -> list[str]:
         return href
 
     render_markdown((DOCS_DIR / filename).read_text(encoding="utf-8"), keep)
+    return found
+
+
+def _images(path: Path) -> list[str]:
+    """Every picture's address in a markdown file, as the renderer reads it."""
+    found: list[str] = []
+
+    def keep(src: str) -> str:
+        found.append(src)
+        return src
+
+    render_markdown(path.read_text(encoding="utf-8"), None, keep)
     return found
 
 
@@ -260,3 +274,66 @@ def test_the_upgrade_stops_the_app_before_it_migrates() -> None:
     steps = [line.strip() for line in upgrade.splitlines() if "--profile prod" in line]
     commands = [s.split("--profile prod ", 1)[1].split()[0] for s in steps[:4]]
     assert commands == ["pull", "stop", "run", "up"]
+
+
+@pytest.mark.parametrize("filename", [g.filename for g in GUIDES])
+async def test_every_picture_in_a_guide_is_shown_on_its_page(
+    admin: httpx.AsyncClient, filename: str
+) -> None:
+    guide = next(g for g in GUIDES if g.filename == filename)
+    html = (await admin.get(f"/docs/{guide.slug}".rstrip("/"))).text
+    article = html[html.index("<article") : html.index("</article>")]
+    shown = re.findall(r'<img src="([^"]+)" alt="([^"]*)"', article)
+    assert len(shown) == len(_images(DOCS_DIR / filename))
+    for src, alt in shown:
+        assert alt, src
+        picture = await admin.get(src)
+        assert picture.status_code == 200, src
+        assert picture.headers["content-type"] in ("image/png", "image/webp"), src
+
+
+def test_every_picture_is_used_and_every_use_has_its_picture() -> None:
+    used: set[Path] = set()
+    for page in [ROOT / "README.md", *DOCS_DIR.rglob("*.md")]:
+        text = page.read_text(encoding="utf-8")
+        # GitHub's own markup too: the README lays its pictures out in HTML.
+        sources = [*_images(page), *re.findall(r'<img [^>]*src="([^"]+)"', text)]
+        used |= {(page.parent / s).resolve() for s in sources if "://" not in s}
+    held = {p.resolve() for p in (DOCS_DIR / "images").rglob("*") if p.is_file()}
+    assert used, "no guide shows a picture"
+    assert used == held
+
+
+async def test_a_picture_is_served_from_its_folder_alone(
+    admin: httpx.AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "images" / "web").mkdir(parents=True)
+    (tmp_path / "images" / "web" / "a.png").write_bytes(b"picture")
+    (tmp_path / "images" / "notes.txt").write_text("not a picture")
+    (tmp_path / "secret.png").write_bytes(b"outside")
+    monkeypatch.setattr(
+        "app.services.views.docs_view_service.DocsCoreService",
+        lambda: DocsCoreService(folder=tmp_path),
+    )
+    found = await admin.get("/docs/images/web/a.png")
+    assert (found.status_code, found.content) == (200, b"picture")
+    assert found.headers["content-type"] == "image/png"
+    for name in ("notes.txt", "web", "nope.png", "..%2Fsecret.png", "%2Fetc%2Fpasswd"):
+        assert (await admin.get(f"/docs/images/{name}")).status_code == 404, name
+
+
+async def test_the_pictures_are_behind_the_sign_in() -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://localhost"
+    ) as client:
+        response = await client.get("/docs/images/web/today.webp")
+    assert response.status_code in (302, 303)
+    assert "/login" in response.headers["location"]
+
+
+def test_a_picture_is_named_by_its_path_under_the_images_folder() -> None:
+    today = next(g for g in GUIDES if g.slug == "today")
+    assert image_name(today, "../images/web/today.webp") == "web/today.webp"
+    for other in ("today.png", "../../LICENSE", "https://example.net/x.png"):
+        assert image_name(today, other) is None, other

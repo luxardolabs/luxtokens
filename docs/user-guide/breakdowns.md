@@ -2,6 +2,8 @@
 
 Who and what the spend went to, at `/breakdowns`. Ranges and filters work as on [Trends](trends.md#choose-what-to-see).
 
+![Breakdowns by repo, each split by model](../images/web/breakdowns.webp)
+
 ## Split it
 
 - **by:** repo, host, model, skill, MCP server, effort, source or user.

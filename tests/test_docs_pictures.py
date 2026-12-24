@@ -36,6 +36,13 @@ def test_the_pictures_draw_every_theme_pack() -> None:
     offered = _packs((ROOT / "app/static/js/display.js").read_text(), "theme: [")
     drawn = _packs((SCREENS / "pictures.js").read_text(), "const PACKS = [")
     assert drawn == offered
+    # The sheets of every pack (docs_images.sh), and the display's pictures they are made of.
+    for script, opening in (
+        ("docs_images.sh", 'packs="'),
+        ("display_pictures.sh", "for pack in "),
+    ):
+        listed = (SCREENS / script).read_text().split(opening, 1)[1]
+        assert re.split(r'[";]', listed, maxsplit=1)[0].split() == offered, script
 
 
 NOW = datetime(2026, 12, 24, 22, 0, tzinfo=UTC)

@@ -3048,14 +3048,23 @@ docs-shape: ## Take the made-up usage's shape from dev's four weeks from SHAPE_F
 	  | python3 -I scripts/screens/shape.py > "$$new" && cat "$$new" > scripts/screens/shape.json
 
 # The web pages' pictures in the README and the guides: the same throwaway stack on made-up usage
-# (scripts/screens/demo.py, by shape.json), never anyone's usage. Look at them before they are committed.
-PICTURES_OUT ?= docs/images/web
+# (scripts/screens/demo.py, by shape.json), never anyone's usage. The PNGs go to PICTURES_OUT, and
+# docs_images.sh makes docs/images/web/ of them. Look at them before they are committed.
+PICTURES_OUT ?= .screens/pictures
 # The same run saves what the server answers a display, the display simulator's sample.
 ANSWERS_OUT ?= firmware/d1001/sample
-docs-pictures: ## Draw the docs' pictures of the web pages on made-up usage, into PICTURES_OUT
+docs-pictures: ## Draw the docs' pictures of the web pages on made-up usage, into docs/images/web
 	@PICTURES=1 SCREENS_OUT=$(call sq,$(PICTURES_OUT)) ANSWERS_OUT=$(call sq,$(ANSWERS_OUT)) DAYS=0 \
 	  DB_IMAGE=$(call sq,$(DBV_PG_IMAGE)) BROWSER_IMAGE=$(call sq,$(SCREENS_BROWSER)) \
 	  bash scripts/screens/run.sh
+	@bash scripts/screens/docs_images.sh web $(call sq,$(PICTURES_OUT)) docs/images/web
+
+# The display's pictures: its committed screenshots, and what display_pictures.sh draws into
+# DISPLAY_OUT (the reel's frames and the ring in every theme, about 45 minutes).
+DISPLAY_OUT ?= .screens/display
+docs-display: ## Draw the docs' pictures and reel of the display, into docs/images/display
+	@bash scripts/screens/display_pictures.sh $(call sq,$(DISPLAY_OUT))
+	@bash scripts/screens/docs_images.sh display $(call sq,$(DISPLAY_OUT)) docs/images/display
 
 # The dev stack runs on the fleet dev host (`Host devhost` in each coding machine's ssh config).
 # The app is its own front: it joins dev-edge at 172.30.0.35 and the dev edge terminates TLS for

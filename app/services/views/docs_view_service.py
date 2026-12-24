@@ -9,11 +9,13 @@ from typing import Any
 from starlette.requests import Request
 
 from app.core.templates import markdown_outline
-from app.schemas.docs_schema import Guide
+from app.schemas.docs_schema import DocImage, Guide
 from app.schemas.layout_schema import NavLink
 from app.services.core.docs_core_service import (
+    IMAGE_TYPES,
     SECTIONS,
     DocsCoreService,
+    image_name,
     link_target,
     section_of,
 )
@@ -34,6 +36,18 @@ def guide_links(request: Request, guide: Guide) -> Callable[[str], str]:
         return rest if named is None else guide_url(request, named) + rest
 
     return link
+
+
+def guide_images(request: Request, guide: Guide) -> Callable[[str], str]:
+    """How the page writes a picture of `guide`: its address here, else as it is."""
+
+    def image(src: str) -> str:
+        name = image_name(guide, src)
+        if name is None:
+            return src
+        return str(request.app.url_path_for("docs.image", name=name))
+
+    return image
 
 
 class DocsViewService:
@@ -67,6 +81,14 @@ class DocsViewService:
             ],
             "markdown": markdown,
             "links": guide_links(request, guide),
+            "images": guide_images(request, guide),
             # The page's jump bar: each ## heading, then its ### headings.
             "outline": markdown_outline(markdown),
         }
+
+    def get_image(self, name: str) -> DocImage | None:
+        """The picture `name` under docs/images/ and its media type, or None when it is none."""
+        path = self.docs_service.get_image(name)
+        if path is None:
+            return None
+        return DocImage(path=path, media_type=IMAGE_TYPES[path.suffix])

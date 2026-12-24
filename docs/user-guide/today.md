@@ -2,6 +2,8 @@
 
 The first page, at `/`: what Claude Code is doing and spending right now, on every machine. It refreshes itself every 30 seconds.
 
+![The Today page, from the spend at the top to the last requests](../images/web/today.webp)
+
 A day starts at midnight in the server's time zone. "Active" means a session that did something in the last 5 minutes.
 
 ## The top

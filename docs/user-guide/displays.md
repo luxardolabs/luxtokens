@@ -2,9 +2,19 @@
 
 luxtokens can drive a **Seeed reTerminal D1001**, a 1280 × 800 touch screen for your desk that shows the same figures as the pages. It is optional, and you can have as many as you like.
 
+![The display turning through its screens, from today's spend to the red flip clock](../images/display/reel.webp)
+
+The pictures here are the display's own drawing, taken from its simulator, with made-up usage.
+
+## What to get
+
+- One Seeed reTerminal D1001. Nothing else is needed: the screen, WiFi and battery are built in.
+- A USB-C cable that carries data, for the first install.
+- A computer with Chrome or Edge, for the same.
+
 ## Set one up
 
-You need a computer with Chrome or Edge, a USB-C cable, and your server at its `https://` address.
+You need your server at its `https://` address.
 
 1. In **Admin → USB**, plug the display in and press **Install firmware**. The browser flashes it and asks for its WiFi.
 1. The display shows a six-character code and a QR code. Scan it, or type the code in **Admin → Claim**.
@@ -30,6 +40,54 @@ A display turns through a **playlist** of screens. The standard ones:
 
 You can add **Insights**, **Clock**, and three with large figures for reading across a room: **Spend chart**, **Now** and **Month**. Playlists are made in [Admin](../ADMIN.md#playlists).
 
+### Overview
+
+Today, this week and this month, over the last 6 hours of spend by model.
+
+![Overview](../images/display/overview.webp)
+
+### Sessions
+
+What is running now. A line that drops is an agent whose context was compacted.
+
+![Sessions](../images/display/sessions.webp)
+
+### Breakdown
+
+Where today's money went, by whichever kind you tap.
+
+![Breakdown](../images/display/breakdown.webp)
+
+### Trends
+
+The last 30 days, then the hours of the week you work in.
+
+![Trends, spend per day](../images/display/trends.webp)
+
+![Trends, spend by hour of the week](../images/display/when.webp)
+
+### Hosts
+
+![Hosts, processor and memory of each machine](../images/display/hosts.webp)
+
+### Insights
+
+![Insights, with the slow hooks and failing tools in red](../images/display/insights.webp)
+
+### For across the room
+
+![Spend chart](../images/display/spark.webp)
+
+![Now](../images/display/now.webp)
+
+![Month](../images/display/month.webp)
+
+## Themes
+
+The same 15 themes as the pages, each dark and light. A display keeps its own.
+
+![The spend ring in all 15 themes, dark and light](../images/display/themes.webp)
+
 ## Use it by touch
 
 - **Swipe** left or right to change screen.
@@ -44,6 +102,12 @@ The dots at the bottom are the playlist's screens. The thin line under them fill
 ## At night
 
 Each display has its own night hours. In them it can dim, turn off, or show only a clock, in your theme or in dim red. A dark display lights for 30 seconds when touched. Set this on the display's page in [Admin](../ADMIN.md#a-displays-page).
+
+![The night clock in dim red](../images/display/clock-red.webp)
+
+By day, Clock can be a screen like any other:
+
+![The flip clock](../images/display/clock.webp)
 
 ## The button
 

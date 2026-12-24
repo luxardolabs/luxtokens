@@ -6,6 +6,9 @@ The guides are a fixed list: a slug names one of them, never a path, so no reque
 other file. The image copies them to /app/docs (Dockerfile). A guide links to another by its
 relative path, as GitHub follows it; `link_target` says which guide such a link names, or which
 file of the public repository when it names no guide.
+
+The guides' pictures are the files under `docs/images/`, looked up by name in a listing of that
+folder, so a request for one reaches no other file either.
 """
 
 import posixpath
@@ -19,6 +22,10 @@ DOCS_DIR = Path(__file__).resolve().parents[3] / "docs"
 
 # Where a link to a file that is no guide leads (LICENSE, a script, an ADR).
 REPOSITORY = "https://github.com/luxardolabs/luxtokens/blob/main"
+
+# The guides' pictures, and the kinds of file that are one.
+IMAGES = "images"
+IMAGE_TYPES = {".png": "image/png", ".webp": "image/webp"}
 
 # The Docs page's sections and their guides, in order. docs/README.md is the page's first.
 SECTIONS: tuple[GuideSection, ...] = (
@@ -82,6 +89,22 @@ def section_of(guide: Guide) -> GuideSection:
     return next(s for s in SECTIONS if guide in s.guides)
 
 
+def _repository_path(guide: Guide, path: str) -> str:
+    """A relative path written in `guide`, from the repository's root."""
+    folder = posixpath.dirname(f"docs/{guide.filename}")
+    return posixpath.normpath(posixpath.join(folder, path))
+
+
+def image_name(guide: Guide, src: str) -> str | None:
+    """The picture under docs/images/ that `src` names in `guide`, or None when it names none."""
+    parts = urlsplit(src)
+    if parts.scheme or parts.netloc or not parts.path:
+        return None
+    path = _repository_path(guide, parts.path)
+    root = f"docs/{IMAGES}/"
+    return path.removeprefix(root) if path.startswith(root) else None
+
+
 def link_target(guide: Guide, href: str) -> tuple[Guide | None, str]:
     """Where a link written in `guide` leads: the guide it names with its fragment (`#...` or
     ""), or None with the address to use. A web address, a mail link and an anchor in the same
@@ -90,8 +113,7 @@ def link_target(guide: Guide, href: str) -> tuple[Guide | None, str]:
     if parts.scheme or parts.netloc or not parts.path:
         return None, href
     fragment = f"#{parts.fragment}" if parts.fragment else ""
-    folder = posixpath.dirname(f"docs/{guide.filename}")
-    path = posixpath.normpath(posixpath.join(folder, parts.path))
+    path = _repository_path(guide, parts.path)
     named = next((g for g in GUIDES if f"docs/{g.filename}" == path), None)
     if named is not None:
         return named, fragment
@@ -106,6 +128,16 @@ class DocsCoreService:
 
     def get_guide(self, slug: str) -> Guide | None:
         return next((g for g in GUIDES if g.slug == slug), None)
+
+    def get_image(self, name: str) -> Path | None:
+        """The picture's file, when `name` is one of the files under docs/images/."""
+        root = self.folder / IMAGES
+        files = {
+            p.relative_to(root).as_posix(): p
+            for p in root.rglob("*")
+            if p.is_file() and p.suffix in IMAGE_TYPES
+        }
+        return files.get(name)
 
     def read(self, guide: Guide) -> str:
         return (self.folder / guide.filename).read_text(encoding="utf-8")

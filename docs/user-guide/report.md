@@ -2,6 +2,8 @@
 
 One calendar month on one page, at `/report`. It opens on this month; **Previous month** and **Next month** step through the others. Each month has an address of its own, such as `/report/2026-12`.
 
+![A month's report: its figures against the month before, and what cost most](../images/web/report.webp)
+
 ## What is on it
 
 - **The month's figures,** each against the month before: spend, tokens, requests, sessions, cost per session, saved by caching, cache hit rate, lines added and removed, commits.

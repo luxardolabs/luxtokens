@@ -2,6 +2,8 @@
 
 How your agents work rather than what they cost, at `/insights`: context, hooks, tools, speed and errors. Look here when Claude Code feels slow or something keeps failing.
 
+![Insights over 24 hours: what needs a look, context, hooks, tools and speed](../images/web/insights.webp)
+
 Choose today, the last 24 hours, 7 days or 30 days.
 
 ## Reading the times

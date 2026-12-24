@@ -96,16 +96,37 @@ def _write_links(state: StateCore) -> None:
 _markdown.core.ruler.push("page_links", _write_links)
 
 
-def render_markdown(text: str | None, link: Callable[[str], str] | None = None) -> str:
+def _write_images(state: StateCore) -> None:
+    """Give each picture the address the page's own rule (`env["image"]`) writes for it, and let
+    the browser fetch it only as it nears the screen."""
+    image: Callable[[str], str] | None = state.env.get("image")
+    if image is None:
+        return
+    for token in state.tokens:
+        for child in token.children or ():
+            if child.type == "image":
+                child.attrSet("src", image(str(child.attrGet("src") or "")))
+                child.attrSet("loading", "lazy")
+
+
+_markdown.core.ruler.push("page_images", _write_images)
+
+
+def render_markdown(
+    text: str | None,
+    link: Callable[[str], str] | None = None,
+    image: Callable[[str], str] | None = None,
+) -> str:
     """Convert markdown text to HTML, its registered surfaces as badges. `link` rewrites each
-    link's address (the Docs page's: a guide's relative path to that guide's page).
+    link's address (the Docs page's: a guide's relative path to that guide's page) and `image`
+    each picture's.
 
     Usage:
         {{ selected.raw_markdown | markdown | safe }}
     """
     if text is None:
         return ""
-    return str(_markdown.render(text, {"link": link}))
+    return str(_markdown.render(text, {"link": link, "image": image}))
 
 
 def markdown_outline(text: str) -> list[DocHeading]:

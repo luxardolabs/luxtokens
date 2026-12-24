@@ -840,6 +840,11 @@ ewt-install-dialog {
     @apply text-xs px-1.5 py-0.5 rounded bg-neutral-900/60 text-neutral-200;
   }
 
+  /* A guide's picture: as wide as the text at most, its shape kept. */
+  .markdown-content img {
+    @apply block max-w-full h-auto rounded-lg border border-solid border-neutral-700/50;
+  }
+
   /* A block of commands: its lines kept whole, scrolling sideways inside its own box. */
   .markdown-content pre {
     @apply my-3 p-3 rounded-lg bg-neutral-900/60 border border-solid border-neutral-700/50 overflow-x-auto;

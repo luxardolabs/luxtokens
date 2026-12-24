@@ -21,7 +21,7 @@
 <div class="my-4">
   {% call card() %}
   <article class="markdown-content">
-    {{ markdown | markdown(links) | safe }}
+    {{ markdown | markdown(links, images) | safe }}
   </article>
   {% endcall %}
 </div>

@@ -1,6 +1,8 @@
 # Trends
 
-Spend, tokens and sessions over time, at `/trends`.
+Spend, tokens and sessions over time, at `/trends`: is it going up, when do you work, and what did a given week go on?
+
+![The Trends page over 30 days, with spend by hour of the week and by day](../images/web/trends.webp)
 
 Everything you choose is in the page's address, so you can bookmark a view or go back to it.
 
@@ -31,7 +33,9 @@ Daily bars also carry a 7-day average line.
 
 ## Tokens
 
-Choosing **tokens** adds:
+Choosing **tokens** adds the figures that show how well caching works for you:
+
+![Trends with tokens chosen: tokens per day, the token cards and what caching saved](../images/web/trends-tokens.webp)
 
 - **Token cards:** each token type, the cache hit rate, what caching saved, tokens per dollar and output per session.
 - **Saved by caching** and **tokens per dollar** over time.

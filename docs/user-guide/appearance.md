@@ -2,6 +2,8 @@
 
 The gear in the top bar changes how the pages look. Your choices are kept in this browser only, so each device can differ.
 
+![Today in all 15 themes, dark and light](../images/web/themes.webp)
+
 | Setting | Choices                                                              |
 | ------- | -------------------------------------------------------------------- |
 | mode    | System (follows your device), Light, Dark                            |
@@ -27,4 +29,4 @@ On Today, Trends and Insights, the arrows on a section's heading move it up or d
 
 The **Contrast** theme has the strongest contrast. Every theme is checked for readable text and for the common kinds of colour blindness.
 
-A desk display has its own theme, set on its page in [Admin](../ADMIN.md#a-displays-page) or from its own gear.
+A [desk display](displays.md#themes) has its own theme, set on its page in [Admin](../ADMIN.md#a-displays-page) or from its own gear.

@@ -17,7 +17,7 @@ from app.crud import telemetry_crud, usage_crud
 from app.crud.usage_crud import Row
 from app.models.enum_model import BreakdownSort, HistoryDimension
 from app.schemas.breakdowns_schema import BreakdownRow, RequestFact
-from app.schemas.history_schema import Measures, Period
+from app.schemas.history_schema import DayFact, HistoryFacts, Measures, Period
 from app.schemas.telemetry_schema import EventRecord
 from app.schemas.usage_schema import NONE_LABEL
 from app.services.core import breakdowns_core_service as bd
@@ -352,6 +352,24 @@ def test_the_busiest_days_spent_the_most() -> None:
         date(2026, 11, 21),
         date(2026, 11, 24),
     ]
+
+
+def test_the_top_values_leave_out_one_that_spent_nothing() -> None:
+    """Sessions, lines and commits carry no model: their `(none)` spent $0 and is no top model."""
+
+    def fact(model: str, usd: float, sessions: int) -> DayFact:
+        tags = tuple(model if d is MODEL else NONE_LABEL for d in HistoryDimension)
+        return DayFact(
+            day=DEC_1, tags=tags, measures=Measures(usd=usd, sessions=sessions)
+        )
+
+    facts = HistoryFacts(
+        days={DEC_1: [fact(NONE_LABEL, 0.0, 4), fact(OPUS, 9.0, 0)]}, read_at=NOW
+    )
+    period = Period(first=DEC_1, last=DEC_1)
+    assert [n.value for n in bd.top_lines(facts, period, MODEL)] == [OPUS]
+    # Spend with no repo is spend: it stays.
+    assert [n.value for n in bd.top_lines(facts, period, REPO)] == [NONE_LABEL]
 
 
 # ---- the pages ----------------------------------------------------------------------------------

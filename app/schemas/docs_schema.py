@@ -1,6 +1,7 @@
-"""Docs DTOs: the Docs page's guides, their sections and their headings."""
+"""Docs DTOs: the Docs page's guides, their sections, headings and pictures."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -29,3 +30,11 @@ class DocHeading:
     level: int
     id: str
     label: str
+
+
+@dataclass(frozen=True)
+class DocImage:
+    """One picture of the guides: its file and its media type."""
+
+    path: Path
+    media_type: str

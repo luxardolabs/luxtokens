@@ -336,7 +336,12 @@ def busiest(days: dict[date, Measures], count: int = REPORT_TOP) -> list[date]:
 def top_lines(
     facts: HistoryFacts, period: Period, dimension: HistoryDimension
 ) -> list[BreakdownLine]:
-    return history.breakdown(facts, period, {}, dimension)[:REPORT_TOP]
+    """The values that spent the most, the most first. One that spent nothing is not listed, as
+    with the days: sessions, lines and commits name no model, so they make a `(none)` of $0."""
+    lines = history.breakdown(facts, period, {}, dimension)
+    return [n for n in lines if n.measures.usd is None or n.measures.usd > 0][
+        :REPORT_TOP
+    ]
 
 
 class BreakdownsCoreService:
