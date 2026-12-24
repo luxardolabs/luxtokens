@@ -232,7 +232,8 @@ host-palette:
 # the everyday fixture.
 HOST_FIXTURE ?=
 host-compile: host-pull host-palette
-	$(COMPOSE) run --rm esphome-host $(if $(HOST_FIXTURE),-s host_fixture $(HOST_FIXTURE)) $(HOST_ARGS) compile $(HOST_YAML)
+	$(COMPOSE) run --rm esphome-host $(if $(HOST_FIXTURE),-s host_fixture $(HOST_FIXTURE)) $(HOST_STILL) $(HOST_ARGS) \
+		compile $(HOST_YAML)
 
 host-headless: host-compile
 	$(COMPOSE) run --rm --entrypoint /bin/bash -e SDL_VIDEODRIVER=dummy esphome-host \
@@ -243,21 +244,23 @@ host-headless: host-compile
 # host's X sockets nor its network), so snapshots taken at once never see each other's screen. A page that makes LVGL log a warning or an error fails: on the device
 # every such line goes out on the serial log and holds the loop. So does a page drawn from dev's
 # answers (-s host_data dev) when one is missing or its parser refuses it (host_dev.h). The capture
-# waits for the page: taken again each second, up to 10 s, while the screen is one colour (the
-# simulator not drawing yet), and failing if it never draws.
+# waits for the page to be painted (the simulator logs it, up to 30 s), then is taken again each
+# second, up to 10 s, while the screen is one colour, and fails if it never draws.
 SNAPSHOT ?= screenshots/d1001-latest.png
+host-snapshot: HOST_STILL := -s host_still 1
 host-snapshot: host-compile
 	@mkdir -p $(dir $(SNAPSHOT))
 	$(COMPOSE) run --rm --entrypoint /bin/bash esphome-host -c '\
 		chmod +x $(HOST_BIN) || exit 1; \
 		Xvfb :99 -nolisten tcp -screen 0 1280x800x24 & x=$$!; sleep 0.5; \
 		DISPLAY=:99 SDL_VIDEODRIVER=x11 SDL_VIDEO_WINDOW_POS=0,0 $(HOST_BIN) > /tmp/sim.log 2>&1 & p=$$!; \
-		sleep 3; for i in 1 2 3 4 5 6 7 8 9 10; do \
+		for i in $$(seq 60); do grep -aq "\]: screen [0-9]* painted" /tmp/sim.log && break; sleep 0.5; done; \
+		sleep 1; for i in 1 2 3 4 5 6 7 8 9 10; do \
 			DISPLAY=:99 import -window root /config/$(SNAPSHOT); s=$$?; [ $$s = 0 ] || break; \
 			[ "$$(convert /config/$(SNAPSHOT) -format %k info:)" -gt 1 ] && break; s=2; sleep 1; \
 		done; \
 		kill $$p $$x 2>/dev/null; wait $$p $$x 2>/dev/null; \
-		if [ $$s = 2 ]; then echo "$(SNAPSHOT) stayed one colour for 13 s: the simulator drew nothing"; exit 1; fi; \
+		if [ $$s = 2 ]; then echo "$(SNAPSHOT) stayed one colour: the simulator drew nothing"; exit 1; fi; \
 		if grep -aE "\[[WE]\]\[lvgl|\[E\]\[dev" /tmp/sim.log | sed "s/^\[[0-9:]*\]//" | sort | uniq -c | sort -rn | head -5 | grep .; then \
 			echo "LVGL or the dev data failed while drawing $(SNAPSHOT)"; exit 1; fi; exit $$s'
 	@echo "saved $(SNAPSHOT)"
@@ -414,14 +417,15 @@ host-shots-diff:
 		done'
 
 # The flip clock's flips as pictures: CLOCK with the flip clock on (FLIP_NIGHT: empty, clock or
-# red_clock), the screen recorded every 40 ms through each minute's flip of the redraw count
-# (host_redraws.h redraws_frame), laid out a flip a row into FLIP_SHEET: 22:41 to 22:42, 22:59 and
-# 23:00.
+# red_clock), the screen recorded every FRAME_MS through each minute's flip of the redraw count
+# (host_redraws.h redraws_tick), laid out a flip a row into FLIP_SHEET: 22:41 to 22:42, 22:59 and
+# 23:00. The full frames stay in .esphome/frames, as host-frames' do.
+FRAME_MS ?= 40
 FLIP_NIGHT ?=
 FLIP_SHEET ?= .esphome/flip$(if $(FLIP_NIGHT),-$(FLIP_NIGHT)).png
 host-flip:
 	@$(MAKE) --no-print-directory host-compile \
-		HOST_ARGS="-s host_screen 25 -s host_redraws 1 -s host_flip 1 -s host_frames 1 $(if $(FLIP_NIGHT),-s host_night $(FLIP_NIGHT))" \
+		HOST_ARGS="-s host_screen 25 -s host_redraws 1 -s host_flip 1 -s host_frames $(FRAME_MS) $(if $(FLIP_NIGHT),-s host_night $(FLIP_NIGHT))" \
 		>/dev/null || exit 1
 	@rm -rf .esphome/frames; mkdir -p .esphome/frames
 	@$(COMPOSE) run --rm -T --entrypoint /bin/bash -e SDL_VIDEODRIVER=dummy esphome-host -c '\
@@ -434,14 +438,15 @@ host-flip:
 	@echo "saved $(FLIP_SHEET)"
 
 # A page's entry animation as pictures: SCREEN (a host_screen number) drawn as rotation_show draws
-# it, the screen recorded every 50 ms from the entry's start (host_bench.h bench_frame), then laid
-# out in time order, four a row, into FRAMES_SHEET (convert, not montage: montage draws labels in a
-# font the simulator image does not have, and stops). What a motion looks like on the device, frame
-# by frame, without one.
+# it, the screen recorded every FRAME_MS from the entry's start, then laid out in time order, four
+# a row, into FRAMES_SHEET (convert, not montage: montage draws labels in a font the simulator image
+# does not have, and stops). What a motion looks like on the device, frame by frame, without one.
+# The full 1280x800 frames stay in .esphome/frames, named for their time in ms. LVGL's clock is
+# stepped from one to the next (host_bench.h record_frames), so FRAME_MS=16 is as exact as 50.
 SCREEN ?= 15
 FRAMES_SHEET ?= .esphome/frames-$(SCREEN).png
 host-frames:
-	@$(MAKE) --no-print-directory host-compile HOST_ARGS="-s host_screen $(SCREEN) -s host_bench 1 -s host_frames 1" \
+	@$(MAKE) --no-print-directory host-compile HOST_ARGS="-s host_screen $(SCREEN) -s host_bench 1 -s host_frames $(FRAME_MS)" \
 		>/dev/null || exit 1
 	@rm -rf .esphome/frames; mkdir -p .esphome/frames
 	@$(COMPOSE) run --rm -T --entrypoint /bin/bash -e SDL_VIDEODRIVER=dummy esphome-host -c '\

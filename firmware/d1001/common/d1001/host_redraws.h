@@ -79,40 +79,15 @@ inline void redraws_listen() {
       LV_EVENT_REFR_START, nullptr);
 }
 
-// The flip clock's flips as pictures (-s host_frames 1 with -s host_flip 1, make host-flip): the
-// screen every FLIP_FRAME_MS for FLIP_MS and a frame past it, from each minute's paint, in
-// FRAMES_DIR (host_bench.h) as flip-<second>-<ms>.ppm.
-static const uint32_t FLIP_FRAME_MS = 40;
-
-struct FlipFrames {
-  bool on = false;
-  int second = 0;
-  uint32_t from = 0, next = 0;
-};
-
-inline FlipFrames &flip_frames() {
-  static FlipFrames f;
-  return f;
-}
-
-// Every few milliseconds while a minute's flip runs: the screen, when its next picture is due.
-inline void redraws_frame(uint32_t now) {
-  FlipFrames &f = flip_frames();
-  if (!f.on || now - f.from < f.next) return;
-  char path[96];
-  std::snprintf(path, sizeof(path), "%s/flip-%d-%04u.ppm", FRAMES_DIR, f.second, (unsigned)f.next);
-  save_screen(path);
-  f.next += FLIP_FRAME_MS;
-  if (f.next > FLIP_MS + FLIP_FRAME_MS) f.on = false;
-}
-
 // Once a second, from the page's first paint: logs the second just past ("redraws: screen N second
 // S (still): P px in F frames within WxH at X,Y, the most M px a frame, limit L px"), with " OVER"
 // when it redrew more than its limit, sets up the next second and paints the page with `paint`;
 // exits after the last. A still second's limit is nothing. A minute's is `digit_px` for each digit
 // it changes, over the second, or with the flip clock on (`flip`) in each of its frames, as a flip
 // redraws each card over the frames it runs; it redraws nothing else.
-template <typename Paint> void redraws_tick(int screen, uint64_t digit_px, bool flip, bool pictures, Paint paint) {
+// With `frame_ms` over 0 each minute's flip is recorded as pictures that far apart, as
+// flip-<second>-<ms>.ppm (host_bench.h record_frames, make host-flip).
+template <typename Paint> void redraws_tick(int screen, uint64_t digit_px, bool flip, int frame_ms, Paint paint) {
   static int second = -1;
   RedrawCount &c = redraw_count();
   if (second < 0) {
@@ -135,7 +110,11 @@ template <typename Paint> void redraws_tick(int screen, uint64_t digit_px, bool 
   c.reset();
   if (REDRAW_STEPS[second].minutes >= 0) host_clock_minutes() = REDRAW_STEPS[second].minutes;
   paint();
-  if (pictures && REDRAW_STEPS[second].digits > 0) flip_frames() = {true, second, millis(), 0};
+  if (frame_ms > 0 && REDRAW_STEPS[second].digits > 0) {
+    char name[16];
+    std::snprintf(name, sizeof(name), "flip-%d", second);
+    record_frames(name, FLIP_MS, (uint32_t) frame_ms);
+  }
 }
 
 }  // namespace luxtokens_ui

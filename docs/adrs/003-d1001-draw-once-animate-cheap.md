@@ -82,7 +82,7 @@ The memory side (LUXTOKENS-123) matters too:
 
    - Its device estimate scales each page by what that page cost on a released build (`bench/device.json`). A page that draws differently since (a chart drawn into a picture instead of as triangles) breaks that scale: its estimate holds again only once `make bench-calibrate` has run on a build whose device numbers include it.
    - Each entry logs what its frames redraw (`a frame redraws N px on average, the most M px …`) on the device and in the simulator. That count, unlike a time, is the same on both.
-   - `make host-frames SCREEN=<n>` records a page's entry as pictures, every 50 ms, so the order and timing of its motion can be looked at.
+   - `make host-frames SCREEN=<n>` records a page's entry as pictures, every `FRAME_MS`, so the order and timing of its motion can be looked at.
 
 1. **Each primitive is chosen by its cost.** Before a page uses an expensive primitive, `firmware/d1001/DESIGN.md` names what it costs, and the page's device numbers justify it.
 

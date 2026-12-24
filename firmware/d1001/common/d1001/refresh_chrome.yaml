@@ -5,7 +5,7 @@
 #
 # Every page has the same slots; this table names them per active_screen:
 # the setup and status pages (1-11) in their top bar (chrome_header.yaml,
-# where the clock shows the date and time), the usage screens (12-24) in
+# where the clock shows the date and time), the usage screens (12-26) in
 # theirs (web_top.yaml, where the clock stays hidden behind the live marker).
 id: refresh_chrome
 mode: single
@@ -38,6 +38,7 @@ then:
         { 23, id(mo_wifi),           id(mo_battery),           id(mo_clock),          id(mo_status) },
         { 24, id(dy_wifi),           id(dy_battery),           id(dy_clock),          id(dy_status) },
         { 25, id(ck_wifi),           id(ck_battery),           id(ck_clock),          id(ck_status) },
+        { 26, id(in_wifi),           id(in_battery),           id(in_clock),          id(in_status) },
       };
       const Chrome *page = nullptr;
       for (const auto &c : pages) {
@@ -58,7 +59,11 @@ then:
 
       // Clock, in the tz_offset do_fetch_config stores (minutes, biased by
       // +720 so an unset 0 reads as UTC). The host has no NVS: UTC there.
+      #ifdef USE_HOST
+      auto now = ESPTime::from_epoch_utc(1796406321);  // the fixture's 2026-12-04 17:45:21
+      #else
       auto now = id(ntp).now();
+      #endif
       if (now.is_valid()) {
         #ifdef USE_HOST
         uint32_t tz_biased = 0;

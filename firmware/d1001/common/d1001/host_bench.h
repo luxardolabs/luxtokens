@@ -49,9 +49,68 @@ inline Bench &bench() {
   return b;
 }
 
+// Where the recorded pictures go.
+static const char *const FRAMES_DIR = "/config/.esphome/frames";
+
+// The screen as it stands, saved as a PPM at `path`, in the panel's own 16-bit colours: a picture the
+// pages keep (picture.h, donut_chart.h) is drawn in them, and beside a 24-bit page its background
+// would show as a square.
+inline void save_screen(const char *path) {
+  lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
+  if (buf != nullptr) {
+    if (FILE *f = std::fopen(path, "wb")) {
+      const uint32_t w = buf->header.w, h = buf->header.h;
+      std::fprintf(f, "P6\n%u %u\n255\n", (unsigned) w, (unsigned) h);
+      std::vector<uint8_t> row(w * 3);
+      for (uint32_t y = 0; y < h; y++) {
+        const uint16_t *src = (const uint16_t *) (buf->data + (size_t) y * buf->header.stride);
+        for (uint32_t x = 0; x < w; x++) {
+          const uint32_t r = src[x] >> 11, g = (src[x] >> 5) & 0x3F, b = src[x] & 0x1F;
+          row[x * 3] = (uint8_t) (r << 3 | r >> 2);
+          row[x * 3 + 1] = (uint8_t) (g << 2 | g >> 4);
+          row[x * 3 + 2] = (uint8_t) (b << 3 | b >> 2);
+        }
+        std::fwrite(row.data(), 1, row.size(), f);
+      }
+      std::fclose(f);
+    }
+    lv_draw_buf_destroy(buf);
+  }
+}
+
+// LVGL's clock (its tick) while a motion is recorded: ahead of millis() by what the recording has
+// stepped it. It never goes back, so an animation after a recording runs on from where it stands.
+inline uint32_t &tick_ahead() {
+  static uint32_t ms = 0;
+  return ms;
+}
+
+// The motion that starts now, recorded as pictures (-s host_frames <ms>): the screen every
+// `every_ms` from its start to the first picture at or past `span_ms`, each a 1280x800 PPM named
+// <name>-<ms into the motion>.ppm. LVGL's clock is held while a picture is saved and stepped by
+// `every_ms` between two, so each shows the motion exactly at its time, however slow the machine.
+inline void record_frames(const char *name, uint32_t span_ms, uint32_t every_ms) {
+  static uint32_t held = 0;
+  const uint32_t from = lv_tick_get();
+  held = from;
+  lv_tick_set_cb([] { return held; });
+  for (uint32_t at = 0;; at += every_ms) {
+    held = from + at;
+    lv_anim_refr_now();
+    char path[96];
+    std::snprintf(path, sizeof(path), "%s/%s-%04u.ppm", FRAMES_DIR, name, (unsigned) at);
+    save_screen(path);
+    if (at >= span_ms) break;
+  }
+  const uint32_t now = esphome::millis();
+  tick_ahead() = (int32_t) (held - now) > 0 ? held - now : 0;
+  lv_tick_set_cb([] { return esphome::millis() + tick_ahead(); });
+}
+
 // Draws the page whole, then starts its entry animations, as rotation_show does after its paint,
-// with the frame window open over their span.
-inline void bench_start(int screen) {
+// with the frame window open over their span. With `frame_ms` over 0 the entry is recorded as
+// pictures that far apart (make host-frames).
+inline void bench_start(int screen, int frame_ms) {
   lv_display_t *disp = lv_display_get_default();
   // The window opens and closes by the clock (its span); each frame is timed by CPU time.
   lv_display_add_event_cb(disp,
@@ -67,6 +126,11 @@ inline void bench_start(int screen) {
   motion_flush();
   bench().started = true;
   bench().screen = screen;
+  if (frame_ms > 0) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "screen-%d", screen);
+    record_frames(name, frame_window().span, (uint32_t) frame_ms);
+  }
 }
 
 // The longest of `times` and its median, in microseconds.
@@ -74,50 +138,6 @@ inline void bench_spread(std::vector<long> times, long &median, long &longest) {
   std::sort(times.begin(), times.end());
   median = times.empty() ? 0 : times[times.size() / 2];
   longest = times.empty() ? 0 : times.back();
-}
-
-// The entry recorded as pictures (-s host_frames 1, make host-frames): the screen every
-// FRAMES_EVERY_MS from the entry's start to its end, each a PPM named for its time in the entry,
-// in FRAMES_DIR. LVGL's snapshot draws the screen as it stands at that moment, animations included,
-// so the pictures show what the device shows at each step, at any frame rate.
-static const uint32_t FRAMES_EVERY_MS = 50;
-static const char *const FRAMES_DIR = "/config/.esphome/frames";
-
-// The screen as it stands, saved as a PPM at `path`.
-inline void save_screen(const char *path) {
-  lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB888);
-  if (buf != nullptr) {
-    if (FILE *f = std::fopen(path, "wb")) {
-      const uint32_t w = buf->header.w, h = buf->header.h;
-      std::fprintf(f, "P6\n%u %u\n255\n", (unsigned) w, (unsigned) h);
-      std::vector<uint8_t> row(w * 3);
-      for (uint32_t y = 0; y < h; y++) {
-        const uint8_t *src = buf->data + (size_t) y * buf->header.stride;
-        for (uint32_t x = 0; x < w; x++) {  // LVGL's RGB888 is blue, green, red
-          row[x * 3] = src[x * 3 + 2];
-          row[x * 3 + 1] = src[x * 3 + 1];
-          row[x * 3 + 2] = src[x * 3];
-        }
-        std::fwrite(row.data(), 1, row.size(), f);
-      }
-      std::fclose(f);
-    }
-    lv_draw_buf_destroy(buf);
-  }
-}
-
-inline void bench_frame(uint32_t now) {
-  static uint32_t next = 0;
-  static bool done = false;
-  FrameWindow &fw = frame_window();
-  if (done || !bench().started) return;
-  const uint32_t at = now - fw.from;
-  if (at < next) return;
-  char path[96];
-  std::snprintf(path, sizeof(path), "%s/screen-%d-%04u.ppm", FRAMES_DIR, bench().screen, (unsigned) next);
-  save_screen(path);
-  if (next >= fw.span) done = true;
-  next += FRAMES_EVERY_MS;
 }
 
 // Once the entry has run: its frames (the device's line), then the still page redrawn whole
