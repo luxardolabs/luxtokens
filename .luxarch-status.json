@@ -3003,15 +3003,15 @@
       },
       {
         "rule": "repo.luxpm_receipt_current",
-        "status": "PASS",
+        "status": "FAIL",
         "since": "0.211.0",
-        "violations": 0,
+        "violations": 1,
         "crashed": false,
         "deferred": false,
         "inert": false,
         "inert_reason": "",
         "unjudged": [],
-        "fix": "",
+        "fix": "re-issue it and commit the text VERBATIM: `luxpm_issue_sync_receipt` for this project, written to `.luxpm-receipt`. Editing any byte invalidates the signature, which is the point \u2014 the counts are the TRACKER's statement, not the repo's. If it names a different repository_url it was copied from a sibling and attests nothing about this one.",
         "example": ""
       },
       {
@@ -3172,13 +3172,13 @@
       },
       {
         "rule": "repo.hooks_wired",
-        "status": "PASS",
+        "status": "INERT",
         "since": "0.154.0",
         "violations": 0,
         "crashed": false,
         "deferred": false,
-        "inert": false,
-        "inert_reason": "",
+        "inert": true,
+        "inert_reason": "hooks are installed and wired, but there is NO heartbeat \u2014 so it cannot be confirmed they ever executed. Hooks can be disabled centrally (enterprise/user settings) while the repo looks fully protected; that is a hollow green no file scan can see. Run any agent tool call and re-check \u2014 if the heartbeat stays absent, the hooks are not running.",
         "unjudged": [],
         "fix": "",
         "example": ""
@@ -3785,20 +3785,20 @@
       }
     ],
     "summary": {
-      "PASS": 86,
-      "FAIL": 0,
+      "PASS": 84,
+      "FAIL": 1,
       "XFAIL": 0,
       "XPASS": 0,
-      "INERT": 5
+      "INERT": 6
     }
   },
   "summary": {
-    "PASS": 254,
-    "FAIL": 0,
+    "PASS": 252,
+    "FAIL": 1,
     "XFAIL": 0,
     "XPASS": 0,
-    "INERT": 35
+    "INERT": 36
   },
-  "commit": "3179f7dc37ff911ca23aebfaccbe004514d374f0",
-  "generated_at": "2026-12-24T04:44:20Z"
+  "commit": "1d9d79cdb41f28db46fb4837e17d0e9068eaf867",
+  "generated_at": "2026-12-24T06:07:07Z"
 }
