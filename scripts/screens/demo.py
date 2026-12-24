@@ -1,6 +1,7 @@
-"""`make docs-pictures`: a made-up team's month of Claude Code, so the pictures in the docs show no
-one's real usage. The same seed draws the same month, ending now. Runs only in the throwaway stack
-(scripts/screens/run.sh), into its empty store."""
+"""`make docs-pictures`: a made-up team's Claude Code usage, so the pictures in the docs show no one's
+real usage. It runs on past now, so sessions are still live while the pictures are taken: a page
+reads nothing later than now. Runs only in the throwaway stack (scripts/screens/run.sh), into its
+empty store."""
 
 import asyncio
 import random
@@ -21,7 +22,12 @@ type Row = dict[str, object]
 type Attributes = dict[str, AttributeValue]
 
 SEED = 2026
-DAYS = 33
+DAYS = 125
+# The days a page reads request by request; before them one request stands for COARSE, which leaves
+# the days' totals as they would be with far fewer rows.
+FINE_DAYS = 32
+COARSE = 8
+AHEAD = timedelta(minutes=20)
 OPUS, SONNET, HAIKU = "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"
 # Dollars per million tokens, near enough for a picture: input, output, cache read, cache write.
 PRICES = {
@@ -42,7 +48,7 @@ HOSTS = {"studio": 40, "laptop": 30, "build-01": 20, "homelab": 10}
 USERS = {"alex@example.com": 60, "sam@example.com": 40}
 AGENTS = ("Explore", "code-reviewer", "test-runner", "general-purpose")
 SKILLS = ("release", "code-review", "db-migration", "write-docs")
-MCP = ("github", "postgres", "browser")
+MCP = ("tracker", "postgres", "browser")
 # Each tool's share of the calls and its typical run, ms; each hook's the same.
 TOOLS = {
     "Bash": (34, 2600),
@@ -71,10 +77,10 @@ def pick[T](rng: random.Random, weights: Mapping[T, int]) -> T:
 
 
 @dataclass
-class Month:
-    """The rows made so far; one later than `now` is left out."""
+class Usage:
+    """The rows made so far; one later than `end` is left out."""
 
-    now: datetime
+    end: datetime
     metrics: list[Row] = field(default_factory=list)
     events: list[Row] = field(default_factory=list)
     usd: float = 0.0
@@ -90,11 +96,12 @@ class Subagent:
 
 
 class Session:
-    """One session: its tags, and the rows it adds to the month."""
+    """One session: its tags, and the rows it adds to the usage."""
 
-    def __init__(self, rng: random.Random, month: Month) -> None:
+    def __init__(self, rng: random.Random, usage: Usage, stands_for: int) -> None:
         self.rng = rng
-        self.month = month
+        self.stands_for = stands_for
+        self.usage = usage
         self.id = str(uuid.UUID(int=rng.getrandbits(128), version=4))
         self.host = pick(rng, HOSTS)
         self.repo = pick(rng, REPOS)
@@ -131,7 +138,7 @@ class Session:
         model: str | None = None,
         kind: str | None = None,
     ) -> None:
-        if at > self.month.now:
+        if at > self.usage.end:
             return
         row = self._row(f"claude_code.{name}", at, model, attributes or {})
         row |= {
@@ -140,16 +147,16 @@ class Session:
             "value": value,
             "type": kind,
         }
-        self.month.metrics.append(row)
+        self.usage.metrics.append(row)
 
     def event(
         self, name: str, at: datetime, attributes: Attributes, model: str | None = None
     ) -> None:
-        if at > self.month.now:
+        if at > self.usage.end:
             return
         tags: Attributes = {"model": model} if model else {}
         row = self._row(name, at, model, tags | attributes)
-        self.month.events.append(row | {"body": None})
+        self.usage.events.append(row | {"body": None})
 
     def request(
         self, at: datetime, model: str, context: int, fresh: int, agent: Attributes
@@ -159,6 +166,9 @@ class Session:
         output = int(rng.lognormvariate(6.6, 0.8))
         plain = rng.randint(3, 60)
         read = max(context - fresh - plain, 0)
+        output, plain, read, fresh = (
+            count * self.stands_for for count in (output, plain, read, fresh)
+        )
         p_in, p_out, p_read, p_write = PRICES[model]
         usd = (plain * p_in + output * p_out + read * p_read + fresh * p_write) / 1e6
         ttft = int(rng.lognormvariate(7.2 if model == OPUS else 6.6, 0.45))
@@ -181,7 +191,7 @@ class Session:
         }
         self.event("api_request", at, tags | counts, model)
         self.metric("cost.usage", at, usd, tags, model=model)
-        self.month.usd += usd
+        self.usage.usd += usd
         kinds = {
             "input": plain,
             "output": output,
@@ -279,10 +289,11 @@ class Session:
         if rng.random() < 0.12:
             self.event("user_prompt", at, {"prompt_length": rng.randint(20, 600)})
         if rng.random() < 0.3:
-            added, removed = rng.randint(3, 90), rng.randint(0, 40)
+            added = rng.randint(3, 90) * self.stands_for
+            removed = rng.randint(0, 40) * self.stands_for
             self.metric("lines_of_code.count", at, added, kind="added")
             self.metric("lines_of_code.count", at, removed, kind="removed")
-        if rng.random() < 0.035:
+        if rng.random() < 0.035 * self.stands_for:
             self.metric("commit.count", at, 1)
 
     def run(self, start: datetime, stop: datetime) -> None:
@@ -322,7 +333,7 @@ class Session:
             self.request(at, self.model, context, fresh, main)
             agent = self.subagent(at, agent)
             self.work(at)
-            at += timedelta(seconds=rng.uniform(25, 95))
+            at += timedelta(seconds=rng.uniform(25, 95) * self.stands_for)
 
 
 def spans(rng: random.Random, now: datetime) -> Iterator[tuple[datetime, datetime]]:
@@ -340,26 +351,28 @@ def spans(rng: random.Random, now: datetime) -> Iterator[tuple[datetime, datetim
             if stop < now - timedelta(minutes=20):
                 yield start.astimezone(UTC), stop.astimezone(UTC)
     for minutes in OPEN_MINUTES:
-        yield now - timedelta(minutes=minutes), now
+        yield now - timedelta(minutes=minutes), now + AHEAD
 
 
 async def main() -> None:
-    month = Month(datetime.now(UTC))
+    now = datetime.now(UTC)
+    usage = Usage(now + AHEAD)
     rng = random.Random(SEED)
-    for start, stop in spans(rng, month.now):
-        Session(rng, month).run(start, stop)
+    for start, stop in spans(rng, now):
+        coarse = now - start > timedelta(days=FINE_DAYS)
+        Session(rng, usage, COARSE if coarse else 1).run(start, stop)
     async with get_db_context() as db:
         for model, rows in (
-            (ClaudeMetric, month.metrics),
-            (ClaudeEvent, month.events),
+            (ClaudeMetric, usage.metrics),
+            (ClaudeEvent, usage.events),
         ):
             if await db.scalar(select(func.count()).select_from(model)):
                 raise SystemExit(f"{model.__tablename__} is not empty: refusing")
             for i in range(0, len(rows), 1000):
                 await db.execute(insert(model), rows[i : i + 1000])
     print(
-        f"made up {len(month.metrics):,} points and {len(month.events):,} events:"
-        f" ${month.usd:,.0f} in {DAYS} days"
+        f"made up {len(usage.metrics):,} points and {len(usage.events):,} events:"
+        f" ${usage.usd:,.0f} in {DAYS} days"
     )
 
 

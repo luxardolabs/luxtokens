@@ -3034,7 +3034,7 @@ screens: ## Render every web page at 402 px (WebKit), 620 and 1280 px and fail o
 	  DB_IMAGE=$(call sq,$(DBV_PG_IMAGE)) BROWSER_IMAGE=$(call sq,$(SCREENS_BROWSER)) \
 	  bash scripts/screens/run.sh
 
-# The web pages' pictures in the README and the guides: the same throwaway stack on a made-up month
+# The web pages' pictures in the README and the guides: the same throwaway stack on made-up usage
 # (scripts/screens/demo.py), never anyone's usage. Look at them before they are committed.
 PICTURES_OUT ?= docs/images/web
 docs-pictures: ## Draw the docs' pictures of the web pages on made-up usage, into PICTURES_OUT

@@ -36,6 +36,8 @@ trap 'exit 130' HUP INT TERM
 
 python3 - "$secrets" <<'PY'
 import os, secrets, sys
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 d = sys.argv[1]
 os.umask(0o077)
 db = secrets.token_urlsafe(16)
@@ -58,6 +60,15 @@ with open(f"{d}/env", "w") as f:
 if os.environ.get("PICTURES"):
     with open(f"{d}/env") as f:
         kept = [x for x in f if not x.startswith(("INFLUX__", "METRIC_HOSTS"))]
+    # The pictures are of a working afternoon, whenever they are taken: a zone where it is one.
+    now = datetime.now(UTC)
+    zones = ("Pacific/Auckland Asia/Tokyo Asia/Singapore Asia/Dhaka Asia/Dubai Europe/Athens"
+             " Europe/London Atlantic/Azores America/Sao_Paulo America/New_York America/Chicago"
+             " America/Denver America/Los_Angeles Pacific/Honolulu Pacific/Guam Asia/Karachi"
+             " Europe/Berlin Europe/Istanbul America/Halifax America/Anchorage Australia/Sydney"
+             " Asia/Bangkok Pacific/Pago_Pago Atlantic/South_Georgia").split()
+    zone = min(zones, key=lambda z: abs(now.astimezone(ZoneInfo(z)).hour - 16))
+    kept.append(f"DEFAULT_TIMEZONE={zone}\n")
     with open(f"{d}/env", "w") as f:
         f.writelines(kept)
 with open(f"{d}/db", "w") as f:
@@ -69,6 +80,16 @@ PY
 echo "building this checkout's image"
 docker build -q --target production -t "luxtokens:$run" . >/dev/null
 docker network create --internal "$run" >/dev/null
+# The made-up usage begins before the day the app's own data does: this run's copy of the module
+# that names that day names one a year earlier.
+floor=()
+if [ -n "$pictures" ]; then
+  module=app/services/core/usage_core_service.py
+  sed 's/^DATA_FLOOR = datetime(2026,/DATA_FLOOR = datetime(2025,/' "$module" > "$secrets/module.py"
+  cmp -s "$module" "$secrets/module.py" && { echo "REFUSING: DATA_FLOOR is not where the pictures expect it"; exit 1; }
+  chmod 644 "$secrets/module.py"
+  floor=(-v "$secrets/module.py:/app/$module:ro")
+fi
 docker run -d --name "$run-db" --network "$run" --network-alias db --memory 4g --cpus 2 \
   --env-file "$secrets/db" --tmpfs /var/lib/postgresql:size=8g "$db_image" >/dev/null
 for _ in $(seq 60); do
@@ -87,7 +108,7 @@ fi
 if [ -n "$pictures" ]; then
   app_run "luxtokens:$run" python - < "$here/demo.py"
   docker exec "$run-db" psql -X -q -v ON_ERROR_STOP=1 -U luxtokens -d luxtokens \
-    -c "CALL refresh_continuous_aggregate('claude_event_daily', now() - interval '29 days', now() + interval '1 day')"
+    -c "CALL refresh_continuous_aggregate('claude_event_daily', now() - interval '130 days', now() + interval '1 day')"
 elif [ "$days" -gt 0 ]; then
   echo "copying dev's last $days days of usage (read-only on dev)"
   for table in claude_metric claude_event; do
@@ -98,7 +119,7 @@ elif [ "$days" -gt 0 ]; then
   docker exec -i "$run-db" psql -X -q -v ON_ERROR_STOP=1 -v days="$days" -U luxtokens -d luxtokens < "$here/shift.sql"
 fi
 
-docker run -d --name "$run-app" --network "$run" --memory 2g --cpus 2 --env-file "$secrets/env" "luxtokens:$run" >/dev/null
+docker run -d --name "$run-app" --network "$run" --memory 2g --cpus 2 --env-file "$secrets/env" "${floor[@]}" "luxtokens:$run" >/dev/null
 for _ in $(seq 60); do
   docker exec "$run-app" python -I -S /app/scripts/healthcheck.py http /health/live >/dev/null 2>&1 && break
   sleep 2

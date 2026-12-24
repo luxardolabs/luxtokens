@@ -1,5 +1,5 @@
 // The docs' pictures of the web pages (`make docs-pictures`): each page in the default theme, Today
-// in every theme pack, and Today on a phone, drawn from the throwaway stack's made-up month.
+// in every theme pack, and Today on a phone, drawn from the throwaway stack's made-up usage.
 //
 //   node pictures.js <out dir> <password file>
 const { chromium } = require("/usr/lib/node_modules/playwright");
@@ -18,7 +18,8 @@ const PACKS = [
   "ember", "fjord", "solar", "velvet", "forest", "ocean", "sakura", "mono", "terminal", "contrast",
   "synthwave", "aurora", "sunset", "neon", "candy",
 ];
-const WINDOW = { width: 1280, height: 860 };
+// Today fits its rows to the window, so its window is a tall one.
+const WINDOW = { width: 800, height: 1180 };
 const PHONE = { width: 402, height: 874 };
 
 (async () => {
