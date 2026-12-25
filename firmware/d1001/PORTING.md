@@ -48,7 +48,7 @@ throughout, in one change, if you rename them at all.
 
 | File | What it is |
 |---|---|
-| `rotation.h`, `read_ahead.h`, `rotation_start.yaml`, `rotation_show.yaml`, `page_settle.yaml`, `rotation_tick.yaml`, `rotation_read.yaml`, `source_fetch.yaml` | The playlist: the pages `/config` names, in order, each for its show time; swipes; the pause. `rotation_read.yaml` maps each page to its fetch script: give it your pages. |
+| `rotation.h`, `read_ahead.h`, `rotation_start.yaml`, `rotation_show.yaml`, `page_settle.yaml`, `rotation_tick.yaml`, `rotation_read.yaml`, `source_fetch.yaml` | The playlist: the pages `/config` names, in order, each for its show time; swipes; the pause. `source_fetch.yaml` maps each read to its fetch script: give it your pages. |
 | `chrome.h`, `refresh_chrome.yaml` | The page dots, the countdown line, the pause button, the WiFi and battery glyphs, the clock, the error pill. |
 | `motion.h`, `motion_queue.h`, `entry_log.yaml` | A page's entry animations, held until the page is ready, and their frames logged. |
 | `page_frames.h`, `paint_timing.h` | Each page's first frame and entry window, sent in telemetry as `page_frames`, and each paint's sections in the log. These are the numbers ADR-003 is judged by. |
@@ -89,6 +89,8 @@ These draw Claude Code usage. Use them as worked examples of a page, then write 
 
 - **The answers:** `answers.h` parses luxtokens' `/api/v1/usage/*` answers. Write one parser per
   route of your API in the same form, with its tests on your real answers and on hostile ones.
+- **TODAY BY's steps:** `breakdown_go.yaml` shows its next split as a page coming up is shown. A page
+  with parts it turns through does the same.
 - **The fetches:** `fetch_*.yaml`, one per route. Keep the form: the request goes through the
   worker, the parser fills the page's state, then the paint runs, and a failed read keeps the last
   figures and marks them stale.
