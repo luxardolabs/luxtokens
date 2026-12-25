@@ -70,7 +70,7 @@ struct Source {
   int runs = 0;
   std::string asked;
   void execute(const std::string &source) { runs++, asked += source + " "; }
-  void execute(int) { runs++; }
+  void execute(int) { runs++, asked += breakdown_read().by + " "; }
 };
 static Source source_fetch, breakdown_go;
 namespace luxtokens_net {
@@ -253,6 +253,18 @@ int main() {
   tap();
   run(1);
   expect(std::to_string(lit_pct), "20", "a dimmed night stays dim at a touch");
+
+  // TODAY BY for 30 s: every split has its turn, about 4 s each, and none comes up as the page turns.
+  begin("breakdown,hosts", 12, NightMode::Dim, 20);
+  rotation_show.execute(0);
+  breakdown_step_start(millis());
+  breakdown_go.asked.clear();
+  run(27);
+  expect(breakdown_go.asked, "host model skill mcp effort user ", "TODAY BY: the last split is up before the page turns");
+  expect(std::to_string(active_screen), "17", "... with the page still on");
+  run(3);
+  expect(std::to_string(active_screen), "18", "30 s: the page turns");
+  expect(breakdown_go.asked, "host model skill mcp effort user ", "... and draws no split on its way out");
 
   // TODAY BY by day reads its next split ahead; paused, no step comes, and none is read.
   begin("breakdown,hosts", 12, NightMode::Dim, 20);

@@ -135,6 +135,14 @@ int main() {
   expect_n(breakdown_step_due(40000, 8000, true), 0, "held: no step");
   expect_n(breakdown_step_due(40001, 8000, false), 0, "let go: a whole step from now");
   expect_n(breakdown_step_due(48001, 8000, false), 1, "then the step");
+  // A tick that comes late does not put the later steps off; one more than a step late does.
+  breakdown_step_start(200000);
+  expect_n(breakdown_step_due(205000, 4285, false), 1, "due at 4.285 s, seen at 5");
+  expect_n(breakdown_step_due(208000, 4285, false), 0, "8.57 s is not yet");
+  expect_n(breakdown_step_due(209000, 4285, false), 1, "... seen at 9, not 10");
+  expect_n(breakdown_step_due(230000, 4285, false), 1, "the loop held for 21 s: one step");
+  expect_n(breakdown_step_due(234000, 4285, false), 0, "... and a whole step until the next");
+  expect_n(breakdown_step_due(234285, 4285, false), 1, "then it");
   // A tap on a dimension stops the stepping until the page comes up again.
   breakdown_pick("mcp");
   expect_n(breakdown_step_due(90000, 8000, false), 0, "a tap stops it");

@@ -110,7 +110,7 @@ static const uint32_t BREAKDOWN_STEP_MIN_MS = 3000;  // never quicker
 
 struct BreakdownStepper {
   bool on = false;
-  uint32_t since = 0;  // millis() of the last step, or of the page coming up
+  uint32_t since = 0;  // millis() the last step was due, or of the page coming up
 };
 
 inline BreakdownStepper &breakdown_stepper() {
@@ -147,7 +147,10 @@ inline bool breakdown_step_due(uint32_t now, uint32_t step_ms, bool held) {
     return false;
   }
   if ((int32_t)(now - (s.since + step_ms)) < 0) return false;
-  s.since = now;
+  // From when it was due, not from the tick that saw it (a second apart), or the last split's turn
+  // would run past the page's own; from now when the loop was held for more than a step.
+  s.since += step_ms;
+  if ((int32_t)(now - (s.since + step_ms)) >= 0) s.since = now;
   breakdown_show(breakdown_next());
   return true;
 }

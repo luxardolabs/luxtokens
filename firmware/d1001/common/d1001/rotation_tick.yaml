@@ -117,21 +117,21 @@ then:
       was_night_clock = r.night_clock;
       if (id(active_screen) == 25) id(paint_clock).execute();
 
-      if (usage && screen == 17 && !r.slots.empty()) {
+      const Step turn = usage ? rotation_step(r, now_ms, detail) : Step::Stay;
+      if (usage && screen == 17 && turn != Step::Advance && !r.slots.empty()) {
         // TODAY BY's next dimension, its show time split across the seven (breakdown_view.h); a
-        // swipe to the page holds the page, not its steps (rotation.h steps_held).
+        // swipe to the page holds the page, not its steps (rotation.h steps_held). None as the page
+        // turns: it would be drawn only to be left.
         const Slot &s = r.slots[r.index % r.slots.size()];
         const uint32_t step_ms = breakdown_step_ms(s.show > 0 ? s.show : r.rotate_seconds);
         if (breakdown_step_due(now_ms, step_ms, steps_held(r, detail))) {
           id(breakdown_go).execute((int)step_ms);
         }
       }
-      if (usage) {
-        switch (rotation_step(r, now_ms, detail)) {
-          case Step::Advance: id(rotation_show).execute((int)slot_after(r, 1)); break;
-          case Step::Read: id(rotation_read).execute(); break;
-          case Step::Stay: break;
-        }
+      switch (turn) {
+        case Step::Advance: id(rotation_show).execute((int)slot_after(r, 1)); break;
+        case Step::Read: id(rotation_read).execute(); break;
+        case Step::Stay: break;
       }
       // Read ahead while the page stands still, untouched, and nothing else is read (read_ahead.h).
       if (usage && !detail && !frame_window().running(millis()) && lv_display_get_inactive_time(nullptr) >= 1000 &&
