@@ -1,32 +1,40 @@
 # luxtokens documentation
 
-See what Claude Code is doing and spending, on every machine, live. In your browser, and on your desk.
+**Claude Code does the work. luxtokens shows you the work.** What every agent is doing, what it costs, and what is slowing it down, on every machine, live.
 
 ![The desk display turning through its screens, from today's spend to the red flip clock](images/display/reel.webp)
 
 These guides are the same in the repository and in the app, under **Docs** in the gear menu. The usage in every picture is made up.
 
-## What it tells you
+## The questions it answers
 
-- **What is this costing?** Today, this week and this month, by repo, machine, model, skill or person: [Today](user-guide/today.md) and [Breakdowns](user-guide/breakdowns.md).
-- **What is running right now?** Every active session, its subagents, and how full each one's context is: [Today](user-guide/today.md#active-now).
-- **When do I work?** Spend by hour of the week, and every day on a calendar: [Trends](user-guide/trends.md#when).
-- **Why is it slow?** The hooks holding your agents up, the tools that keep failing, how long each model takes to answer: [Insights](user-guide/insights.md).
-- **Was this month worse than last?** One page per month, against the one before: [Report](user-guide/report.md).
+### "What is everything doing right now?"
 
-## In your browser
+Every live session and its subagents, what each has cost, and how full its context is: [Today](user-guide/today.md#active-now).
 
-![Today: spend, what needs a look, active sessions and today's spend by repo](images/web/today.webp)
+![Active sessions, with each agent's context](images/display/sessions.webp)
 
-## On your desk
+### "Why is this taking so long?"
 
-The same figures on a touch screen of your own: [every screen, and how to set one up](user-guide/displays.md).
+The hooks holding your agents up, the tools that keep failing, and what to do about them: [Insights](user-guide/insights.md).
 
-![Today's spend by repo on the desk display, as a ring](images/display/breakdown.webp)
+![Insights, with a slow hook and a failing tool in red](images/display/insights.webp)
 
-## In your colours
+### "Where did the money go?"
 
-Fifteen themes, each dark and light, on the pages and on the display: [Appearance](user-guide/appearance.md).
+Any day, week or month, by project, machine, model, skill or person: [Breakdowns](user-guide/breakdowns.md), and a one-page [Report](user-guide/report.md) for each month.
+
+![Today's spend by repo, as a ring](images/display/breakdown.webp)
+
+### "When do I actually work?"
+
+Every hour of your week, by what it cost: [Trends](user-guide/trends.md#when).
+
+![Spend by hour of the week, as a heatmap](images/display/when.webp)
+
+## Make it yours
+
+Fifteen themes, each dark and light: [Appearance](user-guide/appearance.md). And the same figures [on your desk](user-guide/displays.md).
 
 ![The spend ring on the display in all 15 themes](images/display/themes.webp)
 
