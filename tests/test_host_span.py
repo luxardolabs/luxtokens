@@ -69,7 +69,7 @@ def test_a_point_is_placed_across_the_chosen_span() -> None:
             host="host10.example.net",
             swap=[MetricPoint(at=NOW - span.span / 2, value=50.0)],
         )
-        x = float(host_panel(metrics, NOW, span).swap_points.split(",")[0])
+        x = float(host_panel(metrics, NOW, span).swap_lines[0].split(",")[0])
         assert x == HOST_WIDTH / 2
 
 
@@ -151,7 +151,9 @@ async def test_the_page_draws_each_band_in_its_color_with_one_legend(
             row("swap", "used_percent", 12.0),
         ],
     )
-    reader.answer(core.Q_HOST_NOW, [row("mem", "total", 100e9)])
+    # The page reads at the real time, and the host is on: it sent this just now.
+    latest = {**row("mem", "total", 100e9), "_time": core.utc_now()}
+    reader.answer(core.Q_HOST_NOW, [latest])
     r = await client.get("/")
     assert r.status_code == 200
     words = {
@@ -169,3 +171,24 @@ async def test_the_page_draws_each_band_in_its_color_with_one_legend(
     assert r.text.count('class="legend host-legend"') == 1
     assert ">processor 26% <" in r.text  # user + system + iowait
     assert "· on disk 12%" in r.text
+
+
+async def test_the_page_says_a_host_that_is_off_is_off(
+    client: httpx.AsyncClient, reader: FakeReader
+) -> None:
+    seed(reader)
+    quiet = {
+        "host": "host10.example.net",
+        "_measurement": "cpu",
+        "_field": "usage_user",
+        "_time": core.utc_now() - timedelta(hours=1),
+        "_value": 97.0,
+    }
+    reader.answer(core.Q_HOST_CPU, [quiet])
+    reader.answer(core.Q_HOST_NOW, [quiet])
+    r = await client.get("/")
+    assert r.status_code == 200
+    host10 = r.text.split('data-host="host10"', 1)[1].split('data-host="', 1)[0]
+    assert ">processor off <" in host10 and ">memory off <" in host10
+    assert "97%" not in host10
+    assert '<polygon class="b-user"' in host10  # what it did while it was on

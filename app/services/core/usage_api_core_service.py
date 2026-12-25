@@ -208,6 +208,7 @@ def _band(points: list[MetricPoint], end: datetime, span: HostSpan) -> Band:
 def _host(h: HostMetrics, end: datetime, span: HostSpan) -> UsageHost:
     return UsageHost(
         host=h.host,
+        reporting=h.reporting,
         cores=h.cores,
         mem_used_bytes=h.mem_used_bytes,
         mem_total_bytes=h.mem_total_bytes,

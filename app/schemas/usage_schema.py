@@ -54,6 +54,8 @@ class HostMetrics(BaseModel):
     """One host's CPU and memory use over the chart span (Telegraf, bucket `system`)."""
 
     host: str
+    # False once it has sent nothing for 15 minutes: switched off, or its agent stopped.
+    reporting: bool = True
     # Stacked from the bottom, in this order: user, system, iowait (percent of all CPU time).
     cpu: list[BandSeries] = []
     # Stacked from the bottom: used, then cache (cached + buffered), in percent of total memory.

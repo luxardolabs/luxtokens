@@ -33,7 +33,7 @@ Each says what happened, when last, and what to do, and links to its section in 
 
 ## Hosts
 
-Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. Click a host's name to hide or show it. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
+Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. Click a host's name to hide or show it. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
 
 ## Main vs subagent
 

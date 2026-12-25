@@ -131,7 +131,8 @@ class ToggleOption(BaseModel):
 
 
 class BandShape(BaseModel):
-    """One stacked band of a host chart: an SVG polygon on the chart's 0-100% scale."""
+    """One unbroken run of a stacked band of a host chart: an SVG polygon on the chart's 0-100%
+    scale."""
 
     band: HostBand
     points: str
@@ -139,7 +140,8 @@ class BandShape(BaseModel):
 
 class HostPanel(BaseModel):
     """One host's CPU and memory over the chart span: stacked bands on a 0-100% scale (CPU:
-    user, system, iowait; memory: used, cache) and a swap line over the memory bands."""
+    user, system, iowait; memory: used, cache) and a swap line over the memory bands, each blank
+    where the host sent nothing."""
 
     host_short: str
     cpu_label: str
@@ -150,7 +152,8 @@ class HostPanel(BaseModel):
     mem_size: str
     cpu_bands: list[BandShape]
     mem_bands: list[BandShape]
-    swap_points: str
+    # A polyline per unbroken run of points.
+    swap_lines: list[str]
     # Swap in use as a whole percent (empty when the host sent none).
     swap_label: str = ""
     width: int

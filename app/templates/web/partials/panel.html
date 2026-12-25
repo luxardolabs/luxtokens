@@ -59,7 +59,7 @@
         <span class="num">memory {{ h.mem_label }} <span class="size">{{ h.mem_size }}{% if h.swap_label %} · on disk {{ h.swap_label }}{% endif %}</span></span>
         <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} memory, last {{ panel.host_span.value }}">
           {% for b in h.mem_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
-          <polyline class="b-swap" points="{{ h.swap_points }}" />
+          {% for line in h.swap_lines %}<polyline class="b-swap" points="{{ line }}" />{% endfor %}
         </svg>
       </div>
     </div>

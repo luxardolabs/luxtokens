@@ -189,8 +189,15 @@ async def test_host_bands_are_equal_buckets_ending_with_the_read(
     reader.answer(
         core.Q_HOST_NOW,
         [
-            {"host": HOST, "_measurement": "system", "_field": "n_cpus", "_value": 32},
             {
+                "_time": NOW,
+                "host": HOST,
+                "_measurement": "system",
+                "_field": "n_cpus",
+                "_value": 32,
+            },
+            {
+                "_time": NOW,
                 "host": HOST,
                 "_measurement": "mem",
                 "_field": "total",
@@ -203,6 +210,7 @@ async def test_host_bands_are_equal_buckets_ending_with_the_read(
     assert (data["span"], data["sort"]) == ("6h", "cpu")
     host10 = data["hosts"][0]
     assert host10["host"] == HOST  # the only host with CPU, so first by CPU
+    assert [h["reporting"] for h in data["hosts"][:2]] == [True, False]
     assert (host10["cores"], host10["mem_total_bytes"], host10["mem_used_bytes"]) == (
         32,
         64 * 2**30,

@@ -256,12 +256,17 @@ Q_HOST_MEM = _HOSTS.replace(
 )
 
 # The latest absolute sizes beside the percentages: memory used and total (bytes) and the core
-# count, so "21%" reads as "21% of 32 cores" and memory as GiB used of GiB total.
+# count, so "21%" reads as "21% of 32 cores" and memory as GiB used of GiB total. Each comes with
+# its time, over the chart's span: a host whose latest point (CPU included) is older than
+# HOST_NOW_LOOKBACK is not reporting, and has no sizes now; its cache is still charted against the
+# total it had.
 HOST_NOW_LOOKBACK = timedelta(minutes=15)
 Q_HOST_NOW = (
     "from(bucket: params.bucket) |> range(start: params.start)"
     ' |> filter(fn: (r) => ((r._measurement == "mem" and (r._field == "used" or r._field == "total"))'
-    ' or (r._measurement == "system" and r._field == "n_cpus")) and params.hosts)'
+    ' or (r._measurement == "system" and r._field == "n_cpus")'
+    ' or (r._measurement == "cpu" and r.cpu == "cpu-total" and r._field == "usage_user"))'
+    " and params.hosts)"
     " |> last()"
 )
 
@@ -778,7 +783,7 @@ class UsageCoreService:
         """One span's host charts, read and parsed (a dirty row fails this part only); none,
         and nothing read, with no InfluxDB configured."""
         queries = self._host_queries(span, now)
-        return _hosts_from(await _all_or_stop(queries)) if queries else []
+        return _hosts_from(await _all_or_stop(queries), now) if queries else []
 
     def _seen(self) -> int | None:
         """A viewer asked: the loop reads every KEEP_WARM_S for VIEWED_WITHIN_S. After a quiet
@@ -959,7 +964,7 @@ class UsageCoreService:
         n = len(base_q)
         base = self._base_from(now, rows[:n], day)
         breakdown = _breakdown_from(breakdown_by, rows[n])
-        hosts = _hosts_from(rows[n + 1 :])
+        hosts = _hosts_from(rows[n + 1 :], now)
         return _compose(base, breakdown_by, breakdown, span, hosts)
 
     async def _with_day(
@@ -1008,7 +1013,7 @@ class UsageCoreService:
         return [
             influx.query(Q_HOST_CPU, hosts_at),
             influx.query(Q_HOST_MEM, hosts_at),
-            influx.query(Q_HOST_NOW, {**hosts_at, "start": now - HOST_NOW_LOOKBACK}),
+            influx.query(Q_HOST_NOW, hosts_at),
         ]
 
     def _base_queries(self, now: datetime) -> list[Awaitable[list[Row]]]:
@@ -1120,13 +1125,13 @@ def _breakdown_from(
     ]
 
 
-def _hosts_from(rows: list[list[Row]]) -> list[HostMetrics]:
+def _hosts_from(rows: list[list[Row]], now: datetime) -> list[HostMetrics]:
     """The host charts from the cpu, mem and latest-size queries' rows (in that order); none when
     no host query ran (no InfluxDB configured)."""
     if not rows:
         return []
     host_cpu, host_mem, host_now = rows
-    return _host_metrics(settings.metric_hosts, host_cpu, host_mem, host_now)
+    return _host_metrics(settings.metric_hosts, host_cpu, host_mem, host_now, now)
 
 
 def _compose(
@@ -1489,13 +1494,22 @@ def _cache(rows: list[Row]) -> list[CacheRow]:
 
 
 def _host_metrics(
-    hosts: list[str], cpu_rows: list[Row], mem_rows: list[Row], now_rows: list[Row]
+    hosts: list[str],
+    cpu_rows: list[Row],
+    mem_rows: list[Row],
+    latest_rows: list[Row],
+    now: datetime,
 ) -> list[HostMetrics]:
     """Each configured host, in the configured order, with its CPU and memory bands in time
-    order and its latest sizes. A host with no points still appears, with empty series."""
+    order, whether it is reporting, and its latest sizes while it is. A host with no points
+    still appears, with empty series."""
+    now_rows = [r for r in latest_rows if _when(r) >= now - HOST_NOW_LOOKBACK]
+    reporting = {r.get("host") for r in now_rows}
 
-    def latest(host: str, measurement: str, field: str) -> int | None:
-        for r in now_rows:
+    def latest(
+        rows: list[Row], host: str, measurement: str, field: str
+    ) -> int | None:
+        for r in rows:
             if (
                 r.get("host") == host
                 and r.get("_measurement") == measurement
@@ -1533,7 +1547,7 @@ def _host_metrics(
 
     result = []
     for h in hosts:
-        total = latest(h, "mem", "total")
+        total = latest(latest_rows, h, "mem", "total")
         cpu = [
             BandSeries(band=band, points=points(values(cpu_rows, h, "cpu", field)))
             for field, band in CPU_BANDS.items()
@@ -1548,12 +1562,13 @@ def _host_metrics(
         result.append(
             HostMetrics(
                 host=h,
+                reporting=h in reporting,
                 cpu=[b for b in cpu if b.points],
                 mem=[b for b in mem if b.points],
                 swap=points(values(mem_rows, h, "swap", "used_percent")),
-                cores=latest(h, "system", "n_cpus"),
-                mem_used_bytes=latest(h, "mem", "used"),
-                mem_total_bytes=total,
+                cores=latest(now_rows, h, "system", "n_cpus"),
+                mem_used_bytes=latest(now_rows, h, "mem", "used"),
+                mem_total_bytes=latest(now_rows, h, "mem", "total"),
             )
         )
     return result

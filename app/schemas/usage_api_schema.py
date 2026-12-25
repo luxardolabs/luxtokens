@@ -221,6 +221,8 @@ class MemBands(BaseModel):
 
 class UsageHost(BaseModel):
     host: str
+    # False once it has sent nothing for 15 minutes; its cores and sizes are then null.
+    reporting: bool
     cores: int | None
     mem_used_bytes: int | None
     mem_total_bytes: int | None

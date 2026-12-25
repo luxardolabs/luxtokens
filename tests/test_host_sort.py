@@ -135,6 +135,14 @@ def _seed_hosts(reader: FakeReader) -> None:
             row("host30", "mem", "used_percent", 5.0),
         ],
     )
+    # The page reads at the real time, and these hosts are on: they sent this just now.
+    reader.answer(
+        core.Q_HOST_NOW,
+        [
+            {**row(host, "system", "n_cpus", 8.0), "_time": core.utc_now()}
+            for host in ("host10", "host30", "host21")
+        ],
+    )
 
 
 def _chart_order(text: str) -> list[str]:
@@ -225,3 +233,21 @@ async def test_controls_and_legend_split_left_and_right(
         "b-user" in cpu_group and "b-iowait" in cpu_group and "b-used" not in cpu_group
     )
     assert "b-used" in mem_group and "b-swap" in mem_group and "b-user" not in mem_group
+
+
+def test_a_host_that_is_off_sorts_after_the_ones_that_are_on() -> None:
+    """Its last figures were the highest; they are not its use now."""
+
+    def host(name: str, percent: float, on: bool) -> HostMetrics:
+        points = [MetricPoint(at=NOW, value=percent)]
+        return HostMetrics(
+            host=name,
+            reporting=on,
+            cpu=[BandSeries(band=HostBand.USER, points=points)],
+            mem=[BandSeries(band=HostBand.USED, points=points)],
+        )
+
+    hosts = [host("a", 99.0, False), host("b", 5.0, True), host("c", 9.0, True)]
+    for by in (HostSort.CPU, HostSort.MEM):
+        assert _names(sorted_hosts(hosts, by)) == ["c", "b", "a"], by
+    assert _names(sorted_hosts(hosts, HostSort.NAME)) == ["a", "b", "c"]

@@ -51,7 +51,10 @@ def _name_key(host: str) -> tuple[tuple[int, int | str], ...]:
 
 
 def _latest_use(metrics: HostMetrics, by: HostSort) -> float | None:
-    """What `by` ranks a host on: CPU busy, or memory in use, at the latest time."""
+    """What `by` ranks a host on: CPU busy, or memory in use, at the latest time; None for a
+    host that is not reporting, whose latest figures are old."""
+    if not metrics.reporting:
+        return None
     if by == HostSort.CPU:
         return latest_sum(metrics.cpu)
     used = band_points(metrics.mem, HostBand.USED)
@@ -59,8 +62,8 @@ def _latest_use(metrics: HostMetrics, by: HostSort) -> float | None:
 
 
 def sorted_hosts(hosts: list[HostMetrics], by: HostSort) -> list[HostMetrics]:
-    """The hosts in `by`'s order: by name, or the busiest first, with a host that sent nothing
-    last; ties go by name."""
+    """The hosts in `by`'s order: by name, or the busiest first, with a host that is not
+    reporting or sent nothing last; ties go by name."""
     by_name = sorted(hosts, key=lambda h: _name_key(h.host))
     if by == HostSort.NAME:
         return by_name

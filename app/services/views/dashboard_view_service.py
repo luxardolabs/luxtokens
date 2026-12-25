@@ -304,14 +304,33 @@ def _xy(at: datetime, value: float, end: datetime, reach: HostSpan) -> str:
     return f"{min(max(x, 0.0), HOST_WIDTH):.1f},{y:.1f}"
 
 
-def _percent_line(points: list[MetricPoint], end: datetime, reach: HostSpan) -> str:
-    """A polyline over the chart span ending at `end`, x by time, y on a fixed 0-100% scale."""
-    return " ".join(_xy(p.at, p.value, end, reach) for p in points)
+def _runs(times: list[datetime], reach: HostSpan) -> list[list[datetime]]:
+    """The times (in order) cut where a bucket or more had no point, so a chart is blank over
+    the time a host was off. The last bucket ends early, at the read, never late."""
+    runs: list[list[datetime]] = []
+    for t in times:
+        if runs and t - runs[-1][-1] <= reach.every:
+            runs[-1].append(t)
+        else:
+            runs.append([t])
+    return runs
+
+
+def _percent_lines(
+    points: list[MetricPoint], end: datetime, reach: HostSpan
+) -> list[str]:
+    """A polyline per unbroken run of points over the chart span ending at `end`, x by time, y
+    on a fixed 0-100% scale."""
+    value = {p.at: p.value for p in points}
+    return [
+        " ".join(_xy(t, value[t], end, reach) for t in run)
+        for run in _runs(sorted(value), reach)
+    ]
 
 
 def _stack(bands: list[BandSeries], end: datetime, reach: HostSpan) -> list[BandShape]:
-    """Each band as a polygon stacked on the ones before it: its top edge left to right, then
-    its bottom edge (the bands below it) back. A band with no point at a time adds nothing
+    """Each band as a polygon per unbroken run of points, stacked on the bands before it: its
+    top edge left to right, then its bottom edge (the bands below it) back. A band with no point at a time adds nothing
     there, so a missing series never lifts or drops the ones above it."""
     times = sorted({p.at for b in bands for p in b.points})
     below = dict.fromkeys(times, 0.0)
@@ -319,14 +338,17 @@ def _stack(bands: list[BandSeries], end: datetime, reach: HostSpan) -> list[Band
     for b in bands:
         value = {p.at: max(p.value, 0.0) for p in b.points}
         top = {t: below[t] + value.get(t, 0.0) for t in times}
-        edge = [_xy(t, top[t], end, reach) for t in times]
-        edge += [_xy(t, below[t], end, reach) for t in reversed(times)]
-        shapes.append(BandShape(band=b.band, points=" ".join(edge)))
+        for run in _runs(times, reach):
+            edge = [_xy(t, top[t], end, reach) for t in run]
+            edge += [_xy(t, below[t], end, reach) for t in reversed(run)]
+            shapes.append(BandShape(band=b.band, points=" ".join(edge)))
         below = top
     return shapes
 
 
 NO_DATA = "–"
+# In place of the figures of a host that is not reporting.
+OFF = "off"
 
 
 def _latest(points: list[MetricPoint]) -> str:
@@ -360,17 +382,19 @@ def host_panel(
     metrics: HostMetrics, end: datetime, reach: HostSpan = HostSpan.H6
 ) -> HostPanel:
     """One host's CPU and memory chart over `reach`, with the latest bucket's mean of each and
-    the sizes the percentages are of (cores; GiB used of total)."""
+    the sizes the percentages are of (cores; GiB used of total); OFF in place of both means for
+    a host that is not reporting."""
+    on = metrics.reporting
     return HostPanel(
         host_short=metrics.host.split(".", 1)[0],
-        cpu_label=_latest_total(metrics.cpu),
+        cpu_label=_latest_total(metrics.cpu) if on else OFF,
         cpu_size=_cores(metrics.cores),
-        mem_label=_latest(band_points(metrics.mem, HostBand.USED)),
+        mem_label=_latest(band_points(metrics.mem, HostBand.USED)) if on else OFF,
         mem_size=_gib(metrics.mem_used_bytes, metrics.mem_total_bytes),
         cpu_bands=_stack(metrics.cpu, end, reach),
         mem_bands=_stack(metrics.mem, end, reach),
-        swap_points=_percent_line(metrics.swap, end, reach),
-        swap_label=_latest(metrics.swap) if metrics.swap else "",
+        swap_lines=_percent_lines(metrics.swap, end, reach),
+        swap_label=_latest(metrics.swap) if on and metrics.swap else "",
         width=HOST_WIDTH,
         height=HOST_HEIGHT,
     )

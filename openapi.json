@@ -2767,12 +2767,17 @@
             ],
             "title": "Mem Used Bytes"
           },
+          "reporting": {
+            "title": "Reporting",
+            "type": "boolean"
+          },
           "swap": {
             "$ref": "#/components/schemas/Band"
           }
         },
         "required": [
           "host",
+          "reporting",
           "cores",
           "mem_used_bytes",
           "mem_total_bytes",

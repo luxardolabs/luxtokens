@@ -417,14 +417,28 @@ async def test_host_sizes_come_from_the_latest_mem_and_system_points(
         core.Q_HOST_NOW,
         [
             {
+                "_time": _t(1),
                 "host": host10,
                 "_measurement": "system",
                 "_field": "n_cpus",
                 "_value": 32,
             },
-            {"host": host10, "_measurement": "mem", "_field": "used", "_value": 41e9},
-            {"host": host10, "_measurement": "mem", "_field": "total", "_value": 134e9},
             {
+                "_time": _t(1),
+                "host": host10,
+                "_measurement": "mem",
+                "_field": "used",
+                "_value": 41e9,
+            },
+            {
+                "_time": _t(1),
+                "host": host10,
+                "_measurement": "mem",
+                "_field": "total",
+                "_value": 134e9,
+            },
+            {
+                "_time": _t(1),
                 "host": "elsewhere",
                 "_measurement": "system",
                 "_field": "n_cpus",
@@ -441,6 +455,35 @@ async def test_host_sizes_come_from_the_latest_mem_and_system_points(
     )
     sent = [f for f in reader.sent if 'r._field == "n_cpus"' in f]
     assert len(sent) == 1 and "|> last()" in sent[0]
+
+
+@pytest.mark.parametrize(("minutes", "on"), [(1, True), (15, True), (16, False)])
+async def test_a_host_quiet_for_over_15_minutes_is_not_reporting(
+    reader: FakeReader, minutes: int, on: bool
+) -> None:
+    """Its sizes go with it; its chart keeps what it sent, the cache against its last total."""
+    reader.answer(core.Q_TOTAL, [{"_value": 12.5}])
+
+    def row(field: str, value: float) -> dict[str, object]:
+        return {
+            "host": "host10.example.net",
+            "_measurement": "mem",
+            "_field": field,
+            "_time": _t(minutes),
+            "_value": value,
+        }
+
+    reader.answer(core.Q_HOST_MEM, [row("used_percent", 30.0), row("cached", 50e9)])
+    reader.answer(core.Q_HOST_NOW, [row("total", 100e9)])
+    snap, _ = await core.usage_core_service.snapshot(BreakdownDimension.REPO, now=NOW)
+    host10, host11 = snap.hosts[:2]
+    assert host10.reporting is on
+    assert (host10.mem_total_bytes is not None) is on
+    assert [(b.band, b.points[0].value) for b in host10.mem] == [
+        (HostBand.USED, 30.0),
+        (HostBand.CACHE, 50.0),
+    ]
+    assert host11.reporting is False  # it has sent nothing at all
 
 
 async def test_an_influx_failure_shows_the_last_snapshot_as_stale(
