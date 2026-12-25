@@ -108,10 +108,24 @@ int main() {
   expect_n(breakdown_step_due(8999, 8000, false), 0, "not yet");
   expect_n(breakdown_step_due(9000, 8000, false), 1, "a step after it came up");
   expect(breakdown_read().by, "host", "the next dimension");
-  expect_n(breakdown_read().loading, 1, "the next dimension is read");
+  expect_n(breakdown_read().loading, 1, "never answered: being read");
+  // An answer for a split not shown is kept, and shows at once, with its own time, when it comes up.
+  BreakdownRead ahead;
+  ahead.rows = {{"opus", 9}};
+  ahead.read_at = "2026-12-25T20:13:01Z";
+  breakdown_answered("model", ahead);
+  expect(breakdown_read().by, "host", "the split shown stays");
+  expect_n(breakdown_read().rows.size(), 0, "... with its own rows");
   expect_n(breakdown_step_due(16999, 8000, false), 0, "a step from the last step, not the start");
   expect_n(breakdown_step_due(17000, 8000, false), 1, "the next step");
   expect(breakdown_read().by, "model", "in toggle order");
+  expect_n(breakdown_read().rows.size(), 1, "the rows read ahead");
+  expect(breakdown_read().read_at, "2026-12-25T20:13:01Z", "... and when they were read");
+  expect_n(breakdown_read().loading, 0, "... not being read");
+  breakdown_failed("host");
+  expect_n(breakdown_read().stale, 0, "another split's failed read is not this one's");
+  breakdown_failed("model");
+  expect_n(breakdown_read().stale, 1, "its own is");
   breakdown_read().by = "user";
   expect_n(breakdown_step_due(25000, 8000, false), 1, "past user");
   expect(breakdown_read().by, "repo", "round to repo");
@@ -154,8 +168,8 @@ int main() {
   // A dimension button: the split changes, the old bars and any detail go, a read is pending.
   breakdown_read().rows = rows;
   breakdown_read().detail_label = "luxwx";
-  breakdown_pick("model");
-  expect(breakdown_read().by, "model", "picked split");
+  breakdown_pick("effort");
+  expect(breakdown_read().by, "effort", "picked split");
   expect_n(breakdown_read().rows.size(), 0, "old bars gone");
   expect(breakdown_read().detail_label, "", "detail closed");
   expect_n(breakdown_read().loading, 1, "reading");

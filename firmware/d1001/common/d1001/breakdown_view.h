@@ -56,23 +56,50 @@ inline size_t breakdown_index(const std::string &by) {
   return 0;
 }
 
-// What each dimension last answered, so a split shown again shows at once while it is read again.
-inline std::vector<BreakdownRow> &breakdown_kept(const std::string &by) {
-  static std::vector<BreakdownRow> kept[7];
+// What each dimension last answered, so a split shows at once when the page comes to it.
+struct BreakdownKept {
+  bool known = false;  // it has answered
+  std::vector<BreakdownRow> rows;
+  std::string read_at;
+  bool stale = false;
+};
+
+inline BreakdownKept &breakdown_kept(const std::string &by) {
+  static BreakdownKept kept[7];
   return kept[breakdown_index(breakdown_dim(by))];
 }
 
-// The shown split's answer kept for the next time it shows (each fetch_breakdown calls it).
-inline void breakdown_keep() { breakdown_kept(breakdown_read().by) = breakdown_read().rows; }
+// Split `by` answered: kept, and shown when it is the one on the page.
+inline void breakdown_answered(const std::string &by, const BreakdownRead &answer) {
+  breakdown_kept(by) = {true, answer.rows, answer.read_at, answer.stale};
+  BreakdownRead &read = breakdown_read();
+  if (breakdown_dim(read.by) != breakdown_dim(by)) return;
+  read.rows = breakdown_kept(by).rows;
+  read.read_at = answer.read_at;
+  read.stale = answer.stale;
+  read.loading = false;
+}
 
-// Show split `by`, reading it: the detail closes, and the old split's rows go, so they are never
-// shown under the new button; what the new split last answered shows until its answer comes.
+// Split `by`'s read failed: its last rows are stale.
+inline void breakdown_failed(const std::string &by) {
+  breakdown_kept(by).stale = true;
+  BreakdownRead &read = breakdown_read();
+  if (breakdown_dim(read.by) != breakdown_dim(by)) return;
+  read.stale = true;
+  read.loading = false;
+}
+
+// Show split `by`: the detail closes, and the old split's rows go, so they are never shown under the
+// new button; what the new split last answered shows, or, with no answer yet, that it is being read.
 inline void breakdown_show(const std::string &by) {
   BreakdownRead &read = breakdown_read();
   read.by = breakdown_dim(by);
   read.detail_label.clear();
-  read.rows = breakdown_kept(read.by);
-  read.loading = true;
+  const BreakdownKept &kept = breakdown_kept(read.by);
+  read.rows = kept.rows;
+  read.read_at = kept.read_at;
+  read.stale = kept.stale;
+  read.loading = !kept.known;
 }
 
 // The page stepping through the dimensions by itself while it shows: from repo when it comes up,
@@ -103,7 +130,13 @@ inline void breakdown_step_start(uint32_t now) {
   breakdown_stepper() = {true, now};
 }
 
-// Every tick while the page shows: true, with the next split shown (and to be read and painted),
+// The split after the one shown while the page steps, or "": the one to read ahead (read_ahead.h).
+inline std::string breakdown_next() {
+  if (!breakdown_stepper().on) return "";
+  return BREAKDOWN_DIMS[(breakdown_index(breakdown_dim(breakdown_read().by)) + 1) % 7];
+}
+
+// Every tick while the page shows: true, with the next split shown (and to be painted),
 // when a step is due at `now`. A held page owes no step: the step starts again when it is let go.
 inline bool breakdown_step_due(uint32_t now, uint32_t step_ms, bool held) {
   BreakdownStepper &s = breakdown_stepper();
@@ -114,7 +147,7 @@ inline bool breakdown_step_due(uint32_t now, uint32_t step_ms, bool held) {
   }
   if ((int32_t)(now - (s.since + step_ms)) < 0) return false;
   s.since = now;
-  breakdown_show(BREAKDOWN_DIMS[(breakdown_index(breakdown_dim(breakdown_read().by)) + 1) % 7]);
+  breakdown_show(breakdown_next());
   return true;
 }
 

@@ -503,6 +503,7 @@ unit: host-compile
 		tests/usage_net/run.sh || failed=$$((failed + 1)); \
 		tests/screen_rules/run.sh $(ARDUINOJSON) || failed=$$((failed + 1)); \
 		tests/night_clock/run.sh $(ARDUINOJSON) || failed=$$((failed + 1)); \
+		tests/page_motion/run.sh $(ARDUINOJSON) || failed=$$((failed + 1)); \
 		tests/state_machine/run.sh $(ARDUINOJSON) || failed=$$((failed + 1)); \
 		if [ $$failed -gt 0 ]; then echo "$$failed test file(s) failed"; exit 1; fi'
 

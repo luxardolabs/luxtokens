@@ -127,26 +127,12 @@ inline void donut_paint(DonutChart *c, const DonutInput &in, bool sweep) {
   lv_obj_move_background(c->picture.image);
 }
 
-// The sweep owed, started once there are slices: with the page's other entry animations as it comes
-// up (motion.h), at once when the page is already up.
+// The sweep owed, once there are slices: queued with the page's entry animations (motion.h), held at
+// its start until page_settle has drawn the page whole and starts them.
 inline void donut_start(DonutChart *c) {
   if (!c->due || !c->slices || !c->picture.shown) return;
   c->due = false;
-  if (entering()) {
-    motion_run(c->box, donut_sweep_to, 0, DONUT_SWEPT, RISE_MS, 0);
-    return;
-  }
-  donut_sweep_to(c->box, 0);
-  // Still waiting for the page to be ready: it sweeps in then.
-  if (motion_queue().waiting(c->box, donut_sweep_to)) return;
-  lv_anim_t a;
-  lv_anim_init(&a);
-  lv_anim_set_var(&a, c->box);
-  lv_anim_set_exec_cb(&a, donut_sweep_to);
-  lv_anim_set_values(&a, 0, DONUT_SWEPT);
-  lv_anim_set_duration(&a, RISE_MS);
-  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-  lv_anim_start(&a);
+  motion_run(c->box, donut_sweep_to, 0, DONUT_SWEPT, RISE_MS, 0);
 }
 
 }  // namespace luxtokens_ui

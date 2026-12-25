@@ -11,6 +11,7 @@ then:
           using namespace luxtokens_ui;
           if (!res.ok()) {
             today_read().stale = true;
+            luxtokens_ui::read_times().fail("today");
             id(log_error).execute("usage_fetch_failed", res.failure);
             return;
           }
@@ -22,11 +23,13 @@ then:
           });
           if (!parsed) {
             today_read().stale = true;
+            luxtokens_ui::read_times().fail("today");
             id(log_error).execute("usage_fetch_failed", "unreadable answer");
             return;
           }
           today_read() = std::move(fresh);
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("today", millis());
         }();
-        id(paint_today).execute();
+        if (id(active_screen) == 15 || id(active_screen) == 16) id(paint_today).execute();
       });

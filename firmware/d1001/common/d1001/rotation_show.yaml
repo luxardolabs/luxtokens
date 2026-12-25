@@ -1,9 +1,7 @@
 # Show rotation slot `slot` (rotation.h): close the details the page leaving had open, switch to the
 # slot's screen and paint it from what was last read, light its page dot and start the countdown
-# line again (chrome.h), draw the page whole once, its entry animations held at their start, then
-# read its route off the loop (usage_worker.h) and start the animations (motion.h motion_flush) once
-# the answer is painted: an animation started before the first frame would lose its time, and one
-# started before the answer would move the old figures.
+# line again (chrome.h). Then page_settle draws the page whole, reads it unless its figures are fresh
+# (read_ahead.h: a neighbour is read before it shows), and starts its entry animations.
 id: rotation_show
 mode: restart
 parameters:
@@ -72,49 +70,12 @@ then:
       luxtokens_ui::entering() = false;
       luxtokens_ui::show_timing().paint_ms = millis() - luxtokens_ui::show_timing().painted;
   - lambda: |-
-      // The frames the entry animations draw, logged by rotation_tick once they have run
-      // (motion_queue.h FrameWindow): LVGL's refresh start and end, hooked once.
-      static bool hooked = false;
-      if (!hooked) {
-        hooked = true;
-        lv_display_t *disp = lv_display_get_default();
-        lv_display_add_event_cb(disp,
-                                [](lv_event_t *e) {
-                                  luxtokens_ui::frame_window().frame_start(millis());
-                                  luxtokens_ui::frame_redraws((lv_display_t *)lv_event_get_target(e), millis());
-                                },
-                                LV_EVENT_REFR_START, nullptr);
-        lv_display_add_event_cb(disp, [](lv_event_t *) { luxtokens_ui::frame_window().frame_end(millis()); },
-                                LV_EVENT_REFR_READY, nullptr);
-      }
-      // The page drawn whole from what was last read, its animations held at their start: on the
-      // device that first full frame takes ~150 ms, which would otherwise come out of the
-      // animations' own time.
-      luxtokens_ui::ShowTiming &t = luxtokens_ui::show_timing();
-      uint32_t drawn_at = millis();
-      lv_refr_now(nullptr);
-      t.first_ms = millis() - drawn_at;
-      luxtokens_ui::page_frames().first(id(active_screen),
-                                        luxtokens_ui::current_page(luxtokens_ui::rotation(), id(active_screen)), t.first_ms);
-      t.asked = millis();
-  # The page's read, on the usage task (usage_worker.h): the loop draws and takes touch while it is
-  # in flight. Its answer is painted as it arrives, the animations still held at their start, and
-  # they start once it is in, so they move the newest figures; a read slower than 1.5 s is not waited
-  # for, and paints when it comes.
-  - script.execute: rotation_read
-  - wait_until:
-      condition:
-        lambda: return luxtokens_net::usage_idle();
-      timeout: 1500ms
-  - lambda: |-
-      const luxtokens_ui::ShowTiming &t = luxtokens_ui::show_timing();
-      uint32_t read_ms = millis() - t.asked;
-      luxtokens_ui::frame_window().start(id(active_screen), millis(), luxtokens_ui::motion_queue().span());
-      luxtokens_ui::motion_flush();
-      ESP_LOGD("rotation", "screen %d: paint %u ms, first frame %u ms, read %u ms (the loop free meanwhile)",
-               id(active_screen), (unsigned) t.paint_ms, (unsigned) t.first_ms, (unsigned) read_ms);
-      #ifdef USE_ESP32
-      // LVGL draws on the loop's stack: the least it has had free, for the device's log.
-      ESP_LOGD("rotation", "screen %d: loop stack %u bytes never used", id(active_screen),
-               (unsigned) (uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t)));
-      #endif
+      using namespace luxtokens_ui;
+      Rotation &r = rotation();
+      if (r.slots.empty()) return;
+      const Slot &s = r.slots[r.index % r.slots.size()];
+      const uint32_t cadence = (uint32_t)s.seconds * 1000u, now = millis();
+      const uint32_t age = read_times().page_age(s.page, now);
+      const bool have = fresh(age, cadence);
+      if (have) r.read_at = read_at_shown(now, age, cadence);
+      id(page_settle).execute(have);

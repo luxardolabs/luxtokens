@@ -48,7 +48,7 @@ throughout, in one change, if you rename them at all.
 
 | File | What it is |
 |---|---|
-| `rotation.h`, `rotation_start.yaml`, `rotation_show.yaml`, `rotation_tick.yaml`, `rotation_read.yaml` | The playlist: the pages `/config` names, in order, each for its show time; swipes; the pause. `rotation_read.yaml` maps each page to its fetch script: give it your pages. |
+| `rotation.h`, `read_ahead.h`, `rotation_start.yaml`, `rotation_show.yaml`, `page_settle.yaml`, `rotation_tick.yaml`, `rotation_read.yaml`, `source_fetch.yaml` | The playlist: the pages `/config` names, in order, each for its show time; swipes; the pause. `rotation_read.yaml` maps each page to its fetch script: give it your pages. |
 | `chrome.h`, `refresh_chrome.yaml` | The page dots, the countdown line, the pause button, the WiFi and battery glyphs, the clock, the error pill. |
 | `motion.h`, `motion_queue.h`, `entry_log.yaml` | A page's entry animations, held until the page is ready, and their frames logged. |
 | `page_frames.h`, `paint_timing.h` | Each page's first frame and entry window, sent in telemetry as `page_frames`, and each paint's sections in the log. These are the numbers ADR-003 is judged by. |
@@ -80,7 +80,7 @@ throughout, in one change, if you rename them at all.
 | `tooling/palette.py` | The simulator's palette, made from the web themes. |
 | `tooling/post_build_esp32_patched.py.script` | ESPHome's factory image step, patched; `compose.yml` mounts it over ESPHome's own. |
 | `tests/` | The unit tests for every file above. Copy each test with its file. |
-| `tests/ota_update/`, `tests/portal/`, `tests/config_answer/`, `tests/usage_net/`, `tests/screen_rules/`, `tests/night_clock/`, `tests/state_machine/` | The YAML's own scripts and the network code, cut from their files (`tests/yaml_lambda.py`) and run over stand-ins for the hardware: updates and rollback, the setup portal, a bad `/config` answer, the requests, what the pages show, a night with the clock and a tap on it, and the state machine on a virtual clock. |
+| `tests/ota_update/`, `tests/portal/`, `tests/config_answer/`, `tests/usage_net/`, `tests/screen_rules/`, `tests/night_clock/`, `tests/page_motion/`, `tests/state_machine/` | The YAML's own scripts and the network code, cut from their files (`tests/yaml_lambda.py`) and run over stand-ins for the hardware: updates and rollback, the setup portal, a bad `/config` answer, the requests, what the pages show, a night with the clock and a tap on it, and the state machine on a virtual clock. |
 | `common/fonts.yaml`, `fonts/` | Inter, JetBrains Mono and Material Design Icons, at the sizes the grid uses. |
 
 ## What is luxtokens' own: replace it
@@ -101,7 +101,7 @@ These draw Claude Code usage. Use them as worked examples of a page, then write 
 A new page is three files and a slot. The page (`page_<name>.yaml`) builds its widgets once. Its
 paint (`paint_<name>.yaml`) fills them from the page's state. Its view (`<name>_view.h`) holds the
 plain C++, which `tests/` checks with no LVGL. Then give the page an `active_screen` number, a
-rotation slot in `rotation.h` and its fetch in `rotation_read.yaml`. A page is done when
+rotation slot in `rotation.h` and its fetch in `source_fetch.yaml` (and in `read_ahead.h` `page_sources` when it shows more than one read). A page is done when
 `make unit`, `make host-snapshot-all host-check-dots` (in the default theme and in light), the
 hostile fixtures and `make dev-check` pass, and its `page_frames` from a display meet ADR-003.
 

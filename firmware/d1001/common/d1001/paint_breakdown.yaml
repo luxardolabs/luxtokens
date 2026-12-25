@@ -153,10 +153,8 @@ then:
         din.fractions.push_back((float)s.fraction);
         din.colours.push_back(m[s.colour]);
       }
-      static std::string painted_by;
-      donut_paint(donut, din, entering() || by != painted_by);
+      donut_paint(donut, din, entering());
       donut_start(donut);
-      painted_by = by;
       pt.mark("donut", millis());
       bool none = read.rows.empty();
       // The total across the ring's hole, compact when the day's spend runs past it (label_fit).

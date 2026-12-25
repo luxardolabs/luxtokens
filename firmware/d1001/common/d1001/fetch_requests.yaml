@@ -13,6 +13,7 @@ then:
           using namespace luxtokens_ui;
           if (!res.ok()) {
             requests_read().stale = true;
+            luxtokens_ui::read_times().fail("requests");
             id(log_error).execute("usage_fetch_failed", res.failure);
             return;
           }
@@ -24,6 +25,7 @@ then:
           });
           if (!parsed) {
             requests_read().stale = true;
+            luxtokens_ui::read_times().fail("requests");
             id(log_error).execute("usage_fetch_failed", "unreadable answer");
             return;
           }
@@ -32,6 +34,7 @@ then:
           read.read_at = fresh.read_at;
           read.stale = fresh.stale;
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("requests", millis());
         }();
-        id(paint_requests).execute();
+        if (id(active_screen) == 14) id(paint_requests).execute();
       });

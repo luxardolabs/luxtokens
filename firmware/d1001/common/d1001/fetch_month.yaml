@@ -9,6 +9,7 @@ then:
       std::string url = id(api_base) + "/api/v1/usage/trends?" + MONTH_QUERY;
       auto failed = [](const std::string &why) {
         month_read().stale = true;
+        luxtokens_ui::read_times().fail("month");
         id(log_error).execute("usage_fetch_failed", why);
       };
       // Thirty days of bars, each part named, with a year's calendar, is under 128 KB.
@@ -32,6 +33,7 @@ then:
           fresh.read_once = true;
           month_read() = std::move(fresh);
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("month", millis());
         }();
         id(paint_cards).execute();
       });

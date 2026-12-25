@@ -1,0 +1,21 @@
+# TODAY BY on another split (breakdown_show: a step, or a tap on a dimension), shown as a page coming
+# up is: painted from what the split last answered with its donut held at the sweep's start, then
+# page_settle draws it whole and starts the sweep. `step_ms` is how often its splits are read.
+id: breakdown_go
+mode: restart
+parameters:
+  step_ms: int
+then:
+  - lambda: |-
+      using namespace luxtokens_ui;
+      motion_settle();
+      frame_window().left(millis());
+      id(entry_log).execute();
+      show_timing().painted = millis();
+      entering() = true;
+  - script.execute: paint_breakdown
+  - lambda: |-
+      using namespace luxtokens_ui;
+      entering() = false;
+      show_timing().paint_ms = millis() - show_timing().painted;
+      id(page_settle).execute(fresh(read_times().age(split_source(breakdown_read().by), millis()), (uint32_t)step_ms));

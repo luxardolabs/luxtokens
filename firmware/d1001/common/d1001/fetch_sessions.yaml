@@ -13,6 +13,7 @@ then:
           using namespace luxtokens_ui;
           if (!res.ok()) {
             luxtokens_ui::sessions_read().stale = true;
+            luxtokens_ui::read_times().fail("sessions");
             id(log_error).execute("usage_fetch_failed", res.failure);
             return;
           }
@@ -24,6 +25,7 @@ then:
           });
           if (!parsed) {
             luxtokens_ui::sessions_read().stale = true;
+            luxtokens_ui::read_times().fail("sessions");
             id(log_error).execute("usage_fetch_failed", "unreadable answer");
             return;
           }
@@ -33,7 +35,8 @@ then:
           read.read_at = fresh.read_at;
           read.stale = fresh.stale;
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("sessions", millis());
         }();
-        id(paint_sessions).execute();
+        if (id(active_screen) == 13) id(paint_sessions).execute();
         id(paint_cards).execute();
       });

@@ -30,6 +30,8 @@ static uint32_t idle_ms(void *) { return clock_ms - touched_ms; }
 #define ESP_LOGI(...) do {} while (0)
 
 #include "common/d1001/answers.h"
+#include "common/d1001/motion_queue.h"
+#include "common/d1001/read_ahead.h"
 #include "common/d1001/rotation.h"
 #include "common/d1001/settings_panel.h"
 #include "common/d1001/wake.h"
@@ -63,7 +65,15 @@ struct Script {
   int runs = 0;
   void execute() { runs++; }
 };
-static Script entry_log, render_screen, fetch_overview, paint_clock, paint_breakdown, fetch_breakdown, rotation_read;
+static Script entry_log, render_screen, fetch_overview, paint_clock, rotation_read;
+struct Source {
+  int runs = 0;
+  template <typename T> void execute(T) { runs++; }
+};
+static Source source_fetch, breakdown_go;
+namespace luxtokens_net {
+static bool usage_idle() { return true; }
+}  // namespace luxtokens_net
 static lv_obj_t *settings_modal = nullptr, *wifi_modal = nullptr, *error_modal = nullptr;
 static bool device_disabled = false;
 static int active_screen = 12;
@@ -166,8 +176,10 @@ static void begin(const char *pages, int hour, NightMode mode, int night_level) 
 int main() {
   begin("overview,sessions,requests", 1, NightMode::RedClock, 20);
   expect(look(), "screen 25 at 20%", "the night: the clock alone, dim");
+  source_fetch.runs = 0;
   run(600);
   expect(look(), "screen 25 at 20%", "... and it stays");
+  expect(std::to_string(source_fetch.runs), "0", "the clock alone reads no page ahead");
   int resets = finger.resets;
   tap();
   expect(std::to_string(active_screen) + " " + std::to_string(lit_pct), "12 80", "a tap opens the pages at once, at the day level");

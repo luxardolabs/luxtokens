@@ -29,7 +29,7 @@ A display change is done when these pass, in this order:
     make host-snapshot-all host-check-dots
     make dev-check
 
-`make unit` runs the firmware's logic, the answer parsers (`common/d1001/answers.h`) included, on the shapes docs/API.md pins and past them, and the device's own scripts over stand-ins for the hardware: the state machine on ESPHome's scheduler (`tests/state_machine`: WiFi late after a power cut, late claims, a flat battery), updates (`tests/ota_update`: a stalled network, a crash mid-download, a rollback), the setup portal (`tests/portal`), the usage task over real sockets (`tests/usage_net`: an answer that trickles, a connection reset) the lines that decide what a page shows (`tests/screen_rules`) and a night with the clock, tapped (`tests/night_clock`). `make dev-check` is the end-to-end check against dev, as the test display (`make dev-display-register`, once a machine; the owner claims it on dev): it fetches every answer a display reads with the test display's key, reads each with the device's own parser (the config's theme and packs as the gear panel reads them), saves a brightness and a scheme as the gear panel does and reads them back, checks the server refuses what the contract refuses, and puts the display's settings back (`make dev-settings`), and draws every usage page and every saved TRENDS choice from them (`-s host_data dev`) into `builds/dev-shots/`, which stays out of git because it shows dev's real hosts, repos and accounts. Dev's data is only what its own intake receives, so its days may be empty: an empty day must read as one.
+`make unit` runs the firmware's logic, the answer parsers (`common/d1001/answers.h`) included, on the shapes docs/API.md pins and past them, and the device's own scripts over stand-ins for the hardware: the state machine on ESPHome's scheduler (`tests/state_machine`: WiFi late after a power cut, late claims, a flat battery), updates (`tests/ota_update`: a stalled network, a crash mid-download, a rollback), the setup portal (`tests/portal`), the usage task over real sockets (`tests/usage_net`: an answer that trickles, a connection reset) the lines that decide what a page shows (`tests/screen_rules`), the order of a page's paint, first frame, read and motion (`tests/page_motion`) and a night with the clock, tapped (`tests/night_clock`). `make dev-check` is the end-to-end check against dev, as the test display (`make dev-display-register`, once a machine; the owner claims it on dev): it fetches every answer a display reads with the test display's key, reads each with the device's own parser (the config's theme and packs as the gear panel reads them), saves a brightness and a scheme as the gear panel does and reads them back, checks the server refuses what the contract refuses, and puts the display's settings back (`make dev-settings`), and draws every usage page and every saved TRENDS choice from them (`-s host_data dev`) into `builds/dev-shots/`, which stays out of git because it shows dev's real hosts, repos and accounts. Dev's data is only what its own intake receives, so its days may be empty: an empty day must read as one.
 
 A change to a page's motion is looked at, not only measured: `make host-frames SCREEN=<n>` records the page's entry as the device draws it, the screen every `FRAME_MS` (40) from its start (`host_bench.h` `record_frames`), into `.esphome/frames/` and a contact sheet, `.esphome/frames-<n>.png`. The order things fill in, and when each one finishes, are read off it. Its timings then come from the device (ADR-003).
 
@@ -154,8 +154,10 @@ Where the day's spend went, one dimension at a time: a whole divided into its pa
   the toggle's order, its show time split evenly across the seven (8 s each when it has none,
   never under 3 s: `breakdown_step_ms`). An open row, a pop-up or the pause button holds it
   (`rotation.h` `steps_held`); a tap on a dimension stops it until the page comes up again. A swipe
-  to the page holds the page, and its steps go on. Each dimension's last answer shows at once while
-  it is read again (`breakdown_kept`), and each step sweeps the donut in.
+  to the page holds the page, and its steps go on. The next dimension
+  is read while the one before it stands still (`breakdown_next`), so a step paints once, from what
+  is already in (`breakdown_kept`). A step comes up as a page does (`breakdown_go.yaml`): drawn whole
+  with a bare ring, then the donut sweeps in.
 
 ## Type
 
@@ -222,8 +224,13 @@ appear by value, highest first, as luxwx's calendar plays "Rain High" (`motion_q
 labels are still from the first frame, so a page reads as its charts drawing in, not as a slow
 load. Only the page coming up animates: TRENDS, WHEN and DAYS share one paint, and each animates
 its own section only (`motion_queue.h` `EntryScope`). The animations start once the page is
-painted, read and drawn whole once, held at their start (`screen N: paint P ms, read R ms, first
-frame F ms`), and each page logs the frames they draw (`screen N: entry X ms, F frames (fps),
+painted and drawn whole once, held at their start (`page_settle.yaml`, `screen N: paint P ms, first
+frame F ms, read R ms`). A page's figures are read before it shows: while a page stands still, the
+pages either side of it are read as their figures reach their cadence (`read_ahead.h`), and one
+shown with figures under twice its cadence old shows them at once, reads nothing on its way in, and
+reads again no sooner than 5 s after. One with older figures, or none, is read first, for up to 1.5 s,
+and its animations start with the answer. An answer that comes while animations run is painted after
+them. And each page logs the frames they draw (`screen N: entry X ms, F frames (fps),
 longest L ms, drawing B ms`). The display keeps each screen's latest first frame and entry window (`page_frames.h`) and
 sends them in its telemetry as `page_frames`: the only timings that are the device's. `make
 host-bench` logs the same lines for every usage page in the simulator, then times full redraws of

@@ -200,6 +200,9 @@ struct FrameWindow {
   uint32_t px_per_frame() const { return frames == 0 ? 0 : (uint32_t)(redrawn_px / frames); }
   // Whether the window has run its span (its frames can be logged).
   bool due(uint32_t now) const { return open && (int32_t)(now - (from + span)) >= 0; }
+  // Whether its animations run now: an answer waits for their end (base-d1001.yaml usage_deliver),
+  // since parsing and painting it would hold their frames.
+  bool running(uint32_t now) const { return open && !cut && !due(now); }
   // Frames a second over the span, rounded.
   uint32_t fps() const { return span == 0 ? 0 : (frames * 1000 + span / 2) / span; }
 };

@@ -1,19 +1,20 @@
-# GET /api/v1/usage/breakdown?by=<the shown dimension> (docs/API.md), read by answers.h
-# parse_breakdown into breakdown_read(), then paint_breakdown. An answer for another dimension than
-# the one now shown (the toggle moved while it was read) is dropped. Each split's answer is kept
-# (breakdown_keep), so it shows at once the next time the page steps to it. A failed read keeps the
+# GET /api/v1/usage/breakdown?by=<dimension> (docs/API.md), read by answers.h parse_breakdown and kept
+# as that split's last answer (breakdown_answered), so it shows at once when the page comes to it. The
+# split on screen is painted, and swept in when it had nothing to sweep before. A failed read keeps the
 # last rows and marks them stale.
 id: fetch_breakdown
 mode: queued
-max_runs: 2
+max_runs: 3
+parameters:
+  dimension: string
 then:
   - lambda: |-
       using namespace luxtokens_ui;
-      std::string by = breakdown_dim(breakdown_read().by);
+      std::string by = breakdown_dim(dimension);
       std::string url = id(api_base) + "/api/v1/usage/breakdown?by=" + by;
-      auto failed = [](const std::string &why) {
-        breakdown_read().stale = true;
-        breakdown_read().loading = false;
+      auto failed = [=](const std::string &why) {
+        read_times().fail(split_source(by));
+        breakdown_failed(by);
         id(log_error).execute("usage_fetch_failed", why);
       };
       luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 32768, [=](const luxtokens_net::UsageResult &res) {
@@ -34,19 +35,16 @@ then:
             failed("unreadable answer");
             return;
           }
-          BreakdownRead &read = breakdown_read();
-          // The toggle moved while this was read: the queued read for the new split paints.
-          if (breakdown_dim(read.by) != by) return;
           if (!answered_by.empty() && answered_by != by) {
             failed("answer for another split");
             return;
           }
-          read.rows = std::move(fresh.rows);
-          read.read_at = fresh.read_at;
-          read.stale = fresh.stale;
-          read.loading = false;
-          breakdown_keep();
+          breakdown_answered(by, fresh);
           luxwx_status::resolve("usage_fetch_failed");
+          read_times().answer(split_source(by), millis());
         }();
+        if (id(active_screen) != 17 || breakdown_dim(breakdown_read().by) != by) return;
         id(paint_breakdown).execute();
+        // The first figures of a split shown bare: its sweep, owed since it came up, starts now.
+        if (!motion_queue().items.empty()) id(page_settle).execute(true);
       });

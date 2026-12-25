@@ -10,6 +10,7 @@ then:
       std::string url = id(api_base) + "/api/v1/usage/insights";
       auto failed = [](const std::string &why) {
         insights_read().stale = true;
+        luxtokens_ui::read_times().fail("insights");
         id(log_error).execute("usage_fetch_failed", why);
       };
       // Four lists of 8 rows and 8 alert lines: the server holds the answer well under 8 KB.
@@ -32,6 +33,7 @@ then:
           }
           insights_read() = std::move(fresh);
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("insights", millis());
         }();
-        id(paint_insights).execute();
+        if (id(active_screen) == 26) id(paint_insights).execute();
       });

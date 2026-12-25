@@ -1,6 +1,7 @@
 # Every second (base-d1001.yaml's chrome tick): the chrome (chrome.h: the page dots, the countdown
 # line, the pause button) shows only over a usage page, the line filling while the rotation turns;
 # on TODAY BY, the page steps to its next dimension when one is due (breakdown_step_due);
+# while a page stands still, its next split and the pages either side are read (ahead_source);
 # on one, the rotation moves on, reads again or stays (rotation_step: a touch, an open detail, an
 # open pop-up (the display panel, WiFi, the recent errors) or the pause button holds the page; a
 # pop-up left with no touch for 2 minutes closes, popup_idle). Every 30 s, and at once when a touch
@@ -122,8 +123,7 @@ then:
         const Slot &s = r.slots[r.index % r.slots.size()];
         const uint32_t step_ms = breakdown_step_ms(s.show > 0 ? s.show : r.rotate_seconds);
         if (breakdown_step_due(now_ms, step_ms, steps_held(r, detail))) {
-          id(paint_breakdown).execute();
-          id(fetch_breakdown).execute();
+          id(breakdown_go).execute((int)step_ms);
         }
       }
       if (usage) {
@@ -132,6 +132,14 @@ then:
           case Step::Read: id(rotation_read).execute(); break;
           case Step::Stay: break;
         }
+      }
+      // Read ahead while the page stands still, untouched, and nothing else is read (read_ahead.h).
+      if (usage && !detail && !frame_window().running(millis()) && lv_display_get_inactive_time(nullptr) >= 1000 &&
+          luxtokens_net::usage_idle() && !id(device_disabled) && !r.slots.empty()) {
+        const Slot &s = r.slots[r.index % r.slots.size()];
+        const std::string ahead = ahead_source(r, read_times(), millis(), id(active_screen) == 17 ? breakdown_next() : "",
+                                               breakdown_step_ms(s.show > 0 ? s.show : r.rotate_seconds));
+        if (!ahead.empty()) id(source_fetch).execute(ahead);
       }
       // A page shown raises the chrome (chrome_paint); the shield stays above it while dark.
       if (wake().dark) wake_dark(true);

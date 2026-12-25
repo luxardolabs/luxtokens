@@ -1,0 +1,20 @@
+# Read one source (read_ahead.h page_sources): a page's route, or one split of TODAY BY
+# ("breakdown:<dimension>"). Its fetch script keeps the answer, and paints it when a page that shows
+# it is on screen.
+id: source_fetch
+mode: queued
+max_runs: 4
+parameters:
+  source: string
+then:
+  - lambda: |-
+      luxtokens_ui::read_times().ask(source, millis());
+      if (source == "overview") id(fetch_overview).execute();
+      else if (source == "sessions") id(fetch_sessions).execute();
+      else if (source == "requests") id(fetch_requests).execute();
+      else if (source == "today") id(fetch_today).execute();
+      else if (source == "hosts") id(fetch_hosts).execute();
+      else if (source == "trends") id(fetch_trends).execute();
+      else if (source == "insights") id(fetch_insights).execute();
+      else if (source == "month") id(fetch_month).execute();
+      else if (source.rfind("breakdown:", 0) == 0) id(fetch_breakdown).execute(source.substr(10));

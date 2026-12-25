@@ -13,6 +13,7 @@ then:
       auto failed = [](const std::string &why) {
         hosts_read().stale = true;
         hosts_read().loading = false;
+        luxtokens_ui::read_times().fail("hosts");
         id(log_error).execute("usage_fetch_failed", why);
       };
       // HOSTS_MAX hosts of six 6 h bands at 5-minute buckets are about 40 KB.
@@ -43,6 +44,7 @@ then:
           read.stale = fresh.stale;
           read.loading = false;
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("hosts", millis());
         }();
-        id(paint_hosts).execute();
+        if (id(active_screen) == 18) id(paint_hosts).execute();
       });

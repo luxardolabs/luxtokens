@@ -13,6 +13,7 @@ then:
       auto failed = [](const std::string &why) {
         trends_read().stale = true;
         trends_read().loading = false;
+        luxtokens_ui::read_times().fail("trends");
         id(log_error).execute("usage_fetch_failed", why);
       };
       // Two years of daily bars in the server's most series, each part named, with the calendar, are
@@ -47,6 +48,7 @@ then:
           fresh.read_once = true;
           read = std::move(fresh);
           luxwx_status::resolve("usage_fetch_failed");
+          luxtokens_ui::read_times().answer("trends", millis());
         }();
-        id(paint_trends).execute();
+        if (id(active_screen) == 19 || id(active_screen) == 20 || id(active_screen) == 24) id(paint_trends).execute();
       });

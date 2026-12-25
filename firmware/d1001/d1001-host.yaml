@@ -752,8 +752,15 @@ script:
             });
           }
           read.loading = false;
-          luxtokens_ui::breakdown_keep();
+          luxtokens_ui::breakdown_answered(by, luxtokens_ui::BreakdownRead(read));
       - script.execute: paint_breakdown
+  # A tap on a dimension: the stand-in read above, painted in place.
+  - id: breakdown_go
+    mode: single
+    parameters:
+      step_ms: int
+    then:
+      - script.execute: fetch_breakdown
   # Simulator stand-in for the device's fetch_month (no server): thirty days to Dec 4 of made-up
   # spend, the month so far against Nov 1-4, and the run rate, as GET /usage/trends answers them.
   - id: fetch_month

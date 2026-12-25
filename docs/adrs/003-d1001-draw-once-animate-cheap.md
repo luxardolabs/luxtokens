@@ -71,6 +71,8 @@ The memory side (LUXTOKENS-123) matters too:
 
    - No animation re-rasterises a chart, a gradient or a mask on each frame.
    - Motion that cannot be done this way is not done. The page draws in place.
+   - Motion has the loop to itself. It starts once the page's first full frame is on screen, because LVGL counts an animation's time from its start, and an answer that arrives while it runs is parsed and painted after it.
+   - What a page shows is read before it comes up, so it is painted once on its way in (`read_ahead.h`).
 
 1. **Memory by role.**
 

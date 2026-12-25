@@ -11,6 +11,7 @@ then:
         [&]() {
           if (!res.ok()) {
             id(usage_stale) = true;
+            luxtokens_ui::read_times().fail("overview");
             id(log_error).execute("usage_fetch_failed", res.failure);
             return;
           }
@@ -37,13 +38,15 @@ then:
             id(usage_spark_usd) = fresh.spark_usd;
             id(usage_spark_buckets) = fresh.spark_buckets;
             luxwx_status::resolve("usage_fetch_failed");
+            luxtokens_ui::read_times().answer("overview", millis());
             id(cycle_overview_ok) = true;
           } else {
             id(usage_stale) = true;
+            luxtokens_ui::read_times().fail("overview");
             id(log_error).execute("usage_fetch_failed", "unreadable answer");
           }
         }();
-        id(paint_header).execute();
+        if (id(active_screen) == 12) id(paint_header).execute();
         id(paint_cards).execute();
         id(paint_clock).execute();
       });

@@ -465,6 +465,9 @@ script:
   - !include common/d1001/rotation_start.yaml
   - !include common/d1001/rotation_show.yaml
   - !include common/d1001/rotation_read.yaml
+  - !include common/d1001/source_fetch.yaml
+  - !include common/d1001/page_settle.yaml
+  - !include common/d1001/breakdown_go.yaml
   - !include common/d1001/rotation_tick.yaml
   - !include common/d1001/entry_log.yaml
   - !include common/d1001/refresh_chrome.yaml

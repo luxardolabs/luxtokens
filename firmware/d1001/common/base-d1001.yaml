@@ -108,6 +108,7 @@ esphome:
     - common/d1001/rotation.h
     - common/d1001/settings_panel.h
     - common/d1001/wake.h
+    - common/d1001/read_ahead.h
     - common/d1001/clock_view.h
     - common/d1001/insights_view.h
     - common/d1001/flip_card.h
@@ -837,10 +838,13 @@ number:
 # ---------------------------------------------------------------------------
 interval:
   # The usage reads the usage task has finished, handed to their fetch scripts on the loop, which
-  # parse and paint them (usage_worker.h).
+  # parse and paint them (usage_worker.h); not while a page's animations or the clock's flip run
+  # (about a second at most), whose frames a parse and a paint would hold.
   - interval: 16ms
     then:
-      - lambda: luxtokens_net::usage_deliver();
+      - lambda: |-
+          if (luxtokens_ui::frame_window().running(millis()) || luxtokens_ui::flip_window().running(lv_tick_get())) return;
+          luxtokens_net::usage_deliver();
   # An update still pending verification 10 minutes after it booted (its first config, telemetry and
   # usage cycle never finished: no WiFi, no server) is restarted while still pending, so the
   # bootloader boots the previous image (ota_confirm.h).
