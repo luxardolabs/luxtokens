@@ -53,4 +53,4 @@ async def docs_image(view_service: DocsView, name: ImageName) -> FileResponse:
     image = view_service.get_image(name)
     if image is None:
         raise HTTPException(status_code=404, detail="No such picture")
-    return FileResponse(image.path, media_type=image.media_type)
+    return FileResponse(image.path, media_type=image.media_type.value)

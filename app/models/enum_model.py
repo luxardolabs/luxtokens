@@ -296,3 +296,10 @@ class JobRunStatus(StrEnum):
 
     SUCCESS = "Success"
     FAILED = "Failed"
+
+
+class ImageType(StrEnum):
+    """The media type of a picture in the guides."""
+
+    PNG = "image/png"
+    WEBP = "image/webp"

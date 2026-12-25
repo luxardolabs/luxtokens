@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.models.enum_model import ImageType
+
 
 @dataclass(frozen=True)
 class Guide:
@@ -37,4 +39,4 @@ class DocImage:
     """One picture of the guides: its file and its media type."""
 
     path: Path
-    media_type: str
+    media_type: ImageType

@@ -15,6 +15,7 @@ import posixpath
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.models.enum_model import ImageType
 from app.schemas.docs_schema import Guide, GuideSection
 
 # app/services/core/docs_core_service.py -> <repo or /app>/docs/
@@ -25,7 +26,7 @@ REPOSITORY = "https://github.com/luxardolabs/luxtokens/blob/main"
 
 # The guides' pictures, and the kinds of file that are one.
 IMAGES = "images"
-IMAGE_TYPES = {".png": "image/png", ".webp": "image/webp"}
+IMAGE_TYPES = {".png": ImageType.PNG, ".webp": ImageType.WEBP}
 
 # The Docs page's sections and their guides, in order. docs/README.md is the page's first.
 SECTIONS: tuple[GuideSection, ...] = (

@@ -5953,6 +5953,50 @@
         "summary": "Docs.Index"
       }
     },
+    "/docs/images/{name}": {
+      "get": {
+        "description": "One picture of the guides.",
+        "operationId": "docs_image_docs_images__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Docs.Image"
+      }
+    },
     "/docs/{slug}": {
       "get": {
         "description": "One guide by its slug.",
