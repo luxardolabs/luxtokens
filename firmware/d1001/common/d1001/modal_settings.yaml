@@ -88,7 +88,7 @@ obj:
                     using namespace luxtokens_ui;
                     DisplaySettings &s = display_settings();
                     auto now = id(ntp).now();
-                    s.night_now = night_now(now.is_valid(), (long long)now.timestamp, s);
+                    s.night_now = night_now(now.is_valid(), (long long)now.timestamp, s) && !rotation().night_open;
                     lv_label_set_text(id(settings_level_caption), slider_caption(s.night_now));
                     int level = held_level((int)lv_slider_get_value(id(settings_level_slider)));
                     int &kept = s.night_now ? s.night : s.day;

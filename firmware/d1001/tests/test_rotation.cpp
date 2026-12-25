@@ -257,6 +257,24 @@ int main() {
   expect_n(night_clock_at(23, 22, 7, NightMode::Dim), 0, "dim: no night clock");
   expect_n(night_clock_at(23, 22, 7, NightMode::Off), 0, "off: no night clock");
   expect_n(night_clock_at(3, 5, 5, NightMode::Clock), 0, "no night hours: no night clock");
+  // A tap opens the pages over the night clock until no touch has come for NIGHT_OPEN_MS.
+  {
+    Rotation r;
+    r.clock_hours = true;
+    night_clock_tick(r, 0);
+    expect_n(r.night_clock && !r.night_open, 1, "the clock's hours: the clock");
+    r.night_open = true;
+    night_clock_tick(r, NIGHT_OPEN_MS - 1);
+    expect_n(!r.night_clock && r.night_open, 1, "a tap: the pages");
+    night_clock_tick(r, NIGHT_OPEN_MS);
+    expect_n(r.night_clock && !r.night_open, 1, "five minutes with no touch: the clock");
+    night_clock_tick(r, 0);
+    expect_n(r.night_clock, 1, "only a tap opens them again");
+    r.night_open = true;
+    r.clock_hours = false;
+    night_clock_tick(r, 0);
+    expect_n(r.night_clock || r.night_open, 0, "past the hours: neither");
+  }
   // CLOCK as a page id.
   expect_n(screens_for("clock").size() == 1 && screens_for("clock")[0] == 25, 1, "clock is screen 25");
   expect_n(is_usage_screen(25), 1, "the clock is a usage screen");

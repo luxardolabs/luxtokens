@@ -1,6 +1,7 @@
 # Fills the display panel (modal_settings.yaml) from what GET /config last said (settings_panel.h
 # display_settings): which hours it is now (day or night, in the config's zone), that level on the
-# slider and as a figure, the schedule line, the packs with the display's chosen, and the scheme's
+# slider and as a figure (the day's while a tap has the pages open over the night clock: it is what
+# the screen shows), the schedule line, the packs with the display's chosen, and the scheme's
 # button filled as a chosen button in the palette. Until the display has read its settings since it
 # started (settings_known), the slider and the theme are greyed and take no touch, and the foot says
 # why. settings_open runs it, and do_fetch_config again
@@ -12,7 +13,7 @@ then:
       using namespace luxtokens_ui;
       DisplaySettings &s = display_settings();
       auto now = id(ntp).now();
-      s.night_now = night_now(now.is_valid(), (long long)now.timestamp, s);
+      s.night_now = night_now(now.is_valid(), (long long)now.timestamp, s) && !rotation().night_open;
       int level = held_level(s.night_now ? s.night : s.day);
       lv_label_set_text(id(settings_level_caption), slider_caption(s.night_now));
       lv_slider_set_value(id(settings_level_slider), level, LV_ANIM_OFF);

@@ -2,7 +2,8 @@
 # rotate_seconds, show_countdown), keeping the page shown (state_operational runs it every config cycle). The first start also
 # hooks a swipe on the touch input, read on every usage screen (rotation.h swipe_delta): left the
 # next page, right the previous, wrapping, each holding the page as a touch does. Not while a pop-up is
-# open: a drag on the display panel's slider is the slider's.
+# open: a drag on the display panel's slider is the slider's. On the night clock any touch, a tap or a
+# swipe, opens the pages (rotation.h night_clock_tick).
 id: rotation_start
 mode: single
 then:
@@ -33,10 +34,15 @@ then:
             return;
           }
           if (down_dark) return;
-          // The night clock stays: no swipe moves it.
-          if (rotation().night_clock) return;
           if (!is_usage_screen(id(active_screen))) return;
           if (popup_open({id(settings_modal), id(wifi_modal), id(error_modal)})) return;
+          // The night clock: the touch opens the pages now, through the tick, and presses nothing.
+          if (rotation().night_clock) {
+            lv_indev_reset(indev, nullptr);
+            rotation().night_open = true;
+            id(rotation_tick).execute();
+            return;
+          }
           int delta = swipe_delta(at.x - down.x, at.y - down.y);
           if (delta == 0) return;
           // The swipe is not also a click on what the finger went down on.

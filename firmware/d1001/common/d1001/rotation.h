@@ -4,8 +4,8 @@
 // above 0; a touch holds it TOUCH_HOLD_MS more. Each of a page's screens shows that long. A
 // page reads its usage route when it comes up and again every page_seconds (its refresh cadence)
 // while it stays.
-// And the backlight's level by time of day (the config's brightness schedule and night_mode), and a
-// touch waking a dark screen. Plain C++ with
+// And the backlight's level by time of day (the config's brightness schedule and night_mode), a
+// touch waking a dark screen, and a tap on the night clock opening the pages. Plain C++ with
 // no LVGL or ESPHome, checked by tests/test_rotation.cpp; rotation.yaml drives it.
 #pragma once
 
@@ -148,7 +148,9 @@ struct Rotation {
   bool paused = false;        // the top bar's pause button: the page stays until it is tapped again
   bool show_countdown = true; // GET /config's show_countdown: the countdown line along the bottom
   int rotate_seconds = 0;     // GET /config's rotate_seconds: 0 stays until a swipe
-  bool night_clock = false;   // the night hours show CLOCK alone (night_clock_at): no turning, no swipe
+  bool night_clock = false;   // CLOCK shows alone (night_clock_tick): no turning, no swipe
+  bool clock_hours = false;   // the hours it does so in are on (night_clock_at)
+  bool night_open = false;    // ... and a tap has the pages open in them
   bool clock_red = false;     // ... in red (night_mode red_clock)
 };
 
@@ -296,8 +298,8 @@ inline NightMode night_mode_of(uint8_t b) { return b <= (uint8_t)NightMode::RedC
 
 inline int level_of(int pct) { return pct < 0 ? 0 : pct > 100 ? 100 : pct; }
 
-// Whether the night clock shows now: in the night hours with night_mode clock or red_clock. It
-// shows the clock alone, at the night level, until the night hours end.
+// Whether the night clock's hours are on: the night hours with night_mode clock or red_clock. In them
+// the clock shows alone, at the night level, unless a tap has the pages open (night_clock_tick).
 inline bool night_clock_at(int hour, int night_start, int night_end, NightMode mode) {
   return (mode == NightMode::Clock || mode == NightMode::RedClock) && night_at(hour, night_start, night_end);
 }
@@ -319,6 +321,29 @@ inline RotationPlace rebuilt_place(const std::vector<Slot> &old, size_t index, c
   }
   size_t at = slot_of(now, shown);
   return {at, now[at].screen != shown};
+}
+
+// A tap on the night clock opens the pages, at the day level, until no touch has come for
+// NIGHT_OPEN_MS; then the clock is back.
+static const uint32_t NIGHT_OPEN_MS = 300000;
+
+// Whether the clock shows alone or a tap (night_open set) has the pages open, from the hours
+// (clock_hours) and how long ago the last touch was (the display's inactive time): once a second, at
+// a tap, and as the hours change. The hours' end closes the opening.
+inline void night_clock_tick(Rotation &r, uint32_t inactive_ms) {
+  r.night_open = r.night_open && r.clock_hours && inactive_ms < NIGHT_OPEN_MS;
+  r.night_clock = r.clock_hours && !r.night_open;
+}
+
+// The slot shown as the night clock leaves the screen: the one the rotation was at; for a tap, the
+// next that is not CLOCK itself, unless the playlist holds nothing else.
+inline size_t night_leave_slot(const Rotation &r) {
+  if (r.slots.empty()) return 0;
+  size_t n = r.slots.size(), at = r.index % n;
+  for (size_t i = 0; r.night_open && i < n; i++) {
+    if (r.slots[(at + i) % n].screen != 25) return (at + i) % n;
+  }
+  return at;
 }
 
 // How often the night clock reads the overview, for the spend under the time (ms).

@@ -80,7 +80,7 @@ throughout, in one change, if you rename them at all.
 | `tooling/palette.py` | The simulator's palette, made from the web themes. |
 | `tooling/post_build_esp32_patched.py.script` | ESPHome's factory image step, patched; `compose.yml` mounts it over ESPHome's own. |
 | `tests/` | The unit tests for every file above. Copy each test with its file. |
-| `tests/ota_update/`, `tests/portal/`, `tests/config_answer/`, `tests/usage_net/`, `tests/screen_rules/`, `tests/state_machine/` | The YAML's own scripts and the network code, cut from their files (`tests/yaml_lambda.py`) and run over stand-ins for the hardware: updates and rollback, the setup portal, a bad `/config` answer, the requests, what the pages show, and the state machine on a virtual clock. |
+| `tests/ota_update/`, `tests/portal/`, `tests/config_answer/`, `tests/usage_net/`, `tests/screen_rules/`, `tests/night_clock/`, `tests/state_machine/` | The YAML's own scripts and the network code, cut from their files (`tests/yaml_lambda.py`) and run over stand-ins for the hardware: updates and rollback, the setup portal, a bad `/config` answer, the requests, what the pages show, a night with the clock and a tap on it, and the state machine on a virtual clock. |
 | `common/fonts.yaml`, `fonts/` | Inter, JetBrains Mono and Material Design Icons, at the sizes the grid uses. |
 
 ## What is luxtokens' own: replace it

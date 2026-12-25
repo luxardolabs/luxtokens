@@ -103,7 +103,7 @@ The dots at the bottom are the playlist's screens. The thin line under them fill
 
 ## At night
 
-Each display has its own night hours. In them it can dim, turn off, or show only a clock, in your theme or in dim red. A dark display lights for 30 seconds when touched. Set this on the display's page in [Admin](../ADMIN.md#a-displays-page).
+Each display has its own night hours. In them it can dim, turn off, or show only a clock, in your theme or in dim red. A dark display lights for 30 seconds when touched. Tap the clock to see your figures at the day brightness: the clock comes back 5 minutes after your last touch. Set this on the display's page in [Admin](../ADMIN.md#a-displays-page).
 
 ![The night clock in dim red](../images/display/clock-red.webp)
 

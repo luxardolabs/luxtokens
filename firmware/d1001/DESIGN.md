@@ -29,7 +29,7 @@ A display change is done when these pass, in this order:
     make host-snapshot-all host-check-dots
     make dev-check
 
-`make unit` runs the firmware's logic, the answer parsers (`common/d1001/answers.h`) included, on the shapes docs/API.md pins and past them, and the device's own scripts over stand-ins for the hardware: the state machine on ESPHome's scheduler (`tests/state_machine`: WiFi late after a power cut, late claims, a flat battery), updates (`tests/ota_update`: a stalled network, a crash mid-download, a rollback), the setup portal (`tests/portal`), the usage task over real sockets (`tests/usage_net`: an answer that trickles, a connection reset) and the lines that decide what a page shows (`tests/screen_rules`). `make dev-check` is the end-to-end check against dev, as the test display (`make dev-display-register`, once a machine; the owner claims it on dev): it fetches every answer a display reads with the test display's key, reads each with the device's own parser (the config's theme and packs as the gear panel reads them), saves a brightness and a scheme as the gear panel does and reads them back, checks the server refuses what the contract refuses, and puts the display's settings back (`make dev-settings`), and draws every usage page and every saved TRENDS choice from them (`-s host_data dev`) into `builds/dev-shots/`, which stays out of git because it shows dev's real hosts, repos and accounts. Dev's data is only what its own intake receives, so its days may be empty: an empty day must read as one.
+`make unit` runs the firmware's logic, the answer parsers (`common/d1001/answers.h`) included, on the shapes docs/API.md pins and past them, and the device's own scripts over stand-ins for the hardware: the state machine on ESPHome's scheduler (`tests/state_machine`: WiFi late after a power cut, late claims, a flat battery), updates (`tests/ota_update`: a stalled network, a crash mid-download, a rollback), the setup portal (`tests/portal`), the usage task over real sockets (`tests/usage_net`: an answer that trickles, a connection reset) the lines that decide what a page shows (`tests/screen_rules`) and a night with the clock, tapped (`tests/night_clock`). `make dev-check` is the end-to-end check against dev, as the test display (`make dev-display-register`, once a machine; the owner claims it on dev): it fetches every answer a display reads with the test display's key, reads each with the device's own parser (the config's theme and packs as the gear panel reads them), saves a brightness and a scheme as the gear panel does and reads them back, checks the server refuses what the contract refuses, and puts the display's settings back (`make dev-settings`), and draws every usage page and every saved TRENDS choice from them (`-s host_data dev`) into `builds/dev-shots/`, which stays out of git because it shows dev's real hosts, repos and accounts. Dev's data is only what its own intake receives, so its days may be empty: an empty day must read as one.
 
 A change to a page's motion is looked at, not only measured: `make host-frames SCREEN=<n>` records the page's entry as the device draws it, the screen every `FRAME_MS` (40) from its start (`host_bench.h` `record_frames`), into `.esphome/frames/` and a contact sheet, `.esphome/frames-<n>.png`. The order things fill in, and when each one finishes, are read off it. Its timings then come from the device (ADR-003).
 
@@ -288,7 +288,8 @@ Admin shows the change and the next settings read keeps it.
 - The slider sets the level of the hours it is in, the day's or the night's, from 0 (off) to 100;
   the backlight follows as it moves (never darker than 5%, so the panel stays readable), and the
   level is saved when it is let go. Admin sets the night hours and what they do, and the line under
-  the slider names them.
+  the slider names them. While a tap has the pages open over the night clock, it sets the day's level,
+  the one the screen shows.
 
 ## Brightness and the night
 
@@ -319,7 +320,11 @@ clock, the date under it, and today's and this month's spend at the foot from th
 a playlist it is a usage page like the others. In the night hours with night_mode `clock` or
 `red_clock` (`rotation.h` `night_clock_at`) the display shows it alone over the usage pages (never
 over a status page): the top bar and the chrome hidden, no turning and no swipe, the overview read
-every 5 minutes; at the night end the rotation comes back where it was. `red_clock` draws it all in
+every 5 minutes; at the night end the rotation comes back where it was. A touch on it opens the pages
+at the day level, as by day (they turn, swipe and read, with the chrome), and presses nothing; five
+minutes after the last touch the clock is back (`night_clock_tick`, `NIGHT_OPEN_MS`), and no setting
+has changed. A clock at a night level of 0 is dark: its first touch lights it, the next opens the
+pages. `red_clock` draws it all in
 one red on black (`clock_view.h` `CLOCK_RED`, dimmer for the date and labels), a bedside clock's
 colour, whatever the theme. `-s host_night clock` or `red_clock` draws the night clock.
 

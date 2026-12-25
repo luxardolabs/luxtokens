@@ -9,6 +9,8 @@
 # set only when its level changes, so a brightness set by hand holds until the next change between
 # day and night. At 0 the backlight is off and the wake shield (wake.h) covers the screen: a touch
 # lights it for WAKE_MS (backlight_level). The pages keep turning and reading while it is dark.
+# A tap on the night clock opens the pages at the day level, and they turn, swipe and read as by day
+# until NIGHT_OPEN_MS after the last touch (night_clock_tick).
 id: rotation_tick
 mode: single
 then:
@@ -16,6 +18,8 @@ then:
       using namespace luxtokens_ui;
       Rotation &r = rotation();
       int screen = id(active_screen);
+      uint32_t now_ms = millis();
+      night_clock_tick(r, lv_display_get_inactive_time(nullptr));
       // The night clock shows CLOCK alone: no chrome, no turning.
       bool usage = r.started && is_usage_screen(screen) && !r.night_clock;
       bool detail = (screen == 13 && !sessions_read().detail_id.empty()) ||
@@ -29,7 +33,6 @@ then:
         popup = false;
       }
       detail = detail || popup;
-      uint32_t now_ms = millis();
       // The entry animations' frames, once they have run (entry_log.yaml).
       id(entry_log).execute();
       chrome_tick(usage, countdown(r, now_ms, detail));
@@ -44,9 +47,11 @@ then:
       static uint32_t lit_at = 0;
       static int lit = -1;
       static bool was_woken = false;
+      static bool was_open = false;
       wake().until = wake_extend(wake().until, now_ms, lv_display_get_inactive_time(nullptr));
       bool is_woken = woken(now_ms);
-      if (lit_at == 0 || reached(now_ms, lit_at + 30000) || is_woken != was_woken || wake().relight) {
+      if (lit_at == 0 || reached(now_ms, lit_at + 30000) || is_woken != was_woken || r.night_open != was_open ||
+          wake().relight) {
         lit_at = now_ms == 0 ? 1 : now_ms;
         was_woken = is_woken;
         // The slider let go (settings_light): its level shows now, even when it is what was lit.
@@ -69,10 +74,11 @@ then:
           int day = luxwx_nvs::read_u8("bright_day");
           int scheduled = brightness_at(hour, day, luxwx_nvs::read_u8("bright_night"), luxwx_nvs::read_u8("night_start"),
                                         luxwx_nvs::read_u8("night_end"), night_mode_of(luxwx_nvs::read_u8("night_mode")));
-          int pct = backlight_level(scheduled, is_woken, day);
           NightMode mode = night_mode_of(luxwx_nvs::read_u8("night_mode"));
-          r.night_clock = night_clock_at(hour, luxwx_nvs::read_u8("night_start"), luxwx_nvs::read_u8("night_end"), mode);
+          r.clock_hours = night_clock_at(hour, luxwx_nvs::read_u8("night_start"), luxwx_nvs::read_u8("night_end"), mode);
           r.clock_red = mode == NightMode::RedClock;
+          night_clock_tick(r, lv_display_get_inactive_time(nullptr));
+          int pct = r.night_open ? wake_level(day) : backlight_level(scheduled, is_woken, day);
           if (pct != lit) {
             lit = pct;
             if (pct == 0) {
@@ -84,13 +90,15 @@ then:
               call.perform();
             }
             wake_dark(pct == 0);
-            ESP_LOGI("rotation", "backlight %d%% at %02d:00 local%s", pct, hour, is_woken ? " (woken by a touch)" : "");
+            ESP_LOGI("rotation", "backlight %d%% at %02d:00 local%s", pct, hour, is_woken || r.night_open ? " (woken by a touch)" : "");
           }
         }
+        was_open = r.night_open;
       }
 
       // The night clock: CLOCK alone from the night start, the rotation back where it was at the
-      // night end; the overview read every NIGHT_READ_MS for the spend under the time.
+      // night end, or on a page at a tap (night_leave_slot); the overview read every NIGHT_READ_MS
+      // for the spend under the time.
       // Only over the usage pages: a status page (setup, an update, a disabled display) keeps its place.
       static bool was_night_clock = false;
       if (r.started && r.night_clock && is_usage_screen(id(active_screen)) && !id(device_disabled)) {
@@ -103,7 +111,7 @@ then:
           id(fetch_overview).execute();
         }
       } else if (was_night_clock && !r.night_clock && r.started && !r.slots.empty() && id(active_screen) == 25) {
-        id(rotation_show).execute((int)(r.index % r.slots.size()));
+        id(rotation_show).execute((int)night_leave_slot(r));
       }
       was_night_clock = r.night_clock;
       if (id(active_screen) == 25) id(paint_clock).execute();
