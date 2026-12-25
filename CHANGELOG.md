@@ -6,6 +6,7 @@ User-facing notes are the companion index: [`RELEASE_NOTES.md`](RELEASE_NOTES.md
 
 ## Versions
 
+- [2026.12.30](app/change_logs/2026.12.30.md)
 - [2026.12.29](app/change_logs/2026.12.29.md)
 - [2026.12.28](app/change_logs/2026.12.28.md)
 - [2026.12.27](app/change_logs/2026.12.27.md)
