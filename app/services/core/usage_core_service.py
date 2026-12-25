@@ -7,7 +7,7 @@ converted to UTC instants, and never start before DATA_FLOOR: points before it a
 untagged test data.
 """
 
-# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's — 1699
+# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own — 1712
 
 import asyncio
 import contextlib
@@ -1506,9 +1506,7 @@ def _host_metrics(
     now_rows = [r for r in latest_rows if _when(r) >= now - HOST_NOW_LOOKBACK]
     reporting = {r.get("host") for r in now_rows}
 
-    def latest(
-        rows: list[Row], host: str, measurement: str, field: str
-    ) -> int | None:
+    def latest(rows: list[Row], host: str, measurement: str, field: str) -> int | None:
         for r in rows:
             if (
                 r.get("host") == host
