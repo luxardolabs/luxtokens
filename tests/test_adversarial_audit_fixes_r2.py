@@ -475,7 +475,9 @@ async def test_a_failed_second_read_of_a_settled_day_serves_the_first(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = datetime.now(UTC)
-    day = history.today(now) - timedelta(days=1)
+    # Yesterday is not settled until SETTLE past midnight; the day before it always is.
+    day = history.today(now) - timedelta(days=2)
+    assert history.settled(day, now)
     period = history.Period(first=day, last=day)
     await insert(db, cost(history.day_start(day) + timedelta(hours=1), 7.0))
     service = history.HistoryCoreService()
