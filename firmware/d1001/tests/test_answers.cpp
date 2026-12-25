@@ -222,6 +222,13 @@ static void hosts() {
   expect(r.hosts.size() == HOSTS_MAX && r.dropped == 1, "hosts: held to HOSTS_MAX, the rest counted");
   expect(r.hosts[0].cpu[0].bucket == 60 && std::isnan(r.hosts[0].cpu[0].values[1]), "hosts: a band, a null bucket unknown");
   expect(r.hosts[0].cpu[1].values.empty(), "hosts: a null band empty");
+  HostsRead dated;
+  expect(with(R"({"data": {"read_at": "2026-12-04T17:45:00Z", "hosts": [{"host": "a",
+      "cpu": {"user": {"start": "2026-12-04T17:00:00Z", "bucket_seconds": 300, "values": [50, null, null]}},
+      "mem": {"used": {"start": "2026-12-04T17:00:00Z", "bucket_seconds": 300, "values": [1,2,3,4,5,6,7]}}}]}})",
+              [&](JsonObject o) { return parse_hosts(o, dated); }) &&
+             cpu_figure(dated.hosts[0]) == "–" && mem_figure(dated.hosts[0]) == "7%",
+         "hosts: a cpu 45 minutes old at the read is no figure, its memory 15 minutes old is");
   expect(r.hosts[0].reporting, "hosts: on when the server does not say");
   expect(with(R"({"data": {"hosts": [{"host": "a", "reporting": false}, {"host": "b", "reporting": true}, {"host": "c", "reporting": null}]}})",
               [&](JsonObject env) { return parse_hosts(env, r); }) &&

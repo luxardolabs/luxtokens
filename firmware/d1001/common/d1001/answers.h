@@ -369,6 +369,8 @@ inline bool parse_hosts(JsonObject env, HostsRead &out) {
   JsonObject root = env["data"];
   if (root.isNull() || !root["hosts"].is<JsonArray>()) return false;
   bool sane = true;
+  long long read_at = 0;
+  const bool dated = iso_epoch(text(root["read_at"]), &read_at);
   auto band = [&](JsonVariant v) -> HostBand {
     HostBand b;
     if (!v.is<JsonObject>()) return b;
@@ -383,6 +385,7 @@ inline bool parse_hosts(JsonObject env, HostsRead &out) {
     if (!(bucket >= 1)) return b;
     b.start = start;
     b.bucket = (long long)bucket;
+    if (dated) b.since = figure_since(read_at, b.bucket);
     for (JsonVariant x : values) {
       double d = x.is<double>() ? x.as<double>() : NAN;
       b.values.push_back(std::isfinite(d) ? d : NAN);

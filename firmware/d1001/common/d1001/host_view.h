@@ -25,6 +25,7 @@ static const size_t HOST_BUCKETS_MAX = 1440;
 struct HostBand {
   long long start = 0, bucket = 0;
   std::vector<double> values;  // NaN: no point in that bucket
+  long long since = 0;         // the oldest a point may be and still be the band's figure now (figure_since)
 
   bool empty() const {
     for (double v : values) {
@@ -124,21 +125,34 @@ inline long long span_seconds(const std::string &span) {
   return 6 * 3600;
 }
 
-// The latest bucket's value of one band as a whole percent, as the web page's _latest; – when
-// the host sent none.
-inline std::string latest_pct(const HostBand &b) {
+// The oldest a point may be and still say how a host is at `read_at` (epoch), as the web page's
+// fresh_since: 15 minutes, or one bucket of the span where that is longer (20 minutes at 24h).
+static const long long HOST_NOW_S = 900;
+
+inline long long figure_since(long long read_at, long long bucket) { return read_at - std::max(HOST_NOW_S, bucket); }
+
+// The latest point of one band, NaN when the host sent none, or none since the band's `since`: a
+// measure that stopped while the host's others go on has no figure now.
+inline double latest_value(const HostBand &b) {
   for (size_t i = b.values.size(); i-- > 0;) {
-    if (std::isfinite(b.values[i])) return pct0(b.values[i]);
+    if (std::isfinite(b.values[i])) return b.start + (long long)i * b.bucket >= b.since ? b.values[i] : NAN;
   }
-  return UNKNOWN;
+  return NAN;
+}
+
+// ... as a whole percent, as the web page's _latest; – when there is none.
+inline std::string latest_pct(const HostBand &b) {
+  double v = latest_value(b);
+  return std::isfinite(v) ? pct0(v) : UNKNOWN;
 }
 
 // The bands' sum at their latest time (CPU busy: user + system + iowait), as _latest_sum; NaN
-// when the host sent none.
+// when the host sent none, or none since the bands' `since`.
 inline double latest_sum(const HostBand *bands, int n) {
-  long long last = 0;
+  long long last = 0, since = 0;
   bool any = false;
   for (int b = 0; b < n; b++) {
+    since = std::max(since, bands[b].since);
     for (size_t i = 0; i < bands[b].values.size(); i++) {
       if (!std::isfinite(bands[b].values[i])) continue;
       long long t = bands[b].start + (long long)i * bands[b].bucket;
@@ -146,7 +160,7 @@ inline double latest_sum(const HostBand *bands, int n) {
       any = true;
     }
   }
-  if (!any) return NAN;
+  if (!any || last < since) return NAN;
   double sum = 0;
   for (int b = 0; b < n; b++) {
     double v = bands[b].at(last);
@@ -213,14 +227,6 @@ inline bool name_before(const std::string &a, const std::string &b) {
 
 inline void sort_by_name(std::vector<Host> &hosts) {
   std::stable_sort(hosts.begin(), hosts.end(), [](const Host &x, const Host &y) { return name_before(x.host, y.host); });
-}
-
-// The latest point of one band, NaN when the host sent none (the web page's used[-1].value).
-inline double latest_value(const HostBand &b) {
-  for (size_t i = b.values.size(); i-- > 0;) {
-    if (std::isfinite(b.values[i])) return b.values[i];
-  }
-  return NAN;
 }
 
 // The hosts in `sort`'s order, as the web page's sorted_hosts: by name, or the busiest first by

@@ -49,6 +49,21 @@ int main() {
   HostBand none[3];
   expect(latest_total(none, 3), "–", "no cpu point at all");
 
+  // A measure whose newest point is over 15 minutes old, or over a bucket where that is longer, has
+  // no figure now, whatever the host's others say.
+  expect(std::to_string(figure_since(END, 300)), std::to_string(END - 900), "15 minutes at a 5 minute bucket");
+  expect(std::to_string(figure_since(END, 1200)), std::to_string(END - 1200), "a bucket at 24h's 20 minutes");
+  HostBand stopped = band(START, 300, {40, 50, NAN, NAN, NAN, NAN});
+  stopped.since = START + 300;
+  expect(latest_pct(stopped), "50%", "just inside: still its figure");
+  stopped.since = START + 301;
+  expect(latest_pct(stopped), "–", "past it: none");
+  HostBand busy_cpu[3] = {stopped, stopped, HostBand()};
+  expect(latest_total(busy_cpu, 3), "–", "cpu stopped: none");
+  HostBand part[3] = {stopped, band(START, 300, {1, 2, 3}), HostBand()};
+  part[1].since = START + 301;
+  expect(latest_total(part, 3), "3%", "one part goes on: the figure is its");
+
   // Sizes.
   const double G = 1024.0 * 1024.0 * 1024.0;
   expect(cores_label(32), "of 32 cores", "cores");
@@ -204,6 +219,12 @@ int main() {
   quiet.reporting = false;
   expect(cpu_figure(quiet) + " " + mem_figure(quiet) + " [" + swap_figure(quiet) + "]", "off off []", "off: no old figure");
   expect(swap_figure(busy[0]), "", "on, with no swap sent");
+  std::vector<Host> old = busy;
+  old[2].cpu[0].since = START + 301;  // host9's processor stopped arriving; its memory goes on
+  by = old;
+  sort_hosts(by, "cpu");
+  expect(order_of(by), "host10 host30 host9 host21 ", "by cpu, one whose cpu stopped after the ones with a figure");
+  expect(cpu_figure(old[2]) + " " + mem_figure(old[2]), "– 20%", "... no cpu figure, its memory's still");
   by = busy;
   sort_hosts(by, "name");
   expect(order_of(by), "host9 host10 host21 host30 ", "by name");

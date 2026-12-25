@@ -191,7 +191,9 @@ area charts and ACTIVE NOW's context chart, which our code draws:
   picture (`area_chart.h` `area_paint`): a frame copies it, and a chart fills in from the left by
   uncovering it. A chart drawn from the same data, size and colours keeps its picture.
 - A HOSTS machine that has sent nothing for 15 minutes (`reporting` false, docs/API.md) says "off"
-  in place of its CPU and memory figures and sorts after the others by either; every HOSTS chart
+  in place of its CPU and memory figures and sorts after the others by either; one measure that stopped
+  while its others go on shows "–", and sorts last by it, once its newest point is that old, or one
+  bucket old at a longer span (`host_view.h` `figure_since`), as the web page's; every HOSTS chart
   and swap line is blank between two points with a bucket missing between them, as the web page's.
 - HOSTS' show/hide buttons stay clear of the sort buttons beside them: with many hosts their
   padding shrinks, then their names end in "..." (`host_view.h` `host_button_fit`).
