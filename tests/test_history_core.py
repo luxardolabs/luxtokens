@@ -247,6 +247,27 @@ async def test_yesterday_is_live_until_it_settles(history: HistoryReader) -> Non
     assert h.totals(facts, period, {}).usd == 1.25
 
 
+async def test_a_day_that_has_just_settled_is_served_when_its_read_fails(
+    history: HistoryReader,
+) -> None:
+    yesterday = date(2026, 12, 2)
+    settles = h.day_start(TODAY) + h.SETTLE
+    history.cost = [cost(yesterday, 4.0, repo="a")]
+    svc = h.HistoryCoreService()
+    period = Period(first=yesterday, last=yesterday)
+    await svc.facts(period, settles - timedelta(minutes=1))
+    history.error = store_down()
+    # On every call while the store is down, not on the first alone.
+    for later in (timedelta(0), timedelta(minutes=5)):
+        facts = await svc.facts(period, settles + later)
+        assert facts.stale and h.totals(facts, period, {}).usd == 4.0
+    # It is still due: the first read that works brings what came late.
+    history.error = None
+    history.cost = [cost(yesterday, 4.5, repo="a")]
+    facts = await svc.facts(period, settles + timedelta(minutes=6))
+    assert not facts.stale and h.totals(facts, period, {}).usd == 4.5
+
+
 async def test_nothing_is_read_before_the_first_day_or_after_today(
     history: HistoryReader,
 ) -> None:

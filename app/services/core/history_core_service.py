@@ -561,6 +561,15 @@ class HistoryCoreService:
                 try:
                     read = await self._read(run_first, run_last)
                 except HistoryUnavailableError:
+                    # A day that has just settled is still held from its live read: kept, and
+                    # still due, as it has no settled read.
+                    self._settled.update(
+                        {
+                            d: self._live[d]
+                            for d in due
+                            if d in self._live and d not in self._settled
+                        }
+                    )
                     if not all(d in self._settled for d in due):
                         raise
                     stale = True
