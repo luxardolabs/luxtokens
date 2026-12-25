@@ -36,7 +36,10 @@ then:
           }
           HostsRead &read = hosts_read();
           // A span button moved while this was read: the read it queued for that span paints.
-          if (host_span(read.asked_span) != asked) return;
+          if (host_span(read.asked_span) != asked) {
+            read_times().drop("hosts");
+            return;
+          }
           read.hosts = std::move(fresh.hosts);
           read.dropped = fresh.dropped;
           read.span = fresh.span;

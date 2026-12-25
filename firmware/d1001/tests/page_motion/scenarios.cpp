@@ -96,6 +96,27 @@ static void go(int step_ms) {
 #include "go_after.inc"
   }
 }
+// The page's read (rotation_read.yaml): what it asks for.
+static bool device_disabled = false;
+static std::string asked;
+struct Source {
+  void execute(const std::string &source) {
+    asked += source + " ";
+    read_times().ask(source, millis());
+  }
+};
+static Source source_fetch;
+struct Paint {
+  void execute() { note("painted"); }
+};
+static Paint paint_breakdown;
+static std::string page_reads() {
+  asked.clear();
+  [&]() {
+#include "read.inc"
+  }();
+  return asked;
+}
 static int deliveries() {
   int was = luxtokens_net::delivered;
   [&]() {
@@ -129,6 +150,21 @@ int main() {
   expect(std::to_string(deliveries()), "0", "a flip of the clock's digits holds it too");
   clock_ms += 360;
   expect(std::to_string(deliveries()), "1", "... until it ends");
+
+  rotation().slots = rotation_slots("breakdown,now", "", "");
+  read_times() = ReadTimes();
+  breakdown_show("mcp");
+  expect(page_reads(), "breakdown:mcp ", "TODAY BY reads the split it shows");
+  expect(page_reads(), "", "... once, while that read is on its way");
+  rotation().index = 1;
+  read_times().ask("sessions", clock_ms);
+  expect(page_reads(), "overview ", "NOW asks only for the read not on its way");
+  // A disabled display reads nothing, and says of no split that it is being read.
+  rotation().index = 0;
+  breakdown_show("effort");
+  device_disabled = true;
+  expect(page_reads(), "", "disabled: no read");
+  expect(std::to_string(breakdown_read().loading), "0", "... and none said to be coming");
 
   if (failures) return 1;
   std::printf("page_motion: all passed\n");

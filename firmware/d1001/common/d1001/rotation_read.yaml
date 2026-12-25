@@ -1,17 +1,24 @@
 # Read what the page the rotation shows is made of (read_ahead.h page_sources, docs/API.md), whose
-# fetch scripts paint it; TODAY BY its shown split. Not while the device is disabled or unclaimed: it
-# shows no usage then.
+# fetch scripts paint it; TODAY BY its shown split. A read already on its way is not asked for again.
+# Not while the device is disabled or unclaimed: it shows no usage then, and no split says it is read.
 id: rotation_read
 mode: single
 then:
   - lambda: |-
       using namespace luxtokens_ui;
       Rotation &r = rotation();
-      if (r.slots.empty() || id(device_disabled)) return;
-      r.read_at = millis();
+      if (r.slots.empty()) return;
       const std::string &page = r.slots[r.index % r.slots.size()].page;
-      if (page == "breakdown") {
-        id(source_fetch).execute(split_source(breakdown_read().by));
+      if (id(device_disabled)) {
+        if (page == "breakdown" && breakdown_read().loading) {
+          breakdown_failed(breakdown_read().by);
+          id(paint_breakdown).execute();
+        }
         return;
       }
-      for (const std::string &source : page_sources(page)) id(source_fetch).execute(source);
+      r.read_at = millis();
+      std::vector<std::string> sources = page_sources(page);
+      if (page == "breakdown") sources = {split_source(breakdown_read().by)};
+      for (const std::string &source : sources) {
+        if (!read_times().waiting(source, millis())) id(source_fetch).execute(source);
+      }

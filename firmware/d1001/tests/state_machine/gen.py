@@ -26,7 +26,7 @@ L.add_multi_constructor("!", lambda l, s, n: None)
 doc = yaml.load(text, L)
 REAL = ["state_machine", "state_provision", "state_wifi_setup", "state_claiming", "state_operational",
         "config_refresh", "state_idle", "state_low_battery", "do_register"]
-STUB = ["do_fetch_config", "do_post_telemetry", "do_ota", "render_screen", "fetch_overview", "rotation_start"]
+STUB = ["do_fetch_config", "do_post_telemetry", "do_ota", "render_screen", "fetch_overview", "rotation_start", "paint_header"]
 scripts = {s["id"]: s for s in doc["script"]}
 out, comps = [], []
 n = 0

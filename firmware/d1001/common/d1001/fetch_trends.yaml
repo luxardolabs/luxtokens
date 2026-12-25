@@ -37,7 +37,10 @@ then:
           }
           TrendsRead &read = trends_read();
           // A button moved while this was read: the read it queued for the new choices paints.
-          if (trends_query(read) != query) return;
+          if (trends_query(read) != query) {
+            read_times().drop("trends");
+            return;
+          }
           fresh.range = read.range;
           fresh.measure = read.measure;
           fresh.group = read.group;

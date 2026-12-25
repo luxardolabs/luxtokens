@@ -129,6 +129,8 @@ int main() {
   breakdown_read().by = "user";
   expect_n(breakdown_step_due(25000, 8000, false), 1, "past user");
   expect(breakdown_read().by, "repo", "round to repo");
+  expect(breakdown_next(), "host", "the split to read ahead");
+  expect(breakdown_next(true), "", "held: none, as none comes up");
   // Held (a detail, a pop-up, the pause button): no step, and the held time is not owed.
   expect_n(breakdown_step_due(40000, 8000, true), 0, "held: no step");
   expect_n(breakdown_step_due(40001, 8000, false), 0, "let go: a whole step from now");

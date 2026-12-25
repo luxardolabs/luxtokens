@@ -95,6 +95,21 @@ int main() {
   r.slots.clear();
   expect(next(), "", "no pages");
 
+  // A read on its way is waited for, not asked again; one lost is.
+  t = ReadTimes();
+  t.ask("hosts", now);
+  expect_n(t.waiting("hosts", now + 59999), 1, "asked, no answer yet");
+  expect_n(t.waiting("hosts", now + 60000), 0, "a minute on: lost");
+  t.ask("hosts", now);
+  t.drop("hosts");
+  expect_n(t.waiting("hosts", now), 0, "answered for another span: asked again");
+  t.ask("hosts", now);
+  t.fail("hosts");
+  expect_n(t.waiting("hosts", now), 0, "failed: asked again");
+  t.ask("hosts", now);
+  t.answer("hosts", now);
+  expect_n(t.waiting("hosts", now), 0, "answered");
+
   // What a page may show without a read, and when it reads next.
   t = ReadTimes();
   expect_n(fresh(t.page_age("hosts", now), 60000), 0, "never read: not fresh");

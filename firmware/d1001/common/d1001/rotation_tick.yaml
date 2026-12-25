@@ -137,7 +137,8 @@ then:
       if (usage && !detail && !frame_window().running(millis()) && lv_display_get_inactive_time(nullptr) >= 1000 &&
           luxtokens_net::usage_idle() && !id(device_disabled) && !r.slots.empty()) {
         const Slot &s = r.slots[r.index % r.slots.size()];
-        const std::string ahead = ahead_source(r, read_times(), millis(), id(active_screen) == 17 ? breakdown_next() : "",
+        const std::string split = id(active_screen) == 17 ? breakdown_next(steps_held(r, detail)) : "";
+        const std::string ahead = ahead_source(r, read_times(), millis(), split,
                                                breakdown_step_ms(s.show > 0 ? s.show : r.rotate_seconds));
         if (!ahead.empty()) id(source_fetch).execute(ahead);
       }

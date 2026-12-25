@@ -247,6 +247,9 @@ static void stub_do_ota() {}
 static void stub_render_screen() { note("screen %d", active_screen); }
 static void stub_fetch_overview() { overviews++; luxtokens_net::busy_until = vt + 800; }
 static void stub_rotation_start() {}
+// OVERVIEW painted as the pages come back, before its own read.
+static int headers = 0;
+static void stub_paint_header() { headers++; }
 #include "gen_body.inc"
 // rotation_tick's backlight schedule.
 static void backlight_tick() {
@@ -347,7 +350,7 @@ int main(int argc, char **argv) {
   printf("     cycle starts=%zu, in the 299 s after claim/boot=%d, least gap=%.0f s, telemetry=%d, screen=%d%s\n", cycles.size(), first, gap, telemetries, active_screen,
          probes ? (" one-shot timers lost=" + std::to_string(probes - fired) + " ticks16=" + std::to_string(ticks16)).c_str() : "");
   // On the usage pages with the cycle running; a claim starts it once, and drops no timer due then.
-  bool alive = active_screen >= 12 && overviews > 5 && probes == fired;
+  bool alive = active_screen >= 12 && overviews > 5 && headers > 0 && probes == fired;
   if (s.rfind("claim", 0) == 0 || s.rfind("unclaimed", 0) == 0 || s.rfind("improv", 0) == 0) alive = alive && first == 1;
   if (s == "low_batt_flap" || s == "low_batt_stays") alive = active_screen == 11;  // unplugged and flat: the notice stays
   if (s.rfind("light_", 0) == 0) {

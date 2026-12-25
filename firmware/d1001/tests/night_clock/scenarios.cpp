@@ -68,7 +68,9 @@ struct Script {
 static Script entry_log, render_screen, fetch_overview, paint_clock, rotation_read;
 struct Source {
   int runs = 0;
-  template <typename T> void execute(T) { runs++; }
+  std::string asked;
+  void execute(const std::string &source) { runs++, asked += source + " "; }
+  void execute(int) { runs++; }
 };
 static Source source_fetch, breakdown_go;
 namespace luxtokens_net {
@@ -251,6 +253,17 @@ int main() {
   tap();
   run(1);
   expect(std::to_string(lit_pct), "20", "a dimmed night stays dim at a touch");
+
+  // TODAY BY by day reads its next split ahead; paused, no step comes, and none is read.
+  begin("breakdown,hosts", 12, NightMode::Dim, 20);
+  breakdown_step_start(millis());
+  rotation().paused = true;
+  source_fetch.asked.clear();
+  run(3);
+  expect(std::to_string(source_fetch.asked.find("breakdown:") == std::string::npos), "1", "paused: no split read ahead");
+  rotation().paused = false;
+  run(1);
+  expect(source_fetch.asked.substr(source_fetch.asked.size() - 15), "breakdown:host ", "let go: the next split");
 
   if (failures) return 1;
   std::printf("night_clock: all passed\n");

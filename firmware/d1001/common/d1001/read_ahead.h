@@ -30,22 +30,32 @@ inline std::vector<std::string> page_sources(const std::string &page) {
 
 // When each source last answered, and was last asked (millis).
 struct ReadTimes {
+  static const uint32_t ASKED_MS = 60000;
   struct Times {
-    bool answered = false, asked = false;
+    bool answered = false, asked = false, waiting = false;
     uint32_t answered_at = 0, asked_at = 0;
   };
   std::map<std::string, Times> of;
 
   void ask(const std::string &source, uint32_t now) {
-    of[source].asked = true;
+    of[source].asked = of[source].waiting = true;
     of[source].asked_at = now;
   }
   void answer(const std::string &source, uint32_t now) {
     of[source].answered = true;
     of[source].answered_at = now;
+    of[source].waiting = false;
   }
   // A read failed: what the page holds is marked stale, so it is read again when it shows.
-  void fail(const std::string &source) { of[source].answered = false; }
+  void fail(const std::string &source) { of[source].answered = of[source].waiting = false; }
+  // Its answer came for a choice (a range, a span) no longer shown, and was dropped.
+  void drop(const std::string &source) { of[source].waiting = false; }
+  // Whether a read of it is on its way, so a page that shows meanwhile waits for that one. Past
+  // ASKED_MS, longer than a read may take (usage_worker.h USAGE_DEADLINE_MS), it is asked again.
+  bool waiting(const std::string &source, uint32_t now) {
+    Times &t = of[source];
+    return t.waiting && age_ms(t.asked_at, now) < ASKED_MS;
+  }
 
   // How old a source's figures are (ms, rotation.h age_ms); UINT32_MAX when it has none.
   uint32_t age(const std::string &source, uint32_t now) {

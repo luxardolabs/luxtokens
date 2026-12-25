@@ -130,9 +130,10 @@ inline void breakdown_step_start(uint32_t now) {
   breakdown_stepper() = {true, now};
 }
 
-// The split after the one shown while the page steps, or "": the one to read ahead (read_ahead.h).
-inline std::string breakdown_next() {
-  if (!breakdown_stepper().on) return "";
+// The split after the one shown while the page steps, or "" when it does not (stopped by a tap, or
+// `held`, as breakdown_step_due): the one to read ahead (read_ahead.h).
+inline std::string breakdown_next(bool held = false) {
+  if (held || !breakdown_stepper().on) return "";
   return BREAKDOWN_DIMS[(breakdown_index(breakdown_dim(breakdown_read().by)) + 1) % 7];
 }
 

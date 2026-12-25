@@ -1494,8 +1494,10 @@ script:
       # Switch the LCD off the previous page (CLAIM / RECONNECTING / etc) the
       # moment we enter OPERATIONAL — fetch_and_render does its own repaint
       # later, but until that finishes the user would otherwise stare at the
-      # last onboarding page through the entire config/telemetry/OTA cycle.
+      # last onboarding page through the entire config/telemetry/OTA cycle. OVERVIEW is painted from
+      # what was last read: its own read comes at the end of the cycle.
       - script.execute: render_screen
+      - lambda: 'if (id(active_screen) == 12) id(paint_header).execute();'
       - wait_until:
           condition:
             lambda: 'return id(ntp).now().is_valid();'
