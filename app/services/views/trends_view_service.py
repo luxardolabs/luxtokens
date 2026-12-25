@@ -53,7 +53,6 @@ from app.services.core import history_core_service as history
 from app.services.core import token_figures_core_service as tokens
 from app.services.core.history_core_service import (
     HOURLY_REACH_DAYS,
-    HOURLY_TTL,
     HistoryUnavailableError,
 )
 from app.services.core.trends_core_service import (
@@ -249,6 +248,14 @@ def bar_columns(
     return columns
 
 
+def compare_label(previous: Period) -> str:
+    """What the figures are compared with, or why with nothing."""
+    if history.comparable(previous):
+        return f"vs {span_label(previous)}"
+    start = history.first_day()
+    return f"nothing to compare: the data starts {day_label(start)}, {start.year}"
+
+
 def _pulse(
     facts: HistoryFacts,
     filters: Mapping[HistoryDimension, tuple[str, ...]],
@@ -259,15 +266,15 @@ def _pulse(
     rows = pulse_periods(today)
     out = []
     for label, current, before in rows:
-        previous = (
-            None
-            if history.coverage(before) is Coverage.NONE
-            else history.totals(facts, before, filters)
-        )
+        compared = history.comparable(before)
+        previous = history.totals(facts, before, filters) if compared else None
         out.append(
             PulseRow(
                 label=label,
-                span=f"{span_label(current)} vs {span_label(before)}",
+                span=(
+                    f"{span_label(current)}{' ' if compared else ' · '}"
+                    f"{compare_label(before)}"
+                ),
                 figures=stats(history.totals(facts, current, filters), previous),
             )
         )
@@ -459,8 +466,9 @@ def _hours_note(grid: HourGrid | None) -> str:
 
 def _hours_held_at(grid: HourGrid | None, now: datetime) -> datetime | None:
     """When the hours shown were read, when they are an earlier read's because a new one failed."""
-    old = grid is not None and now - grid.read_at > HOURLY_TTL
-    return grid.read_at if grid is not None and old else None
+    if grid is None or not history.hours_overdue(grid, now):
+        return None
+    return grid.read_at
 
 
 # The tokens view's tables: one per dimension, in this order.
@@ -601,11 +609,15 @@ def _tokens_view(
                 rows=[
                     TokenTableRow(
                         value=row.value,
-                        filter_url=page_url(
-                            request,
-                            choice._replace(
-                                filters={**choice.filters, dimension: (row.value,)}
-                            ),
+                        filter_url=(
+                            page_url(
+                                request,
+                                choice._replace(
+                                    filters={**choice.filters, dimension: (row.value,)}
+                                ),
+                            )
+                            if history.filterable(row.value)
+                            else ""
                         ),
                         tokens=tokens.all_tokens(row.totals),
                         input_tokens=row.totals.input_tokens,
@@ -650,11 +662,10 @@ class TrendsViewService:
             )
         except HistoryUnavailableError:
             grid = None
-        previous_coverage = history.coverage(previous)
         previous_totals = (
-            None
-            if previous_coverage is Coverage.NONE
-            else history.totals(facts, previous, filters)
+            history.totals(facts, previous, filters)
+            if history.comparable(previous)
+            else None
         )
         totals = history.totals(facts, period, filters)
         points, series, values = chart_parts(facts, period, choice)
@@ -667,7 +678,7 @@ class TrendsViewService:
         )
         return TrendsView(
             period_label=span_label(period),
-            compare_label=f"vs {span_label(previous)}",
+            compare_label=compare_label(previous),
             coverage_note=coverage_note(history.coverage(period)),
             range_options=ranges,
             custom=custom_range(

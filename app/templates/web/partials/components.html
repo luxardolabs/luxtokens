@@ -98,7 +98,7 @@
 
 {% call section("playlist rows", "macros/playlists.html") %}
   <div class="flex flex-col gap-2">
-    {{ screen_row({"id": "overview", "label": "screen_row", "show_for": "", "seconds": 30}) }}
+    {{ screen_row({"id": "overview", "label": "screen_row", "show_for": "", "seconds": 30, "note": "note: a line under the row"}) }}
     {{ screen_picker([{"id": "spark", "label": "screen_picker"}]) }}
   </div>
 {% endcall %}

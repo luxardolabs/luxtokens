@@ -100,6 +100,11 @@ def post_status(url: str, header: str, timeout: float = 10) -> str:
         return f"no HTTP answer ({exc!r}): is {parts.hostname} luxtokens?"
     except OSError as exc:
         return f"unreachable ({exc}): is this machine on the LAN or the VPN?"
+    except ValueError:  # after OSError: a refused certificate is both
+        # Its text holds the header, token and all.
+        return (
+            "not sent: the header holds a character HTTP does not carry (a line break?)"
+        )
     finally:
         conn.close()
 
@@ -112,9 +117,11 @@ def probe(endpoint: str, header: str) -> dict[str, str]:
 
 
 def read_settings(path: Path) -> dict[str, object]:
-    if not path.exists():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(text)
     if not isinstance(data, dict):
         raise SystemExit(f"{path} is not a JSON object: fix it by hand first")
     return data
@@ -172,6 +179,12 @@ def read_token(token_file: str | None) -> str:
         token = getpass.getpass("luxtokens OTLP token: ").strip()
     if not token or any(c.isspace() for c in token):
         raise SystemExit("no token, or a token with whitespace in it: nothing changed")
+    if any(c in ",;%" for c in token):
+        raise SystemExit(
+            "a token with a comma, semicolon or percent sign in it: Claude Code reads its header "
+            "setting as a comma-separated, percent-decoded list, and would send another token. "
+            "Nothing changed"
+        )
     return token
 
 

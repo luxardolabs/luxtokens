@@ -43,6 +43,9 @@
 {% else %}
 {% call info_box(none, "information-circle", "neutral") %}USB needs Chrome or Edge on a computer, on this page's https address. A display already installed updates itself over WiFi: <a href="{{ firmware_page_url }}">Firmware</a> lists the builds.{% endcall %}
 
+{# What install-no-erase.js says when an install file did not download (the sign-in has ended). #}
+<p role="alert" class="note warn" data-install-refused hidden></p>
+
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
     <div class="lg:col-span-2">
     {% call(part) section_card("Install", "Put this server's firmware on a display", "arrow-down-tray") %}

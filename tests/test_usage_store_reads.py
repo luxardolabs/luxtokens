@@ -109,11 +109,33 @@ async def test_session_costs_keep_each_host_and_repo_combination(
         cost(_at(5), 0.25),
     )
     keys = ("session.id", "host.name", "vcs.repository.name", "_value")
-    assert [tuple(r[k] for k in keys) for r in await _read(core.Q_SESSION_COST)] == [
+    assert [
+        tuple(r[k] for k in keys)
+        for r in await _read(core.Q_SESSION_COST, since=_at(1))
+    ] == [
         ("s1", "host10", "luxpm", 2.5),
         ("s1", "host10", None, 1.0),
         ("s2", "host11", None, 9.0),
-        (None, None, None, 0.25),
+    ]
+
+
+async def test_an_active_sessions_cost_reaches_back_before_it_was_active(
+    db: AsyncSession,
+) -> None:
+    """`since` says which sessions are read, never how far back their cost is summed; each host
+    and repo comes with when the session last sent from there."""
+    await insert(
+        db,
+        cost(_at(1), 1.0, session="s1", host="host10"),
+        cost(_at(9), 2.0, session="s1", host="host11"),
+        cost(_at(2), 5.0, session="over", host="host10"),
+        cost(_at(9), 0.5, session=""),
+    )
+    rows = await _read(core.Q_SESSION_COST, since=_at(5))
+    keys = ("session.id", "host.name", "_value", "_time")
+    assert [tuple(r[k] for k in keys) for r in rows] == [
+        ("s1", "host10", 1.0, _at(1)),
+        ("s1", "host11", 2.0, _at(9)),
     ]
 
 
@@ -252,7 +274,7 @@ async def test_the_requests_are_the_newest_api_requests_with_their_attributes(
     )
 
 
-async def test_contexts_are_every_api_request_with_its_session(
+async def test_contexts_are_each_agents_latest_request(
     db: AsyncSession,
 ) -> None:
     await insert(
@@ -260,14 +282,49 @@ async def test_contexts_are_every_api_request_with_its_session(
         event(
             "api_request", _at(2), {"query_source": "repl_main_thread"}, session="s1"
         ),
+        event(
+            "api_request",
+            _at(3),
+            {
+                "query_source": "agent:x",
+                "agent_id": "a1",
+                "input_tokens": "7",
+                "model": "m" * 600,  # no name is this long
+                "tools": ["never read"] * 100,
+            },
+            session="s1",
+        ),
+        event(
+            "api_request",
+            _at(1),
+            {"query_source": "agent:x", "agent_id": "a1"},
+            session="s1",
+        ),
         event("api_request", _at(1), {"query_source": "agent:x"}, session=""),
-        event("api_request", START - timedelta(seconds=1), {}, session="s1"),
+        event("api_request", _at(4), {"query_source": "compact"}, session="s1"),
+        event(
+            "api_request",
+            START - timedelta(seconds=1),
+            {"query_source": "agent:y"},
+            session="s1",
+        ),
         event("user_prompt", _at(1), {}, session="s1"),
     )
     rows = await _read(core.Q_CONTEXTS)
-    assert [(r["_time"], r["session.id"], r["_value"]) for r in rows] == [
-        (_at(1), None, '{"query_source": "agent:x"}'),
-        (_at(2), "s1", '{"query_source": "repl_main_thread"}'),
+    assert [
+        (r["_time"], r["session.id"], json.loads(str(r["_value"]))) for r in rows
+    ] == [
+        (
+            _at(3),
+            "s1",
+            {
+                "query_source": "agent:x",
+                "agent_id": "a1",
+                "input_tokens": "7",
+                "model": "",
+            },
+        ),
+        (_at(2), "s1", {"query_source": "repl_main_thread"}),
     ]
 
 

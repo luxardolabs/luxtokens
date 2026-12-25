@@ -28,7 +28,7 @@ class SortHead(BaseModel):
 
 class BreakdownViewRow(BaseModel):
     """One row of the breakdowns table. `drill_url` filters the page to its value (and pair) and
-    splits by the next dimension; `change` is the percent change in spend against the period
+    splits by the next dimension (empty: it opens nothing); `change` is the percent change in spend against the period
     before (None: not comparable), `trend` whether that is good or bad; `spark` the points of its
     spend per day in a 100 x 24 box."""
 
@@ -87,7 +87,7 @@ class BreakdownsView(BaseModel):
 
 class ReportLine(BaseModel):
     """One of a report's largest repos, models or hosts (or busiest days): its name, the page it
-    opens (Trends over the month, filtered to it), its spend and its share of the month's."""
+    opens (Trends over the month, filtered to it; empty: none), its spend and its share of the month's."""
 
     label: str
     url: str

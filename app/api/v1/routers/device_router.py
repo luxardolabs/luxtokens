@@ -9,9 +9,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import Response
-from slowapi.util import get_remote_address
 
-from app.api.deps import CurrentDevice, DeviceServiceDep, RegistrationLimit
+from app.api.deps import (
+    CurrentDevice,
+    DeviceServiceDep,
+    RegistrationLimit,
+    client_network,
+)
 from app.schemas.device_schema import (
     ClaimCode,
     DeviceConfig,
@@ -52,7 +56,7 @@ async def register(
 ) -> DataResponse[DeviceRegistration]:
     """Register a device (or re-register it): its id, its key (shown once) and a claim code.
     Like every answer outside /static, it carries `Cache-Control: no-store`."""
-    return DataResponse(data=await devices.register(body, get_remote_address(request)))
+    return DataResponse(data=await devices.register(body, client_network(request)))
 
 
 @router.get(

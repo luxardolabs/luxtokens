@@ -132,6 +132,8 @@ class UsageSessions(UsageRead):
     context_start: datetime | None = None
     context_step_seconds: int = 60
     sessions: list[UsageSession]
+    # How many more sessions are active than `sessions` lists.
+    more: int = 0
 
 
 class InsightHook(BaseModel):
@@ -176,6 +178,11 @@ class InsightCount(BaseModel):
 
 # The most rows each list of the insights answer sends.
 INSIGHT_ROWS = 8
+# What an answer lists at most, so it fits the display that reads it: each of /today's tables;
+# the sessions, the subagents under all of them, and the agents with a strip.
+TODAY_ROWS = 18
+SESSION_ROWS = 32
+SESSION_AGENTS = 48
 
 
 class UsageInsights(UsageRead):

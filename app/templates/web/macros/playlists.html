@@ -13,7 +13,7 @@
 
 {# One screen of a playlist: its place, its name, how long it shows (blank: the playlist's
    default, which the empty box shows as `show_default`) and how often it refreshes its data,
-   with move and remove. A spare row (`enabled=false`) posts nothing until it is added. #}
+   with move and remove, and `note`, a line under it. A spare row (`enabled=false`) posts nothing until it is added. #}
 {% macro screen_row(row, enabled=true, show_default="until swiped") %}
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 bg-neutral-800/50 rounded-lg border border-solid border-neutral-700/50 px-2 py-1"
      data-screen="{{ row.id }}" data-label="{{ row.label }}" draggable="true">
@@ -28,6 +28,7 @@
         {{ button('', variant='icon-square-primary', icon_left='chevron-down', title='Move down', extra_attrs='data-down') }}
         {{ button('', variant='icon-square-danger', icon_left='x-mark', title='Remove from this playlist', extra_attrs='data-remove') }}
     </div>
+    {% if row.note %}<p class="basis-full m-0 pl-7 text-xs text-neutral-400">{{ row.note }}</p>{% endif %}
 </div>
 {% endmacro %}
 

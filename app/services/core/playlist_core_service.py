@@ -14,6 +14,7 @@ from app.services.core.device_core_service import (
     NAME_MAX,
     STANDARD_SCREENS_NAME,
     is_device_name,
+    known_pages,
     playlist_settings,
 )
 
@@ -38,7 +39,7 @@ def _checked_name(name: str) -> str:
     name = name.strip()
     if not is_device_name(name):
         raise ValueError(
-            f"a playlist name is 1 to {NAME_MAX} characters of text, not only spaces"
+            f"a playlist name is 1 to {NAME_MAX} characters of text, one of them visible"
         )
     if _as_drawn(name) == _as_drawn(STANDARD_SCREENS_NAME):
         raise ValueError(
@@ -83,10 +84,16 @@ class PlaylistCoreService:
         ]
 
     async def get(self, playlist_id: uuid.UUID) -> Playlist | None:
+        """A playlist as its page edits it: every stored screen, those this server cannot fill now
+        included, so saving the page keeps them. None when no playlist has this id."""
         playlist = await playlist_crud.get(self.db, playlist_id)
         if playlist is None:
             return None
-        return Playlist(id=playlist.id, settings=playlist_settings(playlist))
+        settings = playlist_settings(playlist)
+        pages = known_pages(playlist.pages) or settings.pages
+        return Playlist(
+            id=playlist.id, settings=settings.model_copy(update={"pages": pages})
+        )
 
     async def create(self, wanted: PlaylistSettings) -> uuid.UUID:
         """A new playlist; ValueError for a name a display could not show or one taken."""

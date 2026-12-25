@@ -15,9 +15,10 @@ import json
 import logging
 import re
 import secrets
+import unicodedata
 import uuid
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -220,14 +221,19 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 def first_to_go(waiting: list[WaitingDisplay], now: datetime) -> WaitingDisplay:
     """Which to drop when too many wait. The address holding the most loses one of its own: one
     that has stopped asking, the longest silent first, else its latest, so a sender who keeps many
-    asking never ends one that came before them."""
+    asking never ends one that came before them. Of several addresses holding as many, the one
+    whose latest came first loses it: a sender with an address for each of its displays ends its
+    own older ones before a display just switched on."""
     per_address = Counter(w.address for w in waiting)
     most = max(per_address.values())
     theirs = [w for w in waiting if per_address[w.address] == most]
     silent = [w for w in theirs if now - w.asked_at > STILL_ASKING]
     if silent:
         return min(silent, key=lambda w: w.asked_at)
-    return max(theirs, key=lambda w: w.since)
+    latest: dict[str | None, WaitingDisplay] = {}
+    for w in sorted(theirs, key=lambda w: w.since):
+        latest[w.address] = w
+    return min(latest.values(), key=lambda w: w.since)
 
 
 # A display's reports: the longest any page or command looks back.
@@ -267,14 +273,24 @@ NAME_MAX = 64
 # emoji sequences (👩‍💻, 🏳️‍🌈). Other format characters (zero-width spaces, bidi overrides) are
 # refused.
 NAME_FORMAT_CHARS = frozenset({"\u200d", "\ufe0f"})
+# Letters and symbols that Unicode draws as blank: the Hangul fillers, the empty braille cell and
+# the null note head.
+_BLANK_CHARS = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159")
+
+
+def _draws(char: str) -> bool:
+    """Whether the character shows something by itself: a letter, number, punctuation or symbol
+    that is not a blank one. A space, a joiner or a combining mark does not."""
+    return unicodedata.category(char)[0] in "LNPS" and char not in _BLANK_CHARS
 
 
 def is_device_name(name: str) -> bool:
-    """1 to NAME_MAX characters, not only spaces, and a line of text: printable, plain spaces,
-    and the joiners of emoji sequences."""
+    """Whether a display or a playlist can carry the name: 1 to NAME_MAX characters, at least one
+    of which draws something, and a line of text: printable, plain spaces, and the joiners of
+    emoji sequences."""
     return (
         1 <= len(name) <= NAME_MAX
-        and bool(name.strip())
+        and any(_draws(c) for c in name)
         and all(
             c == " " or c in NAME_FORMAT_CHARS or (c.isprintable() and not c.isspace())
             for c in name
@@ -368,16 +384,16 @@ def config_version(config: DeviceConfig) -> str:
 _PAGE_IDS = frozenset(p.value for p in DevicePage)
 
 
+def known_pages(stored: list[str]) -> list[DevicePage]:
+    """The stored pages the API knows, in order, each once."""
+    return [DevicePage(p) for p in dict.fromkeys(stored) if p in _PAGE_IDS]
+
+
 def _pages(stored: list[str]) -> list[DevicePage]:
     """The stored pages the API knows and this server can fill, in order, each once; the
     standard screens when none is left."""
     offered = offered_pages()
-    known = [
-        DevicePage(p)
-        for p in dict.fromkeys(stored)
-        if p in _PAGE_IDS and DevicePage(p) in offered
-    ]
-    return known or standard_pages()
+    return [p for p in known_pages(stored) if p in offered] or standard_pages()
 
 
 def _page_seconds(stored: object) -> dict[DevicePage, int]:
@@ -434,6 +450,9 @@ def playlist_settings(playlist: DevicePlaylist | None) -> PlaylistSettings:
         show_countdown=playlist.show_countdown,
     )
 
+
+# What a display's gear panel writes too (PanelSettings), by its column.
+PANEL_FIELDS = ("brightness_day", "brightness_night", "theme_pack", "theme_scheme")
 
 DEFAULT_BRIGHTNESS = Brightness(day=80, night=20, night_start_hour=22, night_end_hour=7)
 
@@ -622,9 +641,19 @@ class DeviceCoreService:
     async def _keyed(self, api_key: str) -> tuple[Device, bool, uuid.UUID | None]:
         """The device the key belongs to, locked, whether the key is a pending one, and which
         waiting key it is when a newer registration came after it. The device's own key marks it
-        seen; a pending key is not yet the device's."""
+        seen; a pending key is not yet the device's.
+
+        A claim moves a waiting key onto its device's row, so one that commits during the lookup
+        can leave the key in neither place it looked: a key not found is looked up once more."""
         if not is_well_formed_key(api_key):
             raise DeviceKeyError
+        try:
+            return await self._find_key(api_key)
+        except DeviceKeyError:
+            return await self._find_key(api_key)
+
+    async def _find_key(self, api_key: str) -> tuple[Device, bool, uuid.UUID | None]:
+        """One lookup of the key (_keyed): on the devices' rows, then among the waiting keys."""
         digest = hash_key(api_key)
         # Locked for the rest of the request: whether this is the device's key or its pending
         # one cannot change under it (a claim committing meanwhile is waited for, then seen).
@@ -1051,14 +1080,19 @@ class DeviceCoreService:
         )
 
     async def update_settings(
-        self, device_id: uuid.UUID, wanted: DeviceSettings
+        self,
+        device_id: uuid.UUID,
+        wanted: DeviceSettings,
+        unchanged: Collection[str] = (),
     ) -> bool:
-        """Store an admin's settings; the display reads them at its next config call. False
-        when no device has this id; ValueError for a name the config answer could not carry,
-        a theme pack the stylesheet does not have, or a playlist that is not there."""
+        """Store an admin's settings; the display reads them at its next config call. `unchanged`
+        names the PANEL_FIELDS the admin left as the page showed them: each keeps its stored
+        value, which the display's gear panel may have set since. False when no device has this
+        id; ValueError for a name the config answer could not carry, a theme pack the stylesheet
+        does not have, or a playlist that is not there."""
         if wanted.name is not None and not is_device_name(wanted.name):
             raise ValueError(
-                f"a device name is 1 to {NAME_MAX} characters of text, not only spaces"
+                f"a device name is 1 to {NAME_MAX} characters of text, one of them visible"
             )
         if wanted.theme.pack not in theme_packs():
             raise ValueError(f"no theme pack is named {wanted.theme.pack!r}")
@@ -1071,12 +1105,16 @@ class DeviceCoreService:
             return False
         device.name = wanted.name
         device.playlist_id = wanted.playlist_id
-        device.brightness_day = wanted.brightness.day
-        device.brightness_night = wanted.brightness.night
+        if "brightness_day" not in unchanged:
+            device.brightness_day = wanted.brightness.day
+        if "brightness_night" not in unchanged:
+            device.brightness_night = wanted.brightness.night
         device.night_start_hour = wanted.brightness.night_start_hour
         device.night_end_hour = wanted.brightness.night_end_hour
-        device.theme_pack = wanted.theme.pack
-        device.theme_scheme = wanted.theme.scheme
+        if "theme_pack" not in unchanged:
+            device.theme_pack = wanted.theme.pack
+        if "theme_scheme" not in unchanged:
+            device.theme_scheme = wanted.theme.scheme
         device.auto_update = wanted.auto_update
         device.time_format = wanted.time_format
         device.night_mode = wanted.night_mode
@@ -1188,7 +1226,7 @@ class DeviceCoreService:
         not carry (see is_device_name)."""
         if name is not None and not is_device_name(name):
             raise ValueError(
-                f"a device name is 1 to {NAME_MAX} characters of text, not only spaces"
+                f"a device name is 1 to {NAME_MAX} characters of text, one of them visible"
             )
         if not is_claim_code(claim_code):
             return None

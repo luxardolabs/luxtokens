@@ -21,7 +21,7 @@ The same alerts as on [Today](today.md#needs-a-look), over the range you chose. 
 
 ## Context
 
-How full each agent's context was over time. A drop is a compaction. Over a day, subagents are drawn too; over a week or a month, only main agents.
+How full each agent's context was over time. A drop is a compaction. Over a day, subagents are drawn too; over a week or a month, only main agents. It draws at most 100 agents, those seen last.
 
 **Compactions** lists the latest 25: when, where, whether you or Claude Code started it, and how many tokens it freed.
 
@@ -33,6 +33,8 @@ How full each agent's context was over time. A drop is a compaction. Over a day,
 | tools     | runs, failures, total, typical and slow time                                   |
 | speed     | per model, how long until it starts answering and until it finishes            |
 | subagents | runs, average tokens, typical and slow time per agent type                     |
+
+Each table shows the 12 with the most, and any hook or tool an alert names.
 
 An event waits for its hooks before the agent goes on, so a slow hook on a frequent event holds up everything.
 

@@ -307,18 +307,33 @@ def _instant(nanos: int) -> datetime | None:
     return _EPOCH + timedelta(microseconds=nanos // 1000) if nanos > 0 else None
 
 
-def cut(text: str) -> str:
-    """`text` kept to TAG_MAX_BYTES of UTF-8, at a character's edge."""
-    if len(text) * 4 <= TAG_MAX_BYTES:
+def cut(text: str, limit: int = TAG_MAX_BYTES) -> str:
+    """`text` kept to `limit` bytes of UTF-8, at a character's edge."""
+    if len(text) * 4 <= limit:
         return text
-    return text.encode()[:TAG_MAX_BYTES].decode(errors="ignore")
+    return text.encode()[:limit].decode(errors="ignore")
+
+
+def metric_name(name: str) -> str:
+    """A metric's name as its rows hold it: within TAG_MAX_BYTES as sent, a longer one cut, with
+    the md5 of the whole after it, so two long names that start alike stay two."""
+    name = clean(name)
+    if cut(name) == name:
+        return name
+    digest = hashlib.md5(name.encode(), usedforsecurity=False).hexdigest()
+    return f"{cut(name, TAG_MAX_BYTES - len(digest) - 1)}~{digest}"
 
 
 def cut_tags(attrs: dict[str, AttributeValue]) -> dict[str, AttributeValue]:
-    """The attributes as stored: each text tag kept to TAG_MAX_BYTES, the rest whole."""
-    return {
-        k: cut(v) if k in TAGS and isinstance(v, str) else v for k, v in attrs.items()
-    }
+    """The attributes as stored: each tag kept to TAG_MAX_BYTES (an array or key-value list as
+    its JSON text, the label the reads show), the rest whole."""
+    return {k: _cut_tag(v) if k in TAGS else v for k, v in attrs.items()}
+
+
+def _cut_tag(value: AttributeValue) -> AttributeValue:
+    if isinstance(value, (list, dict)):
+        return cut(json.dumps(value, ensure_ascii=False))
+    return cut(value) if isinstance(value, str) else value
 
 
 def _text_size(attrs: dict[str, AttributeValue]) -> int:
@@ -337,8 +352,10 @@ class _Budget:
         if self.entries > MAX_ENTRIES:
             raise OtlpDecodeError(f"the export carries more than {MAX_ENTRIES} entries")
 
-    def row(self, resource_size: int, own: dict[str, AttributeValue]) -> None:
-        self.text += resource_size + _text_size(own)
+    def row(self, shared_size: int, own: dict[str, AttributeValue]) -> None:
+        """One more row: what it shares with its neighbours (each row holds a copy) and its own
+        attributes."""
+        self.text += shared_size + _text_size(own)
         if self.text > MAX_ROW_TEXT:
             raise OtlpDecodeError(
                 f"the export's rows would hold more than {MAX_ROW_TEXT} bytes of attributes"
@@ -401,6 +418,9 @@ def decode_metrics(
                     reasons.append(SHAPE_REJECTED)
                     continue
                 budget.enter(points)
+                # Every point's row holds a copy of both: bounded once, counted per row.
+                name, unit = metric_name(metric.name), cut(clean(metric.unit))
+                shared_size = resource_size + len(name) + len(unit)
                 for point in points:
                     refused = _point_refused(point, span)
                     if refused is not None:
@@ -408,10 +428,8 @@ def decode_metrics(
                         reasons.append(refused)
                         continue
                     own = attributes(point.attributes)
-                    budget.row(resource_size, own)
-                    record = _metric_record(
-                        metric.name, metric.unit, {**resource, **own}, point
-                    )
+                    budget.row(shared_size, own)
+                    record = _metric_record(name, unit, {**resource, **own}, point)
                     if record is not None:
                         records.append(record)
     return DecodedExport(records=records, rejected=rejected, reason=_reason(reasons))
@@ -470,15 +488,13 @@ def metric_point(
     value: float,
     attrs: dict[str, AttributeValue],
 ) -> MetricPointRecord:
-    """One data point's row: its columns read from its attributes, its series key from its name
-    and every attribute as sent, so two long values that are cut alike stay two series."""
-    name, unit = clean(name), clean(unit)
-    key = series_key(name, attrs)
-    attrs = cut_tags(attrs)
+    """One data point's row: its name (as metric_name gives it) and unit, its columns read from
+    its attributes, its series key from its name and every attribute as sent, so two long values
+    that are cut alike stay two series."""
     return MetricPointRecord(
         time=time,
         start_time=start_time,
-        name=cut(name),
+        name=name,
         unit=unit or None,
         value=value,
         session_id=_text(attrs, SESSION_ID),
@@ -486,8 +502,8 @@ def metric_point(
         repository=_text(attrs, REPOSITORY),
         model=_text(attrs, MODEL),
         type=_text(attrs, TYPE),
-        attributes=attrs,
-        series_key=key,
+        attributes=cut_tags(attrs),
+        series_key=series_key(name, attrs),
     )
 
 
@@ -534,8 +550,6 @@ def event(
     """One event's row: named by its `event.name` attribute (its body when it has none), its
     series key from its name, body and every attribute as sent (see metric_point)."""
     name = _sent(attrs, EVENT_NAME) or body or "(none)"
-    key = series_key(name, body, attrs)
-    attrs = cut_tags(attrs)
     return EventRecord(
         time=time,
         name=cut(name),
@@ -544,8 +558,8 @@ def event(
         repository=_text(attrs, REPOSITORY),
         model=_text(attrs, MODEL),
         body=body,
-        attributes=attrs,
-        series_key=key,
+        attributes=cut_tags(attrs),
+        series_key=series_key(name, body, attrs),
     )
 
 

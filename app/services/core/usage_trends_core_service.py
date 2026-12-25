@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from datetime import date, datetime
 
 from app.models.enum_model import (
-    Coverage,
     HistoryDimension,
     TrendGroup,
     TrendMeasure,
@@ -68,7 +67,7 @@ def _card(value: float | None, before: float | None) -> TrendCard:
 
 
 def period_cards(now: PeriodTotals, previous: PeriodTotals | None) -> TrendCards:
-    """Each total against the period before (previous null when that period has no data)."""
+    """Each total against the period before (previous null unless the data covers all of that period)."""
     out: dict[str, TrendCard] = {}
     for name, field in CARD_FIELDS.items():
         value = figure(now.totals, field)
@@ -107,17 +106,15 @@ def _compared(
     filters: Mapping[HistoryDimension, tuple[str, ...]],
 ) -> TrendCards:
     previous = (
-        None
-        if history.coverage(before) is Coverage.NONE
-        else period_totals(facts, before, filters)
+        period_totals(facts, before, filters) if history.comparable(before) else None
     )
     return period_cards(period_totals(facts, period, filters), previous)
 
 
 # Answers computed from one state of the history (HistoryFacts.version), kept until the history
 # reads the store again (today's figures at most once a LIVE_TTL): a repeat read of the same
-# choice is the same answer, with only its read time and run rate, which run on the clock,
-# brought up to date.
+# choice is the same answer, with only its read time, its stale mark and its run rate, which run
+# on the clock, brought up to date.
 _HELD: dict[tuple[object, ...], tuple[UsageTrends, float | None]] = {}
 HELD_ANSWERS = 64
 
@@ -169,9 +166,15 @@ class UsageTrendsCoreService:
                     del _HELD[next(iter(_HELD))]
                 _HELD[key] = held
         answer, month_usd = held
+        old_hours = grid is not None and history.hours_overdue(grid, now)
         return answer.model_copy(
             update={
-                "read_at": facts.read_at,
+                "stale": facts.stale or old_hours,
+                "read_at": (
+                    min(facts.read_at, grid.read_at)
+                    if grid is not None and old_hours
+                    else facts.read_at
+                ),
                 # The month's spend so far carried to its end, whatever the range.
                 "run_rate": history.month_run_rate(month_usd, now),
             }

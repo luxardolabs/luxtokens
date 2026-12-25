@@ -32,6 +32,11 @@ from app.services.views.admin_view_service import (
 )
 
 NO_SCREEN_ERROR = "Add at least one screen"
+# On the row of a stored screen this server cannot fill (offered_pages).
+KEPT_NOTE = (
+    "Kept in the playlist, but not shown: this server has no InfluxDB to read hosts from "
+    "(INFLUX__URL, METRIC_HOSTS)."
+)
 NAME_REQUIRED = "Name: give the playlist a name"
 # What a playlist's page says after each change (?done=…).
 DONE_NOTICES = {
@@ -62,6 +67,17 @@ def _posted_pages(form: FormData) -> list[DevicePage]:
             if k == "page" and isinstance(v, str) and v in known
         )
     )
+
+
+def _row(page: DevicePage, show_for: int | str, seconds: int | str) -> dict[str, Any]:
+    """One screen's row, with a note when this server cannot fill the screen now."""
+    return {
+        "id": page.value,
+        "label": PAGE_LABELS[page],
+        "show_for": show_for,
+        "seconds": seconds,
+        "note": None if page in offered_pages() else KEPT_NOTE,
+    }
 
 
 def show_default_label(rotate_seconds: int | str) -> str:
@@ -187,12 +203,11 @@ class PlaylistViewService:
     def _rows(wanted: PlaylistSettings) -> list[dict[str, Any]]:
         """A stored playlist's screens as the page's rows."""
         return [
-            {
-                "id": page.value,
-                "label": PAGE_LABELS[page],
-                "show_for": wanted.page_show_seconds.get(page, ""),
-                "seconds": wanted.page_seconds.get(page, DEFAULT_PAGE_SECONDS[page]),
-            }
+            _row(
+                page,
+                wanted.page_show_seconds.get(page, ""),
+                wanted.page_seconds.get(page, DEFAULT_PAGE_SECONDS[page]),
+            )
             for page in wanted.pages
         ]
 
@@ -210,12 +225,7 @@ class PlaylistViewService:
         rows = shown_as.rows
         shown = {row["id"] for row in rows}
         spare = [
-            {
-                "id": page.value,
-                "label": PAGE_LABELS[page],
-                "show_for": "",
-                "seconds": DEFAULT_PAGE_SECONDS[page],
-            }
+            _row(page, "", DEFAULT_PAGE_SECONDS[page])
             for page in offered_pages()
             if page.value not in shown
         ]
@@ -279,12 +289,11 @@ class PlaylistViewService:
         the default show time, and each row in the order sent with the values typed."""
         fields = _fields(form)
         rows = [
-            {
-                "id": page.value,
-                "label": PAGE_LABELS[page],
-                "show_for": fields.get(f"show_for_{page.value}", ""),
-                "seconds": fields.get(f"seconds_{page.value}", ""),
-            }
+            _row(
+                page,
+                fields.get(f"show_for_{page.value}", ""),
+                fields.get(f"seconds_{page.value}", ""),
+            )
             for page in _posted_pages(form)
         ]
         typed = _Shown(

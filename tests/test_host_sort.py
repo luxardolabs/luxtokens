@@ -120,6 +120,8 @@ def _seed_hosts(reader: FakeReader) -> None:
             "_value": value,
         }
 
+    # The page reads at the real time, and these hosts are on: they sent this just now.
+    at = core.utc_now()
     reader.answer(
         core.Q_HOST_CPU,
         [
@@ -135,13 +137,9 @@ def _seed_hosts(reader: FakeReader) -> None:
             row("host30", "mem", "used_percent", 5.0),
         ],
     )
-    # The page reads at the real time, and these hosts are on: they sent this just now.
     reader.answer(
         core.Q_HOST_NOW,
-        [
-            {**row(host, "system", "n_cpus", 8.0), "_time": core.utc_now()}
-            for host in ("host10", "host30", "host21")
-        ],
+        [row(host, "system", "n_cpus", 8.0) for host in ("host10", "host30", "host21")],
     )
 
 

@@ -53,7 +53,8 @@ SPANS: dict[InsightRange, timedelta] = {
 }
 # Windows per range for the context series: 8 minutes over a day, 56 over a week, 4 h over 30 days.
 SERIES_POINTS = 180
-COMPACTIONS_SHOWN = 25
+# The newest compactions a range reads: each a dot on its chart.
+COMPACTIONS_READ = 500
 # Today's chart: the active agents over the last hour, a point a minute.
 LIVE_SPAN = timedelta(hours=1)
 LIVE_EVERY = timedelta(minutes=1)
@@ -67,7 +68,7 @@ SUBAGENT_DONE = usage_crud.SUBAGENT_DONE
 MAX_MS = 10**9
 SKILL = "skill_activated"
 PROMPT = "user_prompt"
-MCP = "mcp_server_connection"
+MCP = usage_crud.MCP_CONNECTION
 DAILY_NAMES = (
     HOOK_DONE,
     TOOL_RESULT,
@@ -123,7 +124,7 @@ def _contexts_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
 
 def _compactions_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
     return usage_crud.compactions(
-        db, p.time("start"), p.time("stop"), COMPACTIONS_SHOWN, max_count=MAX_COUNT
+        db, p.time("start"), p.time("stop"), COMPACTIONS_READ, max_count=MAX_COUNT
     )
 
 
@@ -169,6 +170,12 @@ TODAY_HOOK_REPOS = Q_HOOK_REPOS._replace(history=False)
 def _text(row: Row, key: str) -> str:
     value = row.get(key)
     return value if isinstance(value, str) and value else NONE_LABEL
+
+
+def _named(row: Row, key: str, known: str) -> str:
+    """The row's value when it names one, else `known`."""
+    value = _text(row, key)
+    return known if value == NONE_LABEL else value
 
 
 def _count(row: Row, key: str) -> int:
@@ -220,7 +227,8 @@ def _when(row: Row) -> datetime:
 
 def series(rows: list[Row]) -> list[AgentSeries]:
     """One series per agent (session and thread), its points in time order; mains first, then
-    by session and label. A window with no number for the tokens is left out."""
+    by session and label. An agent's model, host and repo are the latest its windows name. A
+    window with no number for the tokens is left out."""
     found: dict[tuple[str, str], AgentSeries] = {}
     for r in rows:
         tokens = r.get("_value")
@@ -242,6 +250,10 @@ def series(rows: list[Row]) -> list[AgentSeries]:
                 points=[],
             )
             found[key] = agent
+        else:
+            agent.model = _named(r, "model", agent.model)
+            agent.host = _named(r, "host.name", agent.host)
+            agent.repo = _named(r, "vcs.repository.name", agent.repo)
         if isinstance(tokens, int) and tokens >= 0:
             agent.points.append(ContextPoint(at=_when(r), tokens=tokens))
     shown = [a for a in found.values() if a.points]
@@ -352,7 +364,7 @@ def tools(rows: list[Row], timed: Timings | None = None) -> list[ToolUse]:
             p50_ms=_ms_or_none(t := timed.get((TOOL_RESULT, tool)), "p50"),
             p90_ms=_ms_or_none(t, "p90"),
             slowest_ms=_figure(r, "duration_ms_max") or None,
-            last_run=_time_or_none(t, "last"),
+            last_failed=_time_or_none(t, "last_failed"),
         )
         for tool, r in _grouped(rows, TOOL_RESULT, _item).items()
     ]
@@ -392,11 +404,24 @@ def subagents(rows: list[Row], timed: Timings | None = None) -> list[SubagentUse
     return sorted(lines, key=lambda s: -s.runs)
 
 
-def tallies(rows: list[Row], name: str, *, named_only: bool = False) -> list[Tally]:
-    """How often each item of event `name` happened and failed, the most first. With
-    `named_only`, events with no item (a plain prompt, not a slash command) are left out."""
+def tallies(
+    rows: list[Row],
+    name: str,
+    timed: Timings | None = None,
+    *,
+    named_only: bool = False,
+) -> list[Tally]:
+    """How often each item of event `name` happened and failed (and, with `timed`, when it last
+    failed), the most first. With `named_only`, events with no item (a plain prompt, not a slash
+    command) are left out."""
+    timed = timed or {}
     lines = [
-        Tally(item=item, count=_count(r, "n"), failures=_count(r, "failures"))
+        Tally(
+            item=item,
+            count=_count(r, "n"),
+            failures=_count(r, "failures"),
+            last_failed=_time_or_none(timed.get((name, item)), "last_failed"),
+        )
         for item, r in _grouped(rows, name, _item).items()
         if not (named_only and item == NONE_LABEL)
     ]
@@ -404,9 +429,10 @@ def tallies(rows: list[Row], name: str, *, named_only: bool = False) -> list[Tal
 
 
 def _http_status(value: object) -> int | None:
-    """An HTTP status as Claude Code reported it (a number, or its digits); None otherwise."""
+    """An HTTP status as Claude Code reported it (a number, or its digits, 0 to 9 alone); None
+    otherwise."""
     text = str(value) if isinstance(value, int | str) else ""
-    return int(text) if text.isdigit() and len(text) == 3 else None
+    return int(text) if len(text) == 3 and text.isascii() and text.isdigit() else None
 
 
 def errors(rows: list[Row]) -> list[ErrorLine]:
@@ -430,13 +456,6 @@ def errors(rows: list[Row]) -> list[ErrorLine]:
     return sorted(out, key=lambda e: (-e.count, e.kind.value, e.message))
 
 
-def tool_last_run(checks: TodayChecks | None, tool: str) -> datetime | None:
-    """When a tool last ran today; None where unread."""
-    return _time_or_none(
-        None if checks is None else checks.timed.get((TOOL_RESULT, tool)), "last"
-    )
-
-
 def tool_times(
     checks: TodayChecks | None, tool: str
 ) -> tuple[float | None, float | None]:
@@ -455,9 +474,14 @@ _timings_held: dict[InsightRange, tuple[datetime, Timings]] = {}
 
 
 async def _range_timings(span: InsightRange, start: datetime, now: datetime) -> Timings:
-    """The percentiles over `span` ending at `now`, held TIMINGS_TTL per range."""
+    """The percentiles over `span` ending at `now`, held TIMINGS_TTL per range; today's never
+    past its own midnight."""
     held = _timings_held.get(span)
-    if held is not None and timedelta(0) <= now - held[0] < TIMINGS_TTL:
+    if (
+        held is not None
+        and timedelta(0) <= now - held[0] < TIMINGS_TTL
+        and (span is not InsightRange.TODAY or today(held[0]) == today(now))
+    ):
         return held[1]
     timed = timings(
         await store.query(
@@ -500,8 +524,9 @@ class InsightsCoreService:
         checks = TodayChecks(
             read_at=now,
             hooks=hooks(day_rows, timed, repo_rows),
+            tools=tools(day_rows, timed),
             timed=timed,
-            mcp=tallies(day_rows, MCP),
+            mcp=tallies(day_rows, MCP, timed),
             errors=errors(error_rows),
         )
         _today_held[:] = [checks]
@@ -550,7 +575,7 @@ class InsightsCoreService:
             subagents=subagents(day_rows, timed),
             skills=tallies(day_rows, SKILL),
             compaction_kinds=tallies(day_rows, usage_crud.COMPACTION),
-            mcp=tallies(day_rows, MCP),
+            mcp=tallies(day_rows, MCP, timed),
             errors=errors(error_rows),
         )
 
@@ -592,7 +617,7 @@ class InsightsCoreService:
             subagents=subagents(day_rows, timed),
             compaction_kinds=tallies(day_rows, usage_crud.COMPACTION),
             permissions=tallies(day_rows, TOOL_DECISION),
-            mcp=tallies(day_rows, MCP),
+            mcp=tallies(day_rows, MCP, timed),
             skills=tallies(day_rows, SKILL),
             commands=tallies(day_rows, PROMPT, named_only=True),
             errors=errors(error_rows),

@@ -5,6 +5,7 @@ reshapes it into raw values; the sessions read adds the active agents' context o
 hour, read as web Today reads it (InsightsCoreService.live_series).
 """
 
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -23,6 +24,9 @@ from app.schemas.usage_api_schema import (
     CONTEXT_POINTS,
     CONTEXT_POINTS_MAX,
     INSIGHT_ROWS,
+    SESSION_AGENTS,
+    SESSION_ROWS,
+    TODAY_ROWS,
     AgentStrip,
     Band,
     CacheFigures,
@@ -51,6 +55,7 @@ from app.schemas.usage_api_schema import (
 )
 from app.schemas.usage_schema import (
     NONE_LABEL,
+    AgentContext,
     CacheRow,
     HostMetrics,
     MetricPoint,
@@ -58,12 +63,17 @@ from app.schemas.usage_schema import (
     UsageSnapshot,
 )
 from app.services.core import thresholds_core_service as thresholds
-from app.services.core.insights_core_service import LIVE_EVERY, InsightsCoreService
+from app.services.core.insights_core_service import (
+    LIVE_EVERY,
+    InsightsCoreService,
+    InsightsUnavailableError,
+)
 from app.services.core.usage_core_service import (
     MAX_COUNT,
     MAX_USD,
     SPARK_EVERY,
     bounded_sum,
+    fresh_since,
     usage_core_service,
     windows_for,
 )
@@ -104,7 +114,7 @@ def strips(
     """The agents of `sessions` (in that order) with a request in the strips' hour: each
     session's main agent first, then its subagents whose latest request is newest,
     CONTEXT_AGENTS_MAX a session; every main agent before any subagent, until the answer holds
-    CONTEXT_POINTS_MAX points."""
+    SESSION_AGENTS agents or CONTEXT_POINTS_MAX points."""
     order = {sid: i for i, sid in enumerate(sessions)}
     ranked = sorted(
         (a for a in series if a.session_id in order),
@@ -115,25 +125,26 @@ def strips(
         ),
     )
     found: dict[str, list[AgentStrip]] = {}
-    sent = 0
+    sent = drawn = 0
     for agent in ranked:
         points = _minutes(agent, start)
         kept = found.setdefault(agent.session_id, [])
         if not points or len(kept) >= CONTEXT_AGENTS_MAX:
             continue
-        if sent + len(points) > CONTEXT_POINTS_MAX:
+        if drawn >= SESSION_AGENTS or sent + len(points) > CONTEXT_POINTS_MAX:
             break
         kept.append(
             AgentStrip(
-                label=agent.label,
+                label=_name(agent.label),
                 main=agent.main,
-                model=agent.model
+                model=_name(agent.model)
                 if agent.model and agent.model != NONE_LABEL
                 else None,
                 points=points,
             )
         )
         sent += len(points)
+        drawn += 1
     return {sid: kept for sid, kept in found.items() if kept}
 
 
@@ -146,12 +157,25 @@ async def _snapshot(
 
 # The families a display's chart gets: the largest, with any more as one (it takes 16 KB).
 SPARK_FAMILIES = 5
-# A name in an answer is cut to this many characters: a display holds an answer of 16 to 128 KB.
+# A name in an answer is cut to this many characters, and to NAME_BYTES as the answer writes it
+# (JSON, a control character six bytes): a display holds an answer of 16 to 128 KB.
 NAME_SHOWN = 80
+NAME_BYTES = 120
+# An alert's line, cut the same way.
+LINE_SHOWN = 160
+LINE_BYTES = 240
+# The failing tools an answer's alerts name, so that with the rest they are the eight lines a
+# display keeps (insights_view.h, INSIGHT_ALERTS_MAX).
+TOOLS_NAMED = 3
 
 
-def _name(name: str) -> str:
-    return name if len(name) <= NAME_SHOWN else name[: NAME_SHOWN - 1] + "…"
+def _name(name: str, shown: int = NAME_SHOWN, written: int = NAME_BYTES) -> str:
+    size = 0
+    for i, char in enumerate(name):
+        size += len(json.dumps(char, ensure_ascii=False).encode()) - 2
+        if i >= shown or size > written:
+            return name[: i - 1] + "…"
+    return name
 
 
 def _spark(points: list[SparkPoint]) -> Spark:
@@ -275,29 +299,46 @@ class UsageApiCoreService:
             windows=windows_for(snap.read_at, ZoneInfo(settings.default_timezone)),
             tokens=snap.tokens,
             activity=snap.activity,
-            share=snap.share,
+            share=[
+                s.model_copy(update={"source": _name(s.source)}) for s in snap.share
+            ],
             spark=_spark(snap.spark),
         )
 
     @staticmethod
     async def sessions() -> UsageSessions:
         snap, stale = await _snapshot()
+        active = snap.active[:SESSION_ROWS]
         live = await InsightsCoreService.live_series(
-            {s.session_id for s in snap.active}, snap.read_at
+            {s.session_id for s in active}, snap.read_at
         )
         start = context_start(snap.read_at)
         by_session = (
-            {}
-            if live is None
-            else strips(live, start, [s.session_id for s in snap.active])
+            {} if live is None else strips(live, start, [s.session_id for s in active])
         )
+        # The subagents seen last, over every session listed.
+        newest = sorted((a.at for s in active for a in s.subagents), reverse=True)
+        since = newest[SESSION_AGENTS - 1] if len(newest) >= SESSION_AGENTS else None
+        left = SESSION_AGENTS
+
+        def listed(agents: list[AgentContext]) -> list[SessionAgent]:
+            nonlocal left
+            kept = [a for a in agents if since is None or a.at >= since][:left]
+            left -= len(kept)
+            return [
+                SessionAgent(
+                    label=_name(a.label), model=_name(a.model), tokens=a.tokens, at=a.at
+                )
+                for a in kept
+            ]
+
         return UsageSessions(
             read_at=snap.read_at,
             stale=stale,
             context_start=None if live is None else start,
             sessions=[
                 UsageSession(
-                    session_id=s.session_id,
+                    session_id=_name(s.session_id),
                     host=_name(s.host),
                     repo=_name(s.repo),
                     model=_name(s.model) if s.model else s.model,
@@ -305,25 +346,22 @@ class UsageApiCoreService:
                     last_seen=s.last_seen,
                     context_tokens=s.context_tokens,
                     hook_ms=s.hook_ms,
-                    subagents=[
-                        SessionAgent(
-                            label=_name(a.label),
-                            model=a.model,
-                            tokens=a.tokens,
-                            at=a.at,
-                        )
-                        for a in s.subagents
-                    ],
+                    subagents=listed(s.subagents),
                     context=by_session.get(s.session_id, []),
                 )
-                for s in snap.active
+                for s in active
             ],
+            more=snap.active_more + len(snap.active) - len(active),
         )
 
     @staticmethod
     async def insights(now: datetime) -> UsageInsights:
-        """The last day's insights. InsightsUnavailableError when the store cannot be read."""
+        """The last day's insights, and what Today says is past a threshold.
+        InsightsUnavailableError when the store cannot be read."""
         found = await InsightsCoreService.figures(InsightRange.DAY, now)
+        checks = await InsightsCoreService.today(now)
+        if checks is None:
+            raise InsightsUnavailableError("today's checks")
         by_runs = sorted(found.tools, key=lambda t: -t.runs)
         return UsageInsights(
             read_at=now,
@@ -364,12 +402,10 @@ class UsageApiCoreService:
                 for s in found.skills[:INSIGHT_ROWS]
             ],
             compactions=sum(k.count for k in found.compaction_kinds),
-            alerts=thresholds.alerts(
-                found.hooks,
-                ((t.tool, t.runs, t.failed, t.last_run) for t in found.tools),
-                found.mcp,
-                found.errors,
-            ),
+            alerts=[
+                _name(a.line, LINE_SHOWN, LINE_BYTES)
+                for a in thresholds.today_findings(checks, named=TOOLS_NAMED)
+            ],
         )
 
     @staticmethod
@@ -412,7 +448,9 @@ class UsageApiCoreService:
             sort=sort,
             hosts=[
                 _host(h, snap.read_at, snap.host_span)
-                for h in sorted_hosts(snap.hosts, sort)
+                for h in sorted_hosts(
+                    snap.hosts, sort, fresh_since(snap.read_at, snap.host_span)
+                )
             ],
         )
 
@@ -427,7 +465,7 @@ class UsageApiCoreService:
             if cache is None
             else [
                 CacheModel(
-                    model=c.model,
+                    model=_name(c.model),
                     input=c.input,
                     read=c.read,
                     write_5m=c.write_5m,
@@ -438,22 +476,27 @@ class UsageApiCoreService:
                 for c in cache
             ],
             cache_total=None if cache is None else _cache_total(cache),
-            latency=snap.latency,
+            latency=None
+            if snap.latency is None
+            else [r.model_copy(update={"model": _name(r.model)}) for r in snap.latency],
             tools=None
             if snap.tools is None
             else [
                 UsageTool(
-                    tool=t.tool,
+                    tool=_name(t.tool),
                     ran=t.ran,
                     rejected=t.rejected,
                     failed=t.failed,
                     ms=t.ms,
                     slowest_ms=t.slowest_ms,
                 )
-                for t in snap.tools
+                for t in snap.tools[:TODAY_ROWS]
             ],
             hooks=None
             if snap.hooks is None
             else UsageHooks(runs=snap.hooks.runs, ms=snap.hooks.ms),
-            code=snap.code,
+            code=[
+                r.model_copy(update={"repo": _name(r.repo)})
+                for r in snap.code[:TODAY_ROWS]
+            ],
         )

@@ -208,8 +208,11 @@ async def test_this_week_against_last_week_and_this_month_so_far(
         'data-unit="usd">$20.00</strong> <span class="card-change good">▼ 33%</span>'
         in html
     )
-    # Dec 1 - 3 against Nov 1 - 3, before the data starts: nothing to compare.
-    assert "Dec 1 – Dec 3 · 3 days vs Nov 1 – Nov 3 · 3 days" in html
+    # Nov 1 - 3 is before the data starts: nothing to compare Dec 1 - 3 with, and why.
+    assert (
+        "Dec 1 – Dec 3 · 3 days · nothing to compare: the data starts Nov 20, 2026"
+        in html
+    )
 
 
 def test_the_same_days_last_month_stop_at_its_end() -> None:

@@ -41,6 +41,7 @@ from app.services.core.usage_core_service import utc_now
 from app.services.core.usage_order_core_service import model_color
 from app.services.views.chart_view_service import CHART_HEIGHT, CHART_WIDTH
 from app.services.views.context_chart_view_service import (
+    LINES_SHOWN,
     ContextChartViewService,
     trigger_label,
 )
@@ -52,8 +53,10 @@ RANGE_LABELS: dict[InsightRange, str] = {
     InsightRange.WEEK: "7 days",
     InsightRange.MONTH: "30 days",
 }
-# Rows per table: the most of each first.
+# Rows per table: the most of each first. A hook or tool an alert names is in its table too,
+# after them.
 SHOWN = 12
+COMPACTIONS_SHOWN = 25
 # A permission decision in words: Claude Code's tool_decision `decision` and `source` values.
 DECISION_LABELS = {"accept": "allowed", "reject": "refused"}
 DECIDED_BY_LABELS = {
@@ -164,12 +167,25 @@ def _latency(m: ModelLatency) -> LatencyLine:
     )
 
 
-def view(request: Request, found: Insights) -> InsightsView:
+def _context_note(found: Insights) -> str:
+    """What the chart draws, and how many agents it leaves out."""
     agents = (
         "each agent, subagents dashed"
         if found.range in DAY_LONG
         else "each session's main agent"
     )
+    if len(found.series) > LINES_SHOWN:
+        agents += f", the {LINES_SHOWN} seen last of {len(found.series):,}"
+    return f"{agents}; a dot is a compaction"
+
+
+def _with_named[LineT](rows: list[LineT], named: list[LineT]) -> list[LineT]:
+    """The first SHOWN of `rows`, then each of `named` that is not among them."""
+    shown = rows[:SHOWN]
+    return shown + [r for r in rows[SHOWN:] if r in named]
+
+
+def view(request: Request, found: Insights) -> InsightsView:
     return InsightsView(
         span_label=span_label(found.range),
         days_from=found.days_from,
@@ -190,13 +206,13 @@ def view(request: Request, found: Insights) -> InsightsView:
             CHART_HEIGHT,
             window(found.range) * GAP_WINDOWS,
         ),
-        context_note=f"{agents}; a dot is a compaction",
-        compactions=[_compaction(c) for c in found.compactions],
-        hooks=found.hooks[:SHOWN],
-        tools=found.tools[:SHOWN],
+        context_note=_context_note(found),
+        compactions=[_compaction(c) for c in found.compactions[:COMPACTIONS_SHOWN]],
+        hooks=_with_named(found.hooks, thresholds.hooks_named(found.hooks)),
+        tools=_with_named(found.tools, thresholds.tools_named(found.tools)),
         latency=[_latency(m) for m in found.latency[:SHOWN]],
         subagents=found.subagents[:SHOWN],
-        compaction_kinds=_relabel(found.compaction_kinds, trigger_label),
+        compaction_kinds=_relabel(found.compaction_kinds[:SHOWN], trigger_label),
         permissions=_relabel(found.permissions[:SHOWN], decision_label),
         mcp=_relabel(found.mcp[:SHOWN], lambda t: TRANSPORT_LABELS.get(t, _words(t))),
         skills=found.skills[:SHOWN],
@@ -211,7 +227,7 @@ def view(request: Request, found: Insights) -> InsightsView:
         alerts=alert_rows(
             thresholds.findings(
                 found.hooks,
-                ((t.tool, t.runs, t.failed, t.last_run) for t in found.tools),
+                found.tools,
                 found.mcp,
                 found.errors,
                 span_days(found.range),

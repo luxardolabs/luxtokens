@@ -196,7 +196,7 @@ class PulseRow(BaseModel):
 
 
 class TokenTableRow(BaseModel):
-    """One value of a dimension in a token table: its link that filters the page to it, its
+    """One value of a dimension in a token table: its link that filters the page to it (empty: none), its
     tokens by type, the cache's share of its prompt, its spend, and its tokens per day as the
     points of a line (`spark`, in a 100 x 24 box)."""
 

@@ -232,6 +232,7 @@ class DashboardView(BaseModel):
     breakdown_total: float | None = None
     donut_label: str = "today's spend"
     active: list[ActiveRow]
+    active_more: int = 0
     # The active sessions' agents' context over the last hour; None when it could not be read.
     context: ContextChart | None = None
     requests: list[TickerRow]

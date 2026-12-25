@@ -19,7 +19,7 @@ A menu offers the 12 biggest spenders of each kind.
 
 Two lines at the top compare **this week** with the same days of last week, and **this month** with the same days of last month.
 
-The cards under them cover your range, each against the period just before it. **Month on pace for** carries this month's spend so far to the month's end.
+The cards under them cover your range, each against the period just before it. If your data does not cover all of that earlier period, there is nothing to compare, and the page says from which day the data starts. **Month on pace for** carries this month's spend so far to the month's end.
 
 ## The chart
 

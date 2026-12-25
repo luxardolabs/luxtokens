@@ -5,13 +5,14 @@ Every choice lives in the URL: Trends' `range`, `from`, `to` and filter paramete
 dimension, repo by default), `then` (a second one to split each value by) and `sort` (the column).
 A row's name drills in: its value becomes a filter and the page splits by the next dimension."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import NamedTuple
 from urllib.parse import urlencode
 
 from starlette.requests import Request
 
-from app.models.enum_model import BreakdownSort, Coverage, HistoryDimension
+from app.models.enum_model import BreakdownSort, HistoryDimension
 from app.schemas.breakdowns_schema import BreakdownRow, RequestFact
 from app.schemas.breakdowns_view_schema import (
     BreakdownsView,
@@ -19,7 +20,7 @@ from app.schemas.breakdowns_view_schema import (
     ShareRow,
     SortHead,
 )
-from app.schemas.history_schema import HistoryChoice, Measures, Period
+from app.schemas.history_schema import HistoryChoice, HistoryFacts, Measures, Period
 from app.schemas.trends_schema import COUNT, LinkOption, StatCard, TrendsUnavailable
 from app.services.core import breakdowns_core_service as breakdowns
 from app.services.core import history_core_service as history
@@ -93,7 +94,10 @@ def _link(request: Request, choice: BreakdownChoice) -> trends.Link:
 
 
 def _drill(request: Request, choice: BreakdownChoice, row: BreakdownRow) -> str:
-    """The page filtered to the row's value (and pair), split by the next dimension."""
+    """The page filtered to the row's value (and pair), split by the next dimension; empty when
+    a name is too long to be a filter."""
+    if not all(history.filterable(n) for n in (row.value, row.then or "")):
+        return ""
     filters = {**choice.history.filters, choice.by: (row.value,)}
     if choice.then is not None and row.then is not None:
         filters[choice.then] = (row.then,)
@@ -154,7 +158,7 @@ def _heads(request: Request, choice: BreakdownChoice) -> list[SortHead]:
 
 
 def _row(
-    request: Request, choice: BreakdownChoice, row: BreakdownRow
+    row: BreakdownRow, drill_url: str = "", daily_usd: Sequence[float | None] = ()
 ) -> BreakdownViewRow:
     m = row.measures
     change = (
@@ -165,7 +169,7 @@ def _row(
     return BreakdownViewRow(
         value=row.value,
         then=row.then,
-        drill_url=_drill(request, choice, row),
+        drill_url=drill_url,
         usd=m.usd,
         change=change,
         trend=trends.trend(change, "spend"),
@@ -179,8 +183,26 @@ def _row(
         lines_added=m.lines_added,
         lines_removed=m.lines_removed,
         commits=m.commits,
-        spark=ChartViewService.spark(row.daily_usd),
+        spark=ChartViewService.spark(daily_usd),
     )
+
+
+def _rows(
+    request: Request,
+    choice: BreakdownChoice,
+    facts: HistoryFacts,
+    period: Period,
+    rows: list[BreakdownRow],
+) -> list[BreakdownViewRow]:
+    """The table's rows, by the chosen sort: the first TABLE_ROWS, each with its link and its
+    line, then one that sums the rest, however many names the range holds."""
+    ranked = breakdowns.sort_rows(rows, choice.sort)
+    shown, rest = ranked[: breakdowns.TABLE_ROWS], ranked[breakdowns.TABLE_ROWS :]
+    daily = breakdowns.daily_usd(
+        facts, period, choice.history.filters, choice.by, choice.then, shown
+    )
+    drawn = [_row(r, _drill(request, choice, r), daily[r.value, r.then]) for r in shown]
+    return [*drawn, _row(breakdowns.rest_row(rest))] if rest else drawn
 
 
 def _share(rows: list[BreakdownRow]) -> list[ShareRow]:
@@ -212,14 +234,14 @@ def _requests_card(
             requests, period, filters, HistoryDimension.HOST, None
         ).values()
     )
-    reached = history.coverage(previous) is not Coverage.NONE
+    compared = history.comparable(previous)
     before = (
         sum(
             breakdowns.request_counts(
                 requests, previous, filters, HistoryDimension.HOST, None
             ).values()
         )
-        if reached
+        if compared
         else None
     )
     return trends.figure_card(
@@ -228,7 +250,7 @@ def _requests_card(
         COUNT,
         float(now),
         None if before is None else float(before),
-        reached,
+        compared,
     )
 
 
@@ -260,10 +282,11 @@ class BreakdownsViewService:
         except HistoryUnavailableError as e:
             return TrendsUnavailable(reason=str(e))
         requests = await breakdowns.breakdowns_core_service.requests(span, now)
-        reached = history.coverage(previous) is not Coverage.NONE
         totals = history.totals(facts, period, filters)
         previous_totals: Measures | None = (
-            history.totals(facts, previous, filters) if reached else None
+            history.totals(facts, previous, filters)
+            if history.comparable(previous)
+            else None
         )
         rows = breakdowns.rows(facts, period, filters, choice.by, choice.then, requests)
         link = _link(request, choice)
@@ -275,7 +298,7 @@ class BreakdownsViewService:
         pair = "" if choice.then is None else f", then {choice.then.value}"
         return BreakdownsView(
             period_label=span_label(period),
-            compare_label=f"vs {span_label(previous)}",
+            compare_label=trends.compare_label(previous),
             coverage_note=trends.coverage_note(history.coverage(period)),
             range_options=trends.range_options(link, choice.history),
             custom=trends.custom_range(
@@ -297,10 +320,7 @@ class BreakdownsViewService:
             then_options=then_options,
             title=f"by {choice.by.value}{pair}",
             heads=_heads(request, choice),
-            rows=[
-                _row(request, choice, r)
-                for r in breakdowns.sort_rows(rows, choice.sort)
-            ],
+            rows=_rows(request, choice, facts, period, rows),
             share=_share(rows),
             requests_note=_requests_note(requests),
             read_at=facts.read_at,

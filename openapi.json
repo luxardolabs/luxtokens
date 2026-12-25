@@ -3099,6 +3099,11 @@
             "title": "Context Step Seconds",
             "type": "integer"
           },
+          "more": {
+            "default": 0,
+            "title": "More",
+            "type": "integer"
+          },
           "read_at": {
             "format": "date-time",
             "title": "Read At",

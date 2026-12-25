@@ -27,3 +27,32 @@ for (const button of document.querySelectorAll("esp-web-install-button")) {
     checkSameFirmware: (_manifest, info) => isOwnFirmware(pattern, info),
   };
 }
+
+// The installer reads its manifest when its pop-up opens and the firmware once the admin confirms.
+// A session that ended before either answers with a redirect to the sign-in page, a 200 the
+// installer would write to the display as firmware. So a request for an install file refuses a
+// redirect and fails: the installer downloads every part before it erases or writes anything, and
+// shows a failed part's message in its pop-up. For a failed manifest it shows a message of its own,
+// so the page says why too. A refused redirect and a server out of reach fail alike in fetch: the
+// message names both.
+// Every install file is under this page's own address.
+const INSTALL_FILES = `${location.pathname.replace(/\/$/, "")}/`;
+const NOT_DOWNLOADED =
+  "Your sign-in has ended, or the server cannot be reached. Nothing was written to the display. " +
+  "Reload this page, sign in again and start over.";
+const plainFetch = window.fetch.bind(window);
+
+window.fetch = async (resource, options) => {
+  const url = new URL(resource instanceof Request ? resource.url : resource, location.href);
+  if (url.origin !== location.origin || !url.pathname.startsWith(INSTALL_FILES)) {
+    return plainFetch(resource, options);
+  }
+  try {
+    return await plainFetch(resource, { ...options, redirect: "error" });
+  } catch {
+    const notice = document.querySelector("[data-install-refused]");
+    notice.textContent = NOT_DOWNLOADED;
+    notice.hidden = false;
+    throw new Error(NOT_DOWNLOADED);
+  }
+};

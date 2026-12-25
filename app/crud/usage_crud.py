@@ -39,6 +39,7 @@ from sqlalchemy import (
     select,
     table,
 )
+from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.otlp_types import AttributeValue
@@ -338,19 +339,92 @@ async def last_seen(
     return [{tag: value, "_time": at} for value, at in (await db.execute(stmt)).all()]
 
 
+async def session_costs(
+    db: AsyncSession, since: datetime, start: datetime, stop: datetime
+) -> list[Row]:
+    """What each session with a cost point in [since, stop) spent in the range, per host and
+    repo it sent from (`_value`), and when it last sent from there (`_time`)."""
+    active = select(ClaudeMetric.session_id).where(
+        ClaudeMetric.name == COST,
+        ClaudeMetric.time >= since,
+        ClaudeMetric.time < stop,
+        ClaudeMetric.session_id != "",
+    )
+    session, host = metric_tag("session.id"), metric_tag("host.name")
+    repo = metric_tag("vcs.repository.name")
+    stmt = (
+        select(
+            session,
+            host,
+            repo,
+            _sum(ClaudeMetric.value.expression),
+            func.max(ClaudeMetric.time),
+        )
+        .where(
+            ClaudeMetric.name == COST,
+            ClaudeMetric.time >= start,
+            ClaudeMetric.time < stop,
+            ClaudeMetric.session_id.in_(active),
+        )
+        .group_by(session, host, repo)
+        .order_by(session, host, repo)
+    )
+    return [
+        {
+            "session.id": sid,
+            "host.name": sent_from,
+            "vcs.repository.name": in_repo,
+            "_value": usd,
+            "_time": last,
+        }
+        for sid, sent_from, in_repo, usd, last in (await db.execute(stmt)).all()
+    ]
+
+
 def _event_tag(column: SQLColumnExpression[str | None]) -> ColumnElement[str | None]:
     return func.nullif(column, "", type_=String)
+
+
+# What the live views read of a request. A value of more than _REQUEST_VALUE_MAX characters is
+# no name and no number, and reads as "".
+_REQUEST_KEYS = (
+    "query_source",
+    "agent_id",
+    "agent.name",
+    "model",
+    "input_tokens",
+    "cache_read_tokens",
+    "cache_creation_tokens",
+    "cost_usd",
+    "output_tokens",
+    "duration_ms",
+)
+_REQUEST_VALUE_MAX = 512
+
+
+def _request_json(attributes: _Attributes) -> ColumnElement[str]:
+    """An object of the _REQUEST_KEYS sent, as JSON text, each value of the type it was sent
+    as."""
+    pairs: list[ColumnElement[object]] = []
+    for key in _REQUEST_KEYS:
+        too_long = func.length(_text(attributes, key)) > _REQUEST_VALUE_MAX
+        value = attributes.op("->", return_type=JSONB)(literal(key, Text))
+        pairs += [
+            literal(key, Text),
+            case((too_long, func.to_jsonb(literal("", Text))), else_=value),
+        ]
+    return cast(func.jsonb_strip_nulls(func.jsonb_build_object(*pairs)), Text)
 
 
 async def latest_events(
     db: AsyncSession, name: str, start: datetime, stop: datetime, limit: int
 ) -> list[Row]:
     """The newest `limit` events named `name` in the range, newest first: each one's time, host,
-    repo and attributes (`_value`, as JSON text)."""
+    repo and _REQUEST_KEYS (`_value`, as JSON text)."""
     stmt = (
         select(
             ClaudeEvent.time,
-            cast(ClaudeEvent.attributes, Text),
+            _request_json(ClaudeEvent.attributes.expression),
             _event_tag(ClaudeEvent.host_name),
             _event_tag(ClaudeEvent.repository),
         )
@@ -366,25 +440,45 @@ async def latest_events(
     ]
 
 
-async def session_events(
-    db: AsyncSession, name: str, start: datetime, stop: datetime
+async def agents_latest(
+    db: AsyncSession, start: datetime, stop: datetime, limit: int
 ) -> list[Row]:
-    """Every event named `name` in the range, oldest first: its time, session and attributes
-    (`_value`, as JSON text)."""
-    stmt = (
+    """Each agent's latest api_request in the range (a session's main agent, or a subagent by its
+    source and agent_id), the newest `limit` of them, newest first: its time, session and
+    _REQUEST_KEYS (`_value`, as JSON text). A request no agent made is left out."""
+    attrs = ClaudeEvent.attributes.expression
+    source, agent = _text(attrs, "query_source"), _text(attrs, "agent_id")
+    latest = (
         select(
-            ClaudeEvent.time,
-            cast(ClaudeEvent.attributes, Text),
-            _event_tag(ClaudeEvent.session_id),
+            ClaudeEvent.time.label("time"),
+            _request_json(attrs).label("value"),
+            ClaudeEvent.session_id.label("session"),
         )
+        .ext(distinct_on(ClaudeEvent.session_id, source, agent))
         .where(
-            ClaudeEvent.name == name, ClaudeEvent.time >= start, ClaudeEvent.time < stop
+            ClaudeEvent.name == API_REQUEST,
+            ClaudeEvent.time >= start,
+            ClaudeEvent.time < stop,
+            ClaudeEvent.session_id != "",
+            or_(source == MAIN_THREAD, source.like(SUBAGENT_SOURCE)),
         )
-        .order_by(ClaudeEvent.time, ClaudeEvent.id)
+        .order_by(
+            ClaudeEvent.session_id,
+            source,
+            agent,
+            ClaudeEvent.time.desc(),
+            ClaudeEvent.id,
+        )
+        .subquery()
+    )
+    stmt = (
+        select(latest.c.time, latest.c.value, latest.c.session)
+        .order_by(latest.c.time.desc())
+        .limit(limit)
     )
     return [
-        {"_time": at, "_value": attrs, "session.id": sid}
-        for at, attrs, sid in (await db.execute(stmt)).all()
+        {"_time": at, "_value": value, "session.id": sid}
+        for at, value, sid in (await db.execute(stmt)).all()
     ]
 
 
@@ -601,13 +695,17 @@ async def hook_runs(
 
 
 SUBAGENT_DONE = "subagent_completed"
+MCP_CONNECTION = "mcp_server_connection"
 # The events with a duration, each with what names its item and the attribute holding its time.
 TIMED_EVENTS = {
     API_REQUEST: ("model", "duration_ms"),
     TOOL_RESULT: ("tool_name", "duration_ms"),
     HOOK_DONE: ("hook_name", "total_duration_ms"),
     SUBAGENT_DONE: ("agent_type", "duration_ms"),
+    MCP_CONNECTION: ("transport_type", "duration_ms"),
 }
+# What says a tool run or an MCP connection failed, as claude_event_daily counts `failures`.
+_FAILURES = {TOOL_RESULT: ("success", "false"), MCP_CONNECTION: ("status", "failed")}
 ERROR_EVENTS = ("api_error", "api_refusal", "internal_error")
 # An error's message is shown cut to this many characters.
 ERROR_TEXT_MAX = 160
@@ -626,8 +724,15 @@ async def event_timings(
     """Per timed event (TIMED_EVENTS) and item ("" when absent), over the raw events of the
     range: how many reported a time, its p50, p90 and largest (ms), how many took over
     `slow_ms`, and when the last run and the last of those slow runs happened; for api_request
-    also the time to first token's p50 and p90. A time outside [0, max_ms] is left out."""
+    also the time to first token's p50 and p90. A time outside [0, max_ms] is left out. Each
+    item's last failure too, by the rollup's rule (_FAILURES), whether or not it took a time."""
     attrs = ClaudeEvent.attributes.expression
+    failed = or_(
+        *(
+            and_(ClaudeEvent.name == name, _text(attrs, key) == value)
+            for name, (key, value) in _FAILURES.items()
+        )
+    )
     item = case(
         *(
             (ClaudeEvent.name == name, _text(attrs, key))
@@ -648,6 +753,7 @@ async def event_timings(
             took.label("took"),
             first.label("first"),
             ClaudeEvent.time.label("time"),
+            case((failed, ClaudeEvent.time)).label("failed_at"),
         )
         .where(
             ClaudeEvent.name.in_(tuple(TIMED_EVENTS)),
@@ -670,6 +776,7 @@ async def event_timings(
             *_percentiles(first_ok),
             func.max(inner.c.time).filter(sane),
             func.max(inner.c.time).filter(and_(sane, inner.c.took > _upto(slow_ms))),
+            func.max(inner.c.failed_at),
         )
         .group_by(inner.c.name, inner.c.item)
         .order_by(inner.c.name, inner.c.item)
@@ -687,10 +794,22 @@ async def event_timings(
             "first_p90": _float(f90),
             "last": last,
             "last_slow": last_slow,
+            "last_failed": last_failed,
         }
-        for name, item_name, n, p50, p90, largest, slow, f50, f90, last, last_slow in (
-            await db.execute(stmt)
-        ).all()
+        for (
+            name,
+            item_name,
+            n,
+            p50,
+            p90,
+            largest,
+            slow,
+            f50,
+            f90,
+            last,
+            last_slow,
+            last_failed,
+        ) in (await db.execute(stmt)).all()
     ]
 
 
@@ -699,13 +818,21 @@ async def event_errors(db: AsyncSession, start: datetime, stop: datetime) -> lis
     status ("" when absent) and message (`error`, cut to ERROR_TEXT_MAX; "" when absent): how
     many, and the last one's time."""
     attrs = ClaudeEvent.attributes.expression
+    error = _text(attrs, "error")
+    # A cut message loses the run of address characters it ends in: half an email address has no
+    # shape the mask knows.
+    message = case(
+        (
+            func.length(error) > ERROR_TEXT_MAX,
+            func.regexp_replace(func.left(error, ERROR_TEXT_MAX), r"[\w.%+@-]+$", ""),
+        ),
+        else_=error,
+    )
     inner = (
         select(
             ClaudeEvent.name.label("name"),
             func.coalesce(_text(attrs, "status_code"), "").label("status"),
-            func.coalesce(func.left(_text(attrs, "error"), ERROR_TEXT_MAX), "").label(
-                "message"
-            ),
+            func.coalesce(message, "").label("message"),
             ClaudeEvent.time.label("time"),
         )
         .where(
@@ -814,13 +941,14 @@ async def hour_sums(
     stop: datetime,
     filters: Iterable[TagIs],
 ) -> list[Row]:
-    """Per UTC hour, the sum of the points of metric `name` in the range that match every
-    filter; `_time` is the hour's start."""
-    hour = func.date_bin(
-        timedelta(hours=1), ClaudeMetric.time, _EPOCH, type_=DateTime(timezone=True)
-    ).label("hour")
+    """Per quarter of an hour, the sum of the points of metric `name` in the range that match
+    every filter; `_time` is the quarter's start. Every zone's hours start on a quarter of UTC's,
+    not all on its hours, so the caller can sum the quarters into its own zone's hours."""
+    quarter = func.date_bin(
+        timedelta(minutes=15), ClaudeMetric.time, _EPOCH, type_=DateTime(timezone=True)
+    ).label("quarter")
     inner = (
-        select(hour, ClaudeMetric.value.label("value"))
+        select(quarter, ClaudeMetric.value.label("value"))
         .where(
             ClaudeMetric.name == name,
             ClaudeMetric.time >= start,
@@ -830,9 +958,9 @@ async def hour_sums(
         .subquery()
     )
     stmt = (
-        select(inner.c.hour, _sum(inner.c.value))
-        .group_by(inner.c.hour)
-        .order_by(inner.c.hour)
+        select(inner.c.quarter, _sum(inner.c.value))
+        .group_by(inner.c.quarter)
+        .order_by(inner.c.quarter)
     )
     return [
         {"_time": at, "_value": total} for at, total in (await db.execute(stmt)).all()

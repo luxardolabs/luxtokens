@@ -22,8 +22,8 @@ class RequestFact(BaseModel):
 
 class BreakdownRow(BaseModel):
     """One value of the breakdown's dimension (with `then`, one pair of values): its figures over
-    the period and the period before (None: the data does not reach it), its requests (None: not
-    counted for this split, or not readable) and its spend per day of the period."""
+    the period and the period before (None: the data does not cover all of it) and its requests
+    (None: not counted for this split, or not readable)."""
 
     value: str
     then: str | None = None
@@ -31,14 +31,13 @@ class BreakdownRow(BaseModel):
     previous: Measures | None
     requests: int | None
     previous_requests: int | None
-    daily_usd: list[float | None]
 
 
 class ReportFigures(BaseModel):
     """A calendar month's report: its days (to today in the current month), how much of them the
-    data covers, its totals and requests against the month before (None: not reached), what
+    data covers, its totals and requests against the month before (None: not all covered), what
     caching saved at least, the largest repos, models and hosts, its days' figures, and when
-    the history was read (`stale`: today's figures are an earlier read's)."""
+    the history was read (`stale`: some days' figures are an earlier read's)."""
 
     month: date
     period: Period

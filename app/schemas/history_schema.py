@@ -69,8 +69,8 @@ class DayFact(BaseModel):
 
 class HistoryFacts(BaseModel):
     """Every day fact of a span of days. `days` holds each day of the span that has data
-    (a day with none maps to an empty list). `stale`: today's figures are from an earlier read,
-    because the latest one failed."""
+    (a day with none maps to an empty list). `stale`: some days' figures are from an earlier
+    read, because the latest one failed; `read_at` is then the oldest of those reads."""
 
     days: dict[date, list[DayFact]]
     read_at: datetime
@@ -117,7 +117,7 @@ class Period(BaseModel):
 
 class PeriodSummary(BaseModel):
     """A period's totals with the previous period's for comparison, and how much of each the
-    data covers. `previous_totals` is None when the data does not reach the previous period."""
+    data covers. `previous_totals` is None unless the data covers all of the previous period."""
 
     period: Period
     coverage: Coverage

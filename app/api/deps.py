@@ -2,6 +2,7 @@
 (its bearer token, and its body read within a size limit), and a desk display's key."""
 
 import hmac
+import ipaddress
 import zlib
 from collections.abc import Awaitable, Callable
 from typing import Annotated
@@ -134,6 +135,26 @@ RETRY_AFTER_S = "60"
 
 # A device registers on first boot and after a 401; anything more is a loop or a flood.
 REGISTER_RATE_LIMIT = "10/hour"
+# The addresses one IPv6 network hands a single machine: it picks any of them at will.
+IPV6_CLIENT_PREFIX = 64
+
+
+def client_network(request: Request) -> str:
+    """The client a registration is counted for: its IPv4 address (an IPv4-mapped IPv6 one
+    unwrapped), or the /64 of its IPv6 address, whose 2^64 addresses are one machine's to use.
+    An address that does not parse stays as it is."""
+    given = get_remote_address(request)
+    try:
+        address = ipaddress.ip_address(given)
+    except ValueError:
+        return given
+    if isinstance(address, ipaddress.IPv4Address):
+        return str(address)
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped)
+    return str(
+        ipaddress.IPv6Network((address.packed, IPV6_CLIENT_PREFIX), strict=False)
+    )
 
 
 def get_device_service(db: DbSession) -> DeviceCoreService:
@@ -235,9 +256,9 @@ def _unauthorized() -> HTTPException:
     )
 
 
-@limiter.limit(REGISTER_RATE_LIMIT)
+@limiter.limit(REGISTER_RATE_LIMIT, key_func=client_network)
 async def limit_registration(request: Request, response: Response) -> None:
-    """Counts a registration against REGISTER_RATE_LIMIT for the client's address (429)."""
+    """Counts a registration against REGISTER_RATE_LIMIT for the client (client_network; 429)."""
 
 
 CurrentDevice = Annotated[DeviceIdentity, Depends(require_device)]

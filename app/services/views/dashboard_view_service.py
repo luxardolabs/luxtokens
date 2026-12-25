@@ -53,7 +53,6 @@ from app.services.core.insights_core_service import (
     LIVE_EVERY,
     LIVE_SPAN,
     InsightsCoreService,
-    tool_last_run,
     tool_times,
 )
 from app.services.core.usage_core_service import (
@@ -63,6 +62,7 @@ from app.services.core.usage_core_service import (
     SUBAGENT_PREFIX,
     UsageUnavailableError,
     bounded_sum,
+    fresh_since,
     usage_core_service,
 )
 from app.services.core.usage_order_core_service import (
@@ -351,15 +351,18 @@ NO_DATA = "–"
 OFF = "off"
 
 
-def _latest(points: list[MetricPoint]) -> str:
-    """The latest bucket's mean as a whole percent, or NO_DATA when the host sent none."""
-    return f"{points[-1].value:.0f}%" if points else NO_DATA
+def _latest(points: list[MetricPoint], since: datetime) -> str:
+    """The latest bucket's mean as a whole percent, or NO_DATA when the host sent none since
+    `since`."""
+    if not points or points[-1].at < since:
+        return NO_DATA
+    return f"{points[-1].value:.0f}%"
 
 
-def _latest_total(bands: list[BandSeries]) -> str:
+def _latest_total(bands: list[BandSeries], since: datetime) -> str:
     """The bands' sum at their latest time as a whole percent, or NO_DATA when the host sent
-    none."""
-    total = latest_sum(bands)
+    none since `since`."""
+    total = latest_sum(bands, since)
     return NO_DATA if total is None else f"{total:.0f}%"
 
 
@@ -383,18 +386,22 @@ def host_panel(
 ) -> HostPanel:
     """One host's CPU and memory chart over `reach`, with the latest bucket's mean of each and
     the sizes the percentages are of (cores; GiB used of total); OFF in place of both means for
-    a host that is not reporting."""
+    a host that is not reporting, and no figure for one measure that stopped while the rest go
+    on."""
     on = metrics.reporting
+    since = fresh_since(end, reach)
     return HostPanel(
         host_short=metrics.host.split(".", 1)[0],
-        cpu_label=_latest_total(metrics.cpu) if on else OFF,
+        cpu_label=_latest_total(metrics.cpu, since) if on else OFF,
         cpu_size=_cores(metrics.cores),
-        mem_label=_latest(band_points(metrics.mem, HostBand.USED)) if on else OFF,
+        mem_label=_latest(band_points(metrics.mem, HostBand.USED), since)
+        if on
+        else OFF,
         mem_size=_gib(metrics.mem_used_bytes, metrics.mem_total_bytes),
         cpu_bands=_stack(metrics.cpu, end, reach),
         mem_bands=_stack(metrics.mem, end, reach),
         swap_lines=_percent_lines(metrics.swap, end, reach),
-        swap_label=_latest(metrics.swap) if on and metrics.swap else "",
+        swap_label=_latest(metrics.swap, since) if on and metrics.swap else "",
         width=HOST_WIDTH,
         height=HOST_HEIGHT,
     )
@@ -488,24 +495,14 @@ def tool_lines(
     return out
 
 
-def today_alerts(
-    request: Request, snap: UsageSnapshot, checks: TodayChecks | None
-) -> list[AlertRow]:
+def today_alerts(request: Request, checks: TodayChecks | None) -> list[AlertRow]:
     """What is past a threshold today, each linking to its section of Insights over today (the
     span the alert counted); nothing when today's checks could not be read."""
     if checks is None:
         return []
     insights = insights_view.page_url(request, InsightRange.TODAY)
     return insights_view.alert_rows(
-        thresholds.findings(
-            checks.hooks,
-            (
-                (t.tool, t.ran, t.failed, tool_last_run(checks, t.tool))
-                for t in snap.tools or []
-            ),
-            checks.mcp,
-            checks.errors,
-        ),
+        thresholds.today_findings(checks),
         lambda section: f"{insights}#{section}",
     )
 
@@ -538,6 +535,10 @@ def _active(session: ActiveSession) -> ActiveRow:
             for a in session.subagents
         ],
     )
+
+
+# Enough requests to fill a tall window; the page shows as many as its height allows.
+TICKER_ROWS = 60
 
 
 def _ticker(row: RequestRow) -> TickerRow:
@@ -634,6 +635,7 @@ def _view(
         breakdown_total=bounded_sum([b.usd for b in snap.breakdown], MAX_USD),
         donut_label=f"today's spend by {snap.breakdown_by.value}",
         active=[_active(s) for s in snap.active],
+        active_more=snap.active_more,
         context=None
         if live is None
         else ContextChartViewService.chart(
@@ -645,12 +647,14 @@ def _view(
             CHART_HEIGHT,
             LIVE_EVERY * GAP_WINDOWS,
         ),
-        requests=[_ticker(r) for r in snap.requests],
+        requests=[_ticker(r) for r in snap.requests[:TICKER_ROWS]],
         tokens=snap.tokens,
         activity=snap.activity,
         hosts=[
             host_panel(h, snap.read_at, snap.host_span)
-            for h in sorted_hosts(snap.hosts, choice.sort)
+            for h in sorted_hosts(
+                snap.hosts, choice.sort, fresh_since(snap.read_at, snap.host_span)
+            )
         ],
         host_span=snap.host_span,
         span_options=[
@@ -677,7 +681,7 @@ def _view(
         latency=None if snap.latency is None else latency_lines(snap.latency),
         tools=None if snap.tools is None else tool_lines(snap.tools, checks),
         hooks=snap.hooks,
-        alerts=today_alerts(request, snap, checks),
+        alerts=today_alerts(request, checks),
         code=snap.code[:CODE_SHOWN],
     )
 

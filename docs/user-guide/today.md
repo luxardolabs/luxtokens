@@ -29,11 +29,11 @@ This section appears only when something today is past a limit:
 
 Each says what happened, when last, and what to do, and links to its section in [Insights](insights.md). The limits are [settings](../reference/settings.md#alert-limits).
 
-**Snooze** hides an alert in this browser until its problem grows, such as one more failure. A line under the list brings snoozed alerts back.
+**Snooze** hides an alert in this browser until its problem happens again, such as one more failure, or a slow hook getting slower. A line under the list brings snoozed alerts back.
 
 ## Hosts
 
-Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. Click a host's name to hide or show it. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
+Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. Click a host's name to hide or show it. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. A figure that stopped arriving while the rest go on shows as –. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
 
 ## Main vs subagent
 
@@ -41,14 +41,14 @@ How today's spend splits between main agents, subagents and anything else Claude
 
 ## Active now
 
-One row per active session, with its subagents under it. The chart draws each agent's context over the last hour: a line that drops was compacted.
+One row per active session, with its subagents under it, shown where it last sent from. The chart draws each agent's context over the last hour: a line that drops was compacted.
 
 | Column  | Shows                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------- |
 | seen    | how long ago it last did something                                                        |
 | context | how much the last request sent to the model, in tokens; red from 850k, 85% of a 1M window |
-| hooks   | how long the session's hooks have run                                                     |
-| cost    | what the session has cost so far                                                          |
+| hooks   | how long the session's hooks have run today                                               |
+| cost    | what the session has cost so far (its last 30 days)                                       |
 
 ## Today by
 

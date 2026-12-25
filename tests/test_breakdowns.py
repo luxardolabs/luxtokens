@@ -273,7 +273,6 @@ def _row(
         previous=None if previous is None else Measures(usd=previous),
         requests=m.get("sessions"),
         previous_requests=None,
-        daily_usd=[],
     )
 
 
@@ -308,7 +307,6 @@ def test_the_share_names_the_largest_and_sums_the_rest_as_other() -> None:
         previous=None,
         requests=None,
         previous_requests=None,
-        daily_usd=[],
     )
     assert bd.share([pair]) == [(f"luxpm · {OPUS}", 1.0)]
 

@@ -74,7 +74,7 @@ class HookLine(BaseModel):
 
 class ToolUse(BaseModel):
     """One tool's runs, failures and run time: in all, a typical run (p50), a slow one (p90) and
-    the slowest; and when it last ran (None when the raw events hold no run)."""
+    the slowest; and when it last failed (None when the raw events hold no failure)."""
 
     tool: str
     runs: int
@@ -83,7 +83,7 @@ class ToolUse(BaseModel):
     p50_ms: float | None
     p90_ms: float | None
     slowest_ms: float | None
-    last_run: datetime | None
+    last_failed: datetime | None = None
 
 
 class ModelLatency(BaseModel):
@@ -110,11 +110,13 @@ class SubagentUse(BaseModel):
 
 
 class Tally(BaseModel):
-    """How often something happened, and how often it failed."""
+    """How often something happened, how often it failed, and when it last did (None where that
+    is not read, or no raw event holds it)."""
 
     item: str
     count: int
     failures: int
+    last_failed: datetime | None = None
 
 
 class ErrorLine(BaseModel):
@@ -133,10 +135,10 @@ class Alert(BaseModel):
     """One thing past a threshold: how it reads (`tone`: needs a look, or failing), what it is
     (`title`), its figures (`detail`), what to do about it (`advice`), when it last happened
     (None when only the day is known), the Insights section that shows it (`section`, its
-    anchor), `line`, the whole of it in one line for the display, `mark`, the figure whose
-    change is a new problem: a snoozed alert comes back when it moves (a failure, a stall, a
-    slower slow run), never when only the runs counted grow, and `items`, the lines of an alert
-    that ranks several things (each hook past a threshold), the most first."""
+    anchor), `line`, the whole of it in one line for the display, `mark`, when each part of the
+    problem last happened (a JSON object of numbers): a snoozed alert comes back when a part is
+    newer or new, and `items`, the lines of an alert that ranks several things (each hook past a
+    threshold), the most first."""
 
     tone: AlertTone
     title: str
@@ -154,11 +156,12 @@ Timings = dict[tuple[str, str], dict[str, object]]
 
 
 class TodayChecks(BaseModel):
-    """Today's figures the thresholds judge: each hook, each tool's and hook's percentiles, the
-    MCP connection tries, and the errors Claude Code reported."""
+    """Today's figures the thresholds judge: each hook and tool, their percentiles, the MCP
+    connection tries, and the errors Claude Code reported."""
 
     read_at: datetime
     hooks: list[HookLine]
+    tools: list[ToolUse] = Field(default_factory=list)
     timed: Timings
     mcp: list[Tally]
     errors: list[ErrorLine]

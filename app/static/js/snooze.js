@@ -1,12 +1,37 @@
 // "needs a look" alerts (alert_list in macros/ui.html): each one can be snoozed in this browser
-// until its figures change. A snooze keeps the alert's key (its title) and its mark (the figure
-// whose change is a new problem: a failure, a stall, a slower slow run); the alert stays hidden
-// while its mark is the one snoozed, and comes back, its snooze dropped, once the mark moves. The
-// line under the list shows how many are snoozed and shows them all again. The choice is this
-// browser's own (localStorage), like the host toggles, so it survives Today's 30 s panel swap and a
-// reload. Re-applied after each htmx swap; delegated from the document because htmx replaces the
-// panel.
+// until its problem happens again. A snooze keeps the alert's key (its title) and its mark: a JSON
+// object of when each part of the problem last happened (a failure, a stall, a slower slow run).
+// The alert stays hidden while every part of its mark is one snoozed and no newer; Today and each
+// range of Insights count different spans of one problem, so a mark that is only older, or lacks a
+// part, hides it too, and looking at one page never drops a snooze made on another. The line under
+// the list shows how many are snoozed and shows them all again. The choice is this browser's own
+// (localStorage), like the host toggles, so it survives Today's 30 s panel swap and a reload.
+// Re-applied after each htmx swap; delegated from the document because htmx replaces the panel.
 const SNOOZE_KEY = "luxtokens.snoozed-alerts";
+
+function numbersOf(value) {
+  const found = {};
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [part, at] of Object.entries(value)) {
+      if (typeof at === "number") {
+        found[part] = at;
+      }
+    }
+  }
+  return found;
+}
+
+function markOf(row) {
+  try {
+    return numbersOf(JSON.parse(row.dataset.alertMark || "{}"));
+  } catch {
+    return {};
+  }
+}
+
+function stillSnoozed(kept, mark) {
+  return Object.entries(mark).every(([part, at]) => part in kept && at <= kept[part]);
+}
 
 function readSnoozed() {
   try {
@@ -16,8 +41,8 @@ function readSnoozed() {
     }
     const snoozed = {};
     for (const [key, mark] of Object.entries(parsed)) {
-      if (typeof mark === "string") {
-        snoozed[key] = mark;
+      if (mark && typeof mark === "object") {
+        snoozed[key] = numbersOf(mark);
       }
     }
     return snoozed;
@@ -57,18 +82,11 @@ function sayAdviceOnce(list) {
 }
 
 function applySnoozed() {
-  let changed = false;
   for (const list of document.querySelectorAll(".alert-list")) {
     let hiddenHere = 0;
     for (const row of list.querySelectorAll(".alert[data-alert-key]")) {
       const key = row.dataset.alertKey;
-      const mark = row.dataset.alertMark;
-      if (key in snoozed && snoozed[key] !== mark) {
-        // Its figures moved since it was snoozed: a new problem, shown again.
-        delete snoozed[key];
-        changed = true;
-      }
-      row.hidden = key in snoozed;
+      row.hidden = key in snoozed && stillSnoozed(snoozed[key], markOf(row));
       if (row.hidden) {
         hiddenHere += 1;
       }
@@ -83,9 +101,6 @@ function applySnoozed() {
       }
     }
   }
-  if (changed) {
-    writeSnoozed(snoozed);
-  }
 }
 
 document.addEventListener("click", (event) => {
@@ -93,7 +108,11 @@ document.addEventListener("click", (event) => {
   if (snooze) {
     const row = snooze.closest(".alert[data-alert-key]");
     if (row) {
-      snoozed[row.dataset.alertKey] = row.dataset.alertMark || "";
+      const kept = snoozed[row.dataset.alertKey] || {};
+      for (const [part, at] of Object.entries(markOf(row))) {
+        kept[part] = Math.max(at, kept[part] || 0);
+      }
+      snoozed[row.dataset.alertKey] = kept;
       writeSnoozed(snoozed);
       applySnoozed();
     }

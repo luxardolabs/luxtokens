@@ -16,7 +16,13 @@ from app.core.config import settings
 from app.core.otlp_types import AttributeValue
 from app.models.enum_model import AlertTone, ErrorKind, InsightRange
 from app.models.telemetry_model import ClaudeEvent
-from app.schemas.insights_schema import ErrorLine, HookLine, RepoTime, Tally
+from app.schemas.insights_schema import (
+    ErrorLine,
+    HookLine,
+    RepoTime,
+    Tally,
+    ToolUse,
+)
 from app.services.core import insights_core_service as insights
 from app.services.core import thresholds_core_service as thresholds
 from app.services.views.insights_view_service import alert_rows
@@ -198,9 +204,22 @@ def test_mcp_fails_too_often_over_all_its_tries() -> None:
     assert not thresholds.mcp_hot([])
 
 
+def _tool(name: str, runs: int, failed: int, last: datetime | None = None) -> ToolUse:
+    return ToolUse(
+        tool=name,
+        runs=runs,
+        failed=failed,
+        total_ms=1000.0,
+        p50_ms=None,
+        p90_ms=None,
+        slowest_ms=None,
+        last_failed=last,
+    )
+
+
 def test_each_thing_past_a_threshold_is_one_line() -> None:
     limits = settings.thresholds
-    lines = thresholds.alerts(
+    found = thresholds.findings(
         [
             _hook(
                 "PreToolUse:Bash",
@@ -213,18 +232,18 @@ def test_each_thing_past_a_threshold_is_one_line() -> None:
             _hook("Stop", 10.0),
             _hook("PreToolUse:Monitor", 5600.0, runs=37),
         ],
-        [("Bash", 40, 4, None), ("Read", 40, 0, None)],
+        [_tool("Bash", 40, 4), _tool("Read", 40, 0)],
         [Tally(item="stdio", count=10, failures=3)],
         _errors(limits.rate_limits_per_day, limits.errors_per_day),
     )
-    assert lines == [
+    assert [a.line for a in found] == [
         "hooks: 2.0 h waiting, most PreToolUse:Bash (luxwx)",
         "tool Bash: 4 of 40 runs failed",
         "MCP: 3 of 10 connections failed",
         f"rate limited {limits.rate_limits_per_day} times",
         f"{limits.errors_per_day} other errors from Claude",
     ]
-    assert thresholds.alerts([], [], [], []) == []
+    assert thresholds.findings([], [], [], []) == []
 
 
 def test_the_hooks_past_a_threshold_are_one_alert_led_by_the_time_they_held_the_agents() -> (
@@ -313,7 +332,7 @@ def test_each_alert_says_when_and_what_to_do_and_where_insights_shows_it() -> No
             ),
             _hook("Stop", 4000.0, runs=500, last_run=stalled),
         ],
-        [("Bash", 40, 4, ran)],
+        [_tool("Bash", 40, 4, ran)],
         [Tally(item="stdio", count=10, failures=3)],
         [
             ErrorLine(
@@ -464,7 +483,7 @@ async def test_a_range_s_percentiles_are_read_once_in_five_minutes(
 def test_a_run_of_alerts_with_the_same_advice_says_it_once_under_the_last() -> None:
     found = thresholds.findings(
         [],
-        [("Bash", 40, 4, NOW), ("Edit", 40, 4, NOW)],
+        [_tool("Bash", 40, 4, NOW), _tool("Edit", 40, 4, NOW)],
         [],
         [],
     )

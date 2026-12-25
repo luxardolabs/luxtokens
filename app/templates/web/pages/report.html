@@ -7,7 +7,7 @@
 {% if not view.available %}
   <p class="down">The usage database is not answering ({{ view.reason }}). Reload to try again.</p>
 {% else %}
-  {% call page_header(view.title | lower, "monthly report · " ~ view.period_label) %}
+  {% call page_header(view.title | lower, "monthly report", status=view.period_label, status_class="live " ~ ("stale" if view.stale else "ok")) %}
     {% if view.previous_url %}{{ button("Previous month", href=view.previous_url, variant="secondary", size="sm", icon_left="arrow-left") }}{% endif %}
     {% if view.next_url %}{{ button("Next month", href=view.next_url, variant="secondary", size="sm", icon_right="arrow-right") }}{% endif %}
   {% endcall %}

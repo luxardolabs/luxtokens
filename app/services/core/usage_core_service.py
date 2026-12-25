@@ -7,7 +7,7 @@ converted to UTC instants, and never start before DATA_FLOOR: points before it a
 untagged test data.
 """
 
-# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own — 1712
+# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own — 1788
 
 import asyncio
 import contextlib
@@ -16,7 +16,7 @@ import json
 import logging
 import math
 import traceback
-from collections.abc import Awaitable, Iterable, Mapping
+from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
@@ -72,12 +72,20 @@ logger = logging.getLogger(__name__)
 
 DATA_FLOOR = datetime(2026, 11, 20, 20, 38, tzinfo=UTC)
 ACTIVE_WINDOW = timedelta(minutes=5)
-SESSION_LOOKBACK = timedelta(hours=24)
+# How far back an active session's cost is summed.
+SESSION_LOOKBACK = timedelta(days=30)
 SPARK_SPAN = timedelta(hours=6)
 RATE_WINDOW = timedelta(hours=1)
 REQUESTS_LOOKBACK = timedelta(hours=1)
-# Enough requests to fill a tall window; the page shows as many as its height allows.
-REQUESTS_SHOWN = 60
+# The most the usage API answers (its `limit`); the page draws fewer.
+REQUESTS_SHOWN = 100
+# What one read keeps of a list: the largest models and sources, the rest summed into one row;
+# the active sessions that cost the most; and, over every session, the subagents seen last.
+VALUES_SHOWN = 18
+SESSIONS_SHOWN = 40
+SUBAGENTS_SHOWN = 100
+# The agents whose latest request the context read takes, the newest.
+AGENTS_READ = 2000
 
 BREAKDOWN_TAGS: Mapping[BreakdownDimension, str] = {
     BreakdownDimension.REPO: "vcs.repository.name",
@@ -146,7 +154,11 @@ def _requests_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
 
 
 def _contexts_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
-    return usage_crud.session_events(db, usage_crud.API_REQUEST, *_span(p))
+    return usage_crud.agents_latest(db, *_span(p), AGENTS_READ)
+
+
+def _session_costs_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
+    return usage_crud.session_costs(db, p.time("since"), *_span(p))
 
 
 # Today's spend (and the week's, the month's, the last hour's): one sum.
@@ -156,7 +168,8 @@ Q_TOTAL = StoreRead("total", _total_read)
 Q_SPARK = StoreRead("spark", _spark_read)
 Q_SHARE = _sums_read((COST,), ("query_source",))
 Q_BREAKDOWN = StoreRead("breakdown", _breakdown_read)
-Q_SESSION_COST = _sums_read((COST,), ("session.id", "host.name", "vcs.repository.name"))
+# Per session active since params.since: its cost over the range, per host and repo it sent from.
+Q_SESSION_COST = StoreRead("session cost", _session_costs_read)
 Q_SESSION_SEEN = StoreRead("session seen", _seen_read)
 Q_TOKENS = _sums_read((usage_crud.TOKENS,), ("type",))
 # Lines carry a `type` tag (added / removed): summed apart, never one "+" figure. By repo too: the
@@ -166,10 +179,9 @@ Q_ACTIVITY = _sums_read(
     ("type", "vcs.repository.name"),
     by_name=True,
 )
-# The newest api_request events (their attributes, never the prompt or response events).
+# The newest api_request events (what a row shows of them, never the prompt or response events).
 Q_REQUESTS = StoreRead("requests", _requests_read)
-# Each agent's context size: the api_request attributes of the last CONTEXT_LOOKBACK, per
-# session. A main agent keeps its last size through a pause longer than ACTIVE_WINDOW.
+# Each agent's context size: its latest api_request of the last CONTEXT_LOOKBACK. A main agent keeps its last size through a pause longer than ACTIVE_WINDOW.
 CONTEXT_LOOKBACK = timedelta(minutes=15)
 MAIN_SOURCE = "repl_main_thread"
 SUBAGENT_PREFIX = "agent:"
@@ -261,6 +273,14 @@ Q_HOST_MEM = _HOSTS.replace(
 # HOST_NOW_LOOKBACK is not reporting, and has no sizes now; its cache is still charted against the
 # total it had.
 HOST_NOW_LOOKBACK = timedelta(minutes=15)
+
+
+def fresh_since(read_at: datetime, span: HostSpan) -> datetime:
+    """The oldest a host's figure may be and still say how the host is at `read_at`:
+    HOST_NOW_LOOKBACK, or one bucket of the span's chart where that is longer."""
+    return read_at - max(HOST_NOW_LOOKBACK, span.every)
+
+
 Q_HOST_NOW = (
     "from(bucket: params.bucket) |> range(start: params.start)"
     ' |> filter(fn: (r) => ((r._measurement == "mem" and (r._field == "used" or r._field == "total"))'
@@ -1029,7 +1049,9 @@ class UsageCoreService:
             store.query(Q_TOTAL, at(win.month)),
             store.query(Q_SPARK, at(now - SPARK_SPAN)),
             store.query(Q_SHARE, at(win.today)),
-            store.query(Q_SESSION_COST, at(now - SESSION_LOOKBACK)),
+            store.query(
+                Q_SESSION_COST, at(now - SESSION_LOOKBACK, since=now - ACTIVE_WINDOW)
+            ),
             store.query(Q_SESSION_SEEN, at(now - ACTIVE_WINDOW)),
             store.query(Q_CONTEXTS, at(now - CONTEXT_LOOKBACK)),
             store.query(Q_TOKENS, at(win.today)),
@@ -1062,6 +1084,12 @@ class UsageCoreService:
             cache = [r for r in day.requests if r.get("result") != LATENCY_YIELD]
             latency = [r for r in day.requests if r.get("result") == LATENCY_YIELD]
         hooks = None if day.hooks is None else _hooks(day.hooks)
+        active = _active_sessions(
+            session_cost,
+            session_seen,
+            _contexts(contexts, now - ACTIVE_WINDOW),
+            hooks,
+        )
         return UsageSnapshot(
             read_at=now,
             rate_hour=bounded_sum(map(_usd_total, last_hour), MAX_USD),
@@ -1074,21 +1102,11 @@ class UsageCoreService:
                 SparkPoint(at=_when(r), model=_label(r, "model"), usd=_usd_total(r))
                 for r in spark
             ],
-            share=sorted(
-                (
-                    ShareRow(source=_label(r, "query_source"), usd=_usd_total(r))
-                    for r in share
-                ),
-                key=lambda s: _by_amount(s.usd),
-            ),
+            share=_share(share),
             breakdown_by=READY_BREAKDOWN,
             breakdown=[],
-            active=_active_sessions(
-                session_cost,
-                session_seen,
-                _contexts(contexts, now - ACTIVE_WINDOW),
-                hooks,
-            ),
+            active=active[:SESSIONS_SHOWN],
+            active_more=max(len(active) - SESSIONS_SHOWN, 0),
             requests=[req for r in requests if (req := _request(r)) is not None],
             tokens=_tokens(tokens),
             cache=None if cache is None else _cache(cache),
@@ -1099,6 +1117,25 @@ class UsageCoreService:
             code=_code(activity),
             hosts=[],
         )
+
+
+def _share(rows: list[Row]) -> list[ShareRow]:
+    """Today's spend per source, the most first; past VALUES_SHOWN the rest are one row, last,
+    holding their sum."""
+    ordered = sorted(
+        (ShareRow(source=_label(r, "query_source"), usd=_usd_total(r)) for r in rows),
+        key=lambda s: _by_amount(s.usd),
+    )
+    if len(ordered) <= VALUES_SHOWN:
+        return ordered
+    shown, rest = ordered[: VALUES_SHOWN - 1], ordered[VALUES_SHOWN - 1 :]
+    return [
+        *shown,
+        ShareRow(
+            source=merged_label({s.source for s in shown}, len(rest)),
+            usd=bounded_sum((s.usd for s in rest), MAX_USD),
+        ),
+    ]
 
 
 def _breakdown_from(
@@ -1296,17 +1333,23 @@ def _active_sessions(
     """Sessions with a cost point inside ACTIVE_WINDOW, each with its cost so far, its agents'
     context sizes and the time its hooks took today (None when hooks could not be read).
 
-    A session's points can arrive with and without repo tags (a folder given an origin
-    mid-session), so its rows merge: costs add, and a real repo name wins over NONE_LABEL.
+    A session's points can arrive from more than one host or repo, and without repo tags (a
+    folder given an origin mid-session), so its rows merge: costs add, and it is shown where it
+    last sent from, a real name winning over NONE_LABEL.
     """
     contexts = contexts or {}
+
+    def sent_at(row: Row) -> datetime:
+        at = row.get("_time")
+        return at if isinstance(at, datetime) else DATA_FLOOR
+
     seen = {
         sid: _when(r)
         for r in seen_rows
         if isinstance(sid := r.get("session.id"), str) and sid
     }
     merged: dict[str, ActiveSession] = {}
-    for r in cost_rows:
+    for r in sorted(cost_rows, key=sent_at):
         sid = r.get("session.id")
         if not isinstance(sid, str) or sid not in seen:
             continue
@@ -1329,8 +1372,8 @@ def _active_sessions(
             merged[sid] = prior.model_copy(
                 update={
                     "usd": bounded_sum((prior.usd, _usd_total(r)), MAX_USD),
-                    "repo": prior.repo if prior.repo != NONE_LABEL else repo,
-                    "host": prior.host if prior.host != NONE_LABEL else host,
+                    "repo": repo if repo != NONE_LABEL else prior.repo,
+                    "host": host if host != NONE_LABEL else prior.host,
                 }
             )
     return sorted(merged.values(), key=lambda s: _by_amount(s.usd))
@@ -1394,8 +1437,9 @@ def _contexts(
     rows: list[Row], subagent_since: datetime
 ) -> dict[str, tuple[AgentContext | None, list[AgentContext]]]:
     """Per session: its main agent's context and each subagent's, from each thread's latest
-    request (context = input + cache read + cache creation tokens). A subagent counts only when
-    its latest request is at or after `subagent_since`."""
+    request (context = input + cache read + cache creation tokens), the newest subagent first. A
+    subagent counts only when its latest request is at or after `subagent_since`, and is one of
+    the SUBAGENTS_SHOWN newest of them all."""
     latest: dict[tuple[str, str], AgentContext] = {}
     for r in rows:
         sid = r.get("session.id")
@@ -1414,15 +1458,17 @@ def _contexts(
         prior = latest.get((sid, key))
         if prior is None or seen.at > prior.at:
             latest[(sid, key)] = seen
-    out: dict[str, tuple[AgentContext | None, list[AgentContext]]] = {}
-    for (sid, _), ctx in latest.items():
-        main, subs = out.get(sid, (None, []))
-        if ctx.main:
-            main = ctx
-        elif ctx.at >= subagent_since:
-            subs = [*subs, ctx]
-        out[sid] = (main, sorted(subs, key=lambda a: a.at, reverse=True))
-    return out
+    mains = {sid: ctx for (sid, _), ctx in latest.items() if ctx.main}
+    subs: dict[str, list[AgentContext]] = {sid: [] for sid, _ in latest}
+    live = [
+        (sid, ctx)
+        for (sid, _), ctx in latest.items()
+        if not ctx.main and ctx.at >= subagent_since
+    ]
+    live.sort(key=lambda found: found[1].at, reverse=True)
+    for sid, ctx in live[:SUBAGENTS_SHOWN]:
+        subs[sid].append(ctx)
+    return {sid: (mains.get(sid), agents) for sid, agents in subs.items()}
 
 
 def _request(row: Row) -> RequestRow | None:
@@ -1458,7 +1504,8 @@ def _cache(rows: list[Row]) -> list[CacheRow]:
     """Today's cache use per model (its prompt-size tiers and hour slices summed), the most-read
     first. Dollars saved are priced per tier and summed per model, then bounded: a model's total
     past MAX_USD is not a sane amount (None, shown as –). None too for a model CACHE_PRICES does
-    not list (`priced` tells the two apart)."""
+    not list (`priced` tells the two apart). Past VALUES_SHOWN models the rest are one row, last,
+    holding their sums."""
     merged: dict[str, CacheRow] = {}
     saved: dict[str, list[float | None]] = {}
     for r in rows:
@@ -1490,7 +1537,25 @@ def _cache(rows: list[Row]) -> list[CacheRow]:
         merged[model] = row
     for model, parts in saved.items():
         merged[model].saved_usd = bounded_sum(parts, MAX_USD)
-    return sorted(merged.values(), key=lambda c: (c.read is None, -(c.read or 0)))
+    ordered = sorted(merged.values(), key=lambda c: (c.read is None, -(c.read or 0)))
+    if len(ordered) <= VALUES_SHOWN:
+        return ordered
+    shown, rest = ordered[: VALUES_SHOWN - 1], ordered[VALUES_SHOWN - 1 :]
+    priced = [c for c in rest if c.priced]
+    return [
+        *shown,
+        CacheRow(
+            model=merged_label({c.model for c in shown}, len(rest)),
+            input=_count_sum(c.input for c in rest),
+            read=_count_sum(c.read for c in rest),
+            write_5m=_count_sum(c.write_5m for c in rest),
+            write_1h=_count_sum(c.write_1h for c in rest),
+            saved_usd=bounded_sum((c.saved_usd for c in priced), MAX_USD)
+            if priced
+            else None,
+            priced=bool(priced),
+        ),
+    ]
 
 
 def _host_metrics(
@@ -1646,7 +1711,8 @@ def _ms(value: object) -> float | None:
 def _latency(rows: list[Row]) -> list[LatencyRow]:
     """Today's time to first token and request duration per model: typical (p50) and worst
     (p95), the busiest model first. A time a request did not report is left out of its spread,
-    never counted as 0."""
+    never counted as 0. Past VALUES_SHOWN models the rest are one row, last, over all their
+    requests."""
     ttft: dict[str, list[float]] = {}
     took: dict[str, list[float]] = {}
     for r in rows:
@@ -1656,16 +1722,26 @@ def _latency(rows: list[Row]) -> list[LatencyRow]:
             firsts.append(t)
         if (d := _ms(r.get("took"))) is not None:
             totals.append(d)
-    out = [
-        LatencyRow(
-            model=m,
-            requests=max(len(ttft[m]), len(took[m])),
-            ttft_ms=_times(ttft[m]),
-            took_ms=_times(took[m]),
+
+    def requests(model: str) -> int:
+        return max(len(ttft[model]), len(took[model]))
+
+    def row(label: str, models: Sequence[str]) -> LatencyRow:
+        return LatencyRow(
+            model=label,
+            requests=sum(map(requests, models)),
+            ttft_ms=_times([t for m in models for t in ttft[m]]),
+            took_ms=_times([t for m in models for t in took[m]]),
         )
-        for m in ttft
+
+    ordered = sorted(ttft, key=lambda m: -requests(m))
+    if len(ordered) <= VALUES_SHOWN:
+        return [row(m, [m]) for m in ordered]
+    shown, rest = ordered[: VALUES_SHOWN - 1], ordered[VALUES_SHOWN - 1 :]
+    return [
+        *(row(m, [m]) for m in shown),
+        row(merged_label(shown, len(rest)), rest),
     ]
-    return sorted(out, key=lambda row: -row.requests)
 
 
 TOOL_FIELDS = ("decided", "rejected", "ran", "failed", "ms")

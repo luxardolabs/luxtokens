@@ -126,12 +126,15 @@ async def test_the_page_draws_each_band_in_its_color_with_one_legend(
     seed(reader)
     host = "host10.example.net"
 
+    # The page reads at the real time, and the host is on.
+    at = core.utc_now() - timedelta(minutes=5)
+
     def row(measurement: str, field: str, value: float) -> dict[str, object]:
         return {
             "host": host,
             "_measurement": measurement,
             "_field": field,
-            "_time": NOW - timedelta(minutes=5),
+            "_time": at,
             "_value": value,
         }
 
@@ -151,7 +154,6 @@ async def test_the_page_draws_each_band_in_its_color_with_one_legend(
             row("swap", "used_percent", 12.0),
         ],
     )
-    # The page reads at the real time, and the host is on: it sent this just now.
     latest = {**row("mem", "total", 100e9), "_time": core.utc_now()}
     reader.answer(core.Q_HOST_NOW, [latest])
     r = await client.get("/")

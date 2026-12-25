@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Collection
+from datetime import datetime
 
 from app.crud import usage_crud
 from app.models.enum_model import HostBand, HostSort
@@ -32,10 +33,10 @@ def model_family(model: str) -> str:
     return model
 
 
-def latest_sum(bands: list[BandSeries]) -> float | None:
+def latest_sum(bands: list[BandSeries], since: datetime | None = None) -> float | None:
     """The bands' sum at their latest time (CPU busy: user + system + iowait), or None when
-    the host sent none."""
-    times = [p.at for b in bands for p in b.points]
+    the host sent none (since `since`, when given: an older figure is not how it is now)."""
+    times = [p.at for b in bands for p in b.points if since is None or p.at >= since]
     if not times:
         return None
     last = max(times)
@@ -45,31 +46,37 @@ def latest_sum(bands: list[BandSeries]) -> float | None:
 def _name_key(host: str) -> tuple[tuple[int, int | str], ...]:
     """A host name's natural order: its digit runs compare as numbers (host9 before host10)."""
     return tuple(
-        (0, int(part)) if part.isdigit() else (1, part)
+        (0, int(part)) if part.isdecimal() else (1, part)
         for part in re.findall(r"\d+|\D+", host)
     )
 
 
-def _latest_use(metrics: HostMetrics, by: HostSort) -> float | None:
+def _latest_use(
+    metrics: HostMetrics, by: HostSort, since: datetime | None
+) -> float | None:
     """What `by` ranks a host on: CPU busy, or memory in use, at the latest time; None for a
-    host that is not reporting, whose latest figures are old."""
+    host that is not reporting, or whose latest figure of that kind is from before `since`."""
     if not metrics.reporting:
         return None
     if by == HostSort.CPU:
-        return latest_sum(metrics.cpu)
+        return latest_sum(metrics.cpu, since)
     used = band_points(metrics.mem, HostBand.USED)
-    return used[-1].value if used else None
+    if not used or (since is not None and used[-1].at < since):
+        return None
+    return used[-1].value
 
 
-def sorted_hosts(hosts: list[HostMetrics], by: HostSort) -> list[HostMetrics]:
+def sorted_hosts(
+    hosts: list[HostMetrics], by: HostSort, since: datetime | None = None
+) -> list[HostMetrics]:
     """The hosts in `by`'s order: by name, or the busiest first, with a host that is not
-    reporting or sent nothing last; ties go by name."""
+    reporting, or sent nothing of that kind since `since`, last; ties go by name."""
     by_name = sorted(hosts, key=lambda h: _name_key(h.host))
     if by == HostSort.NAME:
         return by_name
 
     def busiest(h: HostMetrics) -> tuple[bool, float]:
-        use = _latest_use(h, by)
+        use = _latest_use(h, by, since)
         return (use is None, -(use or 0.0))
 
     return sorted(by_name, key=busiest)  # stable: ties keep name order

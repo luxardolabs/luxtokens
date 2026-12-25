@@ -10,8 +10,9 @@ computed from the facts, with no further read.
 A day is read once it has settled (SETTLE after its midnight, so the last minute's points have
 arrived), kept, and read again after RECENT_TTL or SETTLED_TTL: an export can come late. A day that has not settled
 (today, and yesterday for SETTLE after midnight) is read again when its last read is older than
-LIVE_TTL, and when that read fails the earlier one is served, marked stale. Settled days are
-read in chunks of at most CHUNK_DAYS, so no one read spans more than two weeks of points.
+LIVE_TTL. When a day's read fails its earlier one is served, marked stale. Settled days are
+read in chunks of at most CHUNK_DAYS, the newest first, so no one read spans more than two weeks
+of points and an old stretch that cannot be read keeps no newer day from being read.
 
 Request counts are not part of the history: the events' daily rollup (`claude_event_daily`) counts
 them per day and every dimension the history splits by, read beside it by breakdowns_core_service.
@@ -188,6 +189,18 @@ def coverage(period: Period) -> Coverage:
     if period.last < start:
         return Coverage.NONE
     return Coverage.PARTIAL if period.first < start else Coverage.FULL
+
+
+def comparable(previous: Period) -> bool:
+    """Whether a period can be compared with the one before it: the data covers every day of
+    `previous`. Against fewer days, a steady spend would show as a rise."""
+    return coverage(previous) is Coverage.FULL
+
+
+def hours_overdue(grid: HourGrid, now: datetime) -> bool:
+    """Whether the hour grid is due to be read again: one served when it is, is an earlier
+    read's, because the new one failed."""
+    return now - grid.read_at >= HOURLY_TTL
 
 
 def _days(first: date, last: date) -> list[date]:
@@ -450,6 +463,12 @@ def breakdown(
     )
 
 
+def filterable(name: str) -> bool:
+    """Whether a tag value can be a filter. A longer one is drawn with no link: the page the
+    link opened would drop the filter and show every value's figures."""
+    return len(name) <= FILTER_LENGTH_MAX
+
+
 def filter_values(
     facts: HistoryFacts,
     period: Period,
@@ -466,7 +485,7 @@ def filter_values(
         index = _DIMENSIONS.index(dimension)
         groups: dict[str, list[Measures]] = {}
         for fact in matching(in_period, others):
-            if len(fact.tags[index]) <= FILTER_LENGTH_MAX:
+            if filterable(fact.tags[index]):
                 groups.setdefault(fact.tags[index], []).append(fact.measures)
         # Ranked as breakdown ranks its lines: the most spent first, unknown last, then by name.
         ranked = sorted(
@@ -529,18 +548,23 @@ def month_run_rate(month_usd: float | None, now: datetime) -> float | None:
 # Numbers each state of every history held in this process: a new one after every read from
 # the store, so two facts of one version, for the same days, hold the same figures.
 _VERSIONS = itertools.count(1)
+_NEVER = datetime.min.replace(tzinfo=UTC)
 
 
 class HistoryCoreService:
     """Holds every settled day read so far (each read again after RECENT_TTL or SETTLED_TTL),
     and the latest read of the days that have not settled. One read runs at a time; a caller that
-    needs a span another call is reading waits for it."""
+    needs a span another call is reading waits for it, and shares its failure: while the store
+    hangs, each waiting caller would otherwise add a read's whole timeout to the next one's wait."""
 
     def __init__(self) -> None:
         self._settled: dict[date, list[DayFact]] = {}
         self._settled_read_at: dict[date, datetime] = {}
         self._live: dict[date, list[DayFact]] = {}
-        self._live_read_at: datetime | None = None
+        self._live_read_at = _NEVER
+        # How many reads have failed, and what the last one raised.
+        self._failures = 0
+        self._failed_with = ""
         self._lock = asyncio.Lock()
         self._hourly: dict[object, HourGrid] = {}
         self._version = next(_VERSIONS)
@@ -548,31 +572,32 @@ class HistoryCoreService:
     async def facts(self, period: Period, now: datetime | None = None) -> HistoryFacts:
         """Every fact of the period's days that have data (none before the first day with data,
         none after today). Raises HistoryUnavailableError when a day the history does not hold
-        yet cannot be read."""
+        yet cannot be read. When a read fails, or failed while this call waited, the days it was
+        for are served as held: `stale`, `read_at` the oldest read among them."""
         now = now or utc_now()
         first = max(period.first, first_day())
         last = min(period.last, today(now))
         wanted = _days(first, last) if first <= last else []
-        stale = False
+        held_from: list[datetime] = []
+        failures = self._failures
         async with self._lock:
+            share = self._failures != failures
             due = [d for d in wanted if settled(d, now) and self._settled_due(d, now)]
-            for run_first, run_last in _runs(due, CHUNK_DAYS):
+            for run_first, run_last in reversed(_runs(due, CHUNK_DAYS)):
                 run = _days(run_first, run_last)
                 try:
-                    read = await self._read(run_first, run_last)
+                    read = await self._read_or_share(run_first, run_last, share)
                 except HistoryUnavailableError:
-                    # A day that has just settled is still held from its live read: kept, and
-                    # still due, as it has no settled read.
-                    self._settled.update(
-                        {
-                            d: self._live[d]
-                            for d in due
-                            if d in self._live and d not in self._settled
-                        }
-                    )
-                    if not all(d in self._settled for d in due):
+                    unread = [d for d in due if d <= run_last]
+                    # A day that has just settled is still held from its live read: kept with
+                    # that read's time, and still due, as it was read before it settled.
+                    for day in unread:
+                        if day in self._live and day not in self._settled:
+                            self._settled[day] = self._live[day]
+                            self._settled_read_at[day] = self._live_read_at
+                    if not all(d in self._settled for d in unread):
                         raise
-                    stale = True
+                    held_from += [self._settled_read_at[d] for d in unread]
                     break
                 changed = any(self._settled.get(d) != read.get(d, []) for d in run)
                 for day in run:
@@ -583,11 +608,11 @@ class HistoryCoreService:
             live = [d for d in wanted if not settled(d, now)]
             if live and self._live_due(live, now):
                 try:
-                    read = await self._read(live[0], live[-1])
+                    read = await self._read_or_share(live[0], live[-1], share)
                 except HistoryUnavailableError:
                     if not all(d in self._live for d in live):
                         raise
-                    stale = True
+                    held_from.append(self._live_read_at)
                 else:
                     self._live = {d: read.get(d, []) for d in live}
                     self._live_read_at = now
@@ -596,19 +621,37 @@ class HistoryCoreService:
                 d: self._settled[d] if d in self._settled else self._live.get(d, [])
                 for d in wanted
             }
-        return HistoryFacts(days=days, read_at=now, stale=stale, version=self._version)
+        return HistoryFacts(
+            days=days,
+            read_at=min(held_from, default=now),
+            stale=bool(held_from),
+            version=self._version,
+        )
 
     def _settled_due(self, day: date, now: datetime) -> bool:
         read_at = self._settled_read_at.get(day)
-        if read_at is None:
+        if read_at is None or not settled(day, read_at):
             return True
         recent = today(now) - day <= timedelta(days=RECENT_DAYS)
         return now - read_at >= (RECENT_TTL if recent else SETTLED_TTL)
 
     def _live_due(self, live: list[date], now: datetime) -> bool:
-        if self._live_read_at is None or any(d not in self._live for d in live):
+        if any(d not in self._live for d in live):
             return True
         return now - self._live_read_at >= LIVE_TTL
+
+    async def _read_or_share(
+        self, first: date, last: date, share: bool
+    ) -> dict[date, list[DayFact]]:
+        """The days' facts; with `share`, the last read's failure in place of a read."""
+        if share:
+            raise HistoryUnavailableError(self._failed_with)
+        try:
+            return await self._read(first, last)
+        except HistoryUnavailableError as e:
+            self._failures += 1
+            self._failed_with = str(e)
+            raise
 
     async def _read(self, first: date, last: date) -> dict[date, list[DayFact]]:
         params = {
@@ -653,7 +696,7 @@ class HistoryCoreService:
             tuple((d, tuple(sorted(v))) for d, v in sorted(filters.items()) if v),
         )
         held = self._hourly.get(key)
-        if held is not None and now - held.read_at < HOURLY_TTL:
+        if held is not None and not hours_overdue(held, now):
             return held
         if first > last:
             return HourGrid(period=reach, cells=[], read_at=now, clipped=False)
@@ -706,17 +749,14 @@ class HistoryCoreService:
         previous = previous_period(period)
         span = Period(first=previous.first, last=period.last)
         facts = await self.facts(span, now)
-        previous_coverage = coverage(previous)
         return PeriodSummary(
             period=period,
             coverage=coverage(period),
             totals=totals(facts, period, filters),
             previous=previous,
-            previous_coverage=previous_coverage,
+            previous_coverage=coverage(previous),
             previous_totals=(
-                None
-                if previous_coverage is Coverage.NONE
-                else totals(facts, previous, filters)
+                totals(facts, previous, filters) if comparable(previous) else None
             ),
             filters={d: sorted(v) for d, v in filters.items() if v},
         )

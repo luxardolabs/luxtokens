@@ -251,7 +251,7 @@
   <li class="alert {{ a.tone }}{{ '' if a.advice else ' terse' }}" data-alert-key="{{ a.key }}" data-alert-mark="{{ a.mark }}">
     <span class="alert-mark" aria-hidden="true"></span>
     <p class="alert-what"><span class="alert-title">{{ a.title }}</span> <span class="alert-detail">{{ a.detail }}</span></p>
-    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if with_day %}{{ a.last | localtime(tz) | time('%a') }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a><button type="button" class="alert-snooze" data-alert-snooze title="Hide it until its numbers change">snooze</button></span>
+    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if with_day %}{{ a.last | localtime(tz) | time('%a') }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a><button type="button" class="alert-snooze" data-alert-snooze title="Hide it until it happens again">snooze</button></span>
     {% if a.items %}<ol class="alert-items">{% for item in a.items %}<li>{{ item }}</li>{% endfor %}</ol>{% endif %}
     {% if a.advice %}<p class="alert-advice">{{ a.advice }}</p>{% elif a.said %}<p class="alert-advice" data-alert-repeat hidden>{{ a.said }}</p>{% endif %}
   </li>

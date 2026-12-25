@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud import usage_crud
 from app.crud.usage_crud import Row
-from app.models.enum_model import BreakdownSort, Coverage, HistoryDimension
+from app.models.enum_model import BreakdownSort, HistoryDimension
 from app.schemas.breakdowns_schema import BreakdownRow, ReportFigures, RequestFact
 from app.schemas.history_schema import BreakdownLine, HistoryFacts, Measures, Period
 from app.schemas.usage_schema import NONE_LABEL
@@ -45,6 +45,8 @@ DRILL_ORDER = (
     HistoryDimension.EFFORT,
     HistoryDimension.SOURCE,
 )
+# The table's rows, the first by the chosen sort; the rest are summed in one more.
+TABLE_ROWS = 200
 # The share chart names the largest few rows; the rest are one "other".
 SHARE_SHOWN = 6
 OTHER = "other"
@@ -77,6 +79,20 @@ def _label(value: object) -> str:
     return value if isinstance(value, str) and value else NONE_LABEL
 
 
+# What a request's query source is to the metrics, by the word before its first ":"; any other
+# (`compact`, `agent_summary`, `web_search_tool`, ...) is AUXILIARY.
+_SOURCE_NAMES = {usage_crud.MAIN_THREAD: usage_crud.MAIN_KEY, "agent": "subagent"}
+AUXILIARY = "auxiliary"
+
+
+def _request_tag(row: Row, dimension: HistoryDimension) -> str:
+    """A request's tag as the metrics name it, so its count falls in the row of its spend."""
+    label = _label(row.get(dimension.value))
+    if dimension is not HistoryDimension.SOURCE or label == NONE_LABEL:
+        return label
+    return _SOURCE_NAMES.get(label.split(":", 1)[0], AUXILIARY)
+
+
 def _day(value: object) -> date:
     if not isinstance(value, datetime):
         raise TypeError(f"request row has no _time: {value!r}")
@@ -94,7 +110,7 @@ def request_facts(rows: Iterable[Row]) -> list[RequestFact]:
         out.append(
             RequestFact(
                 day=_day(row.get("_time")),
-                tags=tuple(_label(row.get(d.value)) for d in REQUEST_DIMENSIONS),
+                tags=tuple(_request_tag(row, d) for d in REQUEST_DIMENSIONS),
                 n=int(n),
             )
         )
@@ -131,25 +147,29 @@ def total_requests(facts: Sequence[RequestFact], period: Period) -> int:
     return sum(f.n for f in facts if period.first <= f.day <= period.last)
 
 
-def _daily_usd(
+def daily_usd(
     facts: HistoryFacts,
     period: Period,
     filters: Filters,
     by: HistoryDimension,
     then: HistoryDimension | None,
+    shown: Iterable[BreakdownRow],
 ) -> dict[Key, list[float | None]]:
-    """Each key's spend per day of the period (a day it has none is 0)."""
+    """Each shown row's spend per day of the period (a day it has none is 0)."""
     first = _DIMENSIONS.index(by)
     second = None if then is None else _DIMENSIONS.index(then)
     days = [
         period.first + timedelta(days=n)
         for n in range((period.last - period.first).days + 1)
     ]
-    per_key: dict[Key, dict[int, list[Measures]]] = {}
+    per_key: dict[Key, dict[int, list[Measures]]] = {
+        (row.value, row.then): {} for row in shown
+    }
     for i, day in enumerate(days):
         for fact in history.matching(facts.days.get(day, []), filters):
             key = (fact.tags[first], None if second is None else fact.tags[second])
-            per_key.setdefault(key, {}).setdefault(i, []).append(fact.measures)
+            if key in per_key:
+                per_key[key].setdefault(i, []).append(fact.measures)
     return {
         key: [history.spend(by_day.get(i, [])) for i in range(len(days))]
         for key, by_day in per_key.items()
@@ -165,16 +185,16 @@ def rows(
     requests: Sequence[RequestFact] | None = None,
 ) -> list[BreakdownRow]:
     """The period's figures per value of `by` (and pair with `then`), the most spent first, each
-    against the period before (when the data reaches it) and with its requests (when `requests`
+    against the period before (when the data covers all of it) and with its requests (when `requests`
     were read). `(none)` is a row of its own."""
     previous = history.previous_period(period)
-    reached = history.coverage(previous) is not Coverage.NONE
+    compared = history.comparable(previous)
     before = (
         {
             (line.value, line.then): line.measures
             for line in history.breakdown(facts, previous, filters, by, then)
         }
-        if reached
+        if compared
         else {}
     )
     counted = requests is not None
@@ -183,25 +203,23 @@ def rows(
     )
     then_counts = (
         request_counts(requests, previous, filters, by, then)
-        if requests is not None and reached
+        if requests is not None and compared
         else {}
     )
-    daily = _daily_usd(facts, period, filters, by, then)
     return [
         BreakdownRow(
             value=line.value,
             then=line.then,
             measures=line.measures,
             previous=(
-                before.get((line.value, line.then), Measures()) if reached else None
+                before.get((line.value, line.then), Measures()) if compared else None
             ),
             requests=now_counts.get((line.value, line.then), 0) if counted else None,
             previous_requests=(
                 then_counts.get((line.value, line.then), 0)
-                if counted and reached
+                if counted and compared
                 else None
             ),
-            daily_usd=daily.get((line.value, line.then), []),
         )
         for line in history.breakdown(facts, period, filters, by, then)
     ]
@@ -246,6 +264,24 @@ def sort_rows(rows: Sequence[BreakdownRow], sort: BreakdownSort) -> list[Breakdo
         return value is None, -(value or 0.0), row.value, row.then or ""
 
     return sorted(rows, key=key)
+
+
+def _added(counts: Iterable[int | None]) -> int | None:
+    known = list(counts)
+    numbers = [n for n in known if n is not None]
+    return sum(numbers) if len(numbers) == len(known) else None
+
+
+def rest_row(rows: Sequence[BreakdownRow]) -> BreakdownRow:
+    """The rows past TABLE_ROWS as one, named by how many they are."""
+    before = [r.previous for r in rows if r.previous is not None]
+    return BreakdownRow(
+        value=f"{len(rows):,} more",
+        measures=history.add_measures(r.measures for r in rows),
+        previous=history.add_measures(before) if len(before) == len(rows) else None,
+        requests=_added(r.requests for r in rows),
+        previous_requests=_added(r.previous_requests for r in rows),
+    )
 
 
 def share(
@@ -346,11 +382,14 @@ def top_lines(
 
 class BreakdownsCoreService:
     """Holds the rollup's request counts per span of days (REQUESTS_TTL each, the REQUESTS_HELD
-    latest), and builds the monthly report from them and the history."""
+    latest), and builds the monthly report from them and the history. One read runs at a time; a
+    call that waited while a read failed shares its failure, so waiting calls never add a hanging
+    store's timeouts up."""
 
     def __init__(self) -> None:
         self._held: dict[tuple[date, date], tuple[datetime, list[RequestFact]]] = {}
         self._lock = asyncio.Lock()
+        self._failures = 0
 
     async def requests(
         self, period: Period, now: datetime | None = None
@@ -367,10 +406,13 @@ class BreakdownsCoreService:
         if first > last:
             return []
         key = (first, last)
+        failures = self._failures
         async with self._lock:
             held = self._held.get(key)
             if held is not None and now - held[0] < REQUESTS_TTL:
                 return held[1]
+            if self._failures != failures:
+                return None if held is None else held[1]
             start = history.day_start(first)
             if first == history.first_day():
                 # Past the midnight before: a rollup in DEFAULT_TIMEZONE has no day in between.
@@ -386,6 +428,7 @@ class BreakdownsCoreService:
                     },
                 )
             except STORE_ERRORS:
+                self._failures += 1
                 return None if held is None else held[1]
             facts = [
                 f if f.day >= first else f.model_copy(update={"day": first})
@@ -410,24 +453,24 @@ class BreakdownsCoreService:
         requests = await self.requests(
             Period(first=previous.first, last=period.last), now
         )
-        reached = history.coverage(previous) is not Coverage.NONE
+        compared = history.comparable(previous)
         return ReportFigures(
             month=month,
             period=period,
             coverage=history.coverage(period),
             totals=history.totals(facts, period, {}),
             previous=previous,
-            previous_totals=history.totals(facts, previous, {}) if reached else None,
+            previous_totals=history.totals(facts, previous, {}) if compared else None,
             requests=None if requests is None else total_requests(requests, period),
             previous_requests=(
                 total_requests(requests, previous)
-                if requests is not None and reached
+                if requests is not None and compared
                 else None
             ),
             saved=tokens.saved_at_least(tokens.models(facts, period, {})),
             previous_saved=(
                 tokens.saved_at_least(tokens.models(facts, previous, {}))
-                if reached
+                if compared
                 else None
             ),
             top={d: top_lines(facts, period, d) for d in REPORT_DIMENSIONS},

@@ -149,11 +149,15 @@ def _tops(request: Request, r: ReportFigures) -> list[ReportTop]:
             lines=[
                 ReportLine(
                     label=line.value,
-                    url=trends.page_url(
-                        request,
-                        _days_choice(
-                            p.first, p.last, **{dimension.value: (line.value,)}
-                        ),
+                    url=(
+                        trends.page_url(
+                            request,
+                            _days_choice(
+                                p.first, p.last, **{dimension.value: (line.value,)}
+                            ),
+                        )
+                        if history.filterable(line.value)
+                        else ""
                     ),
                     usd=line.measures.usd,
                     percent=_share(line.measures.usd, r.totals.usd),
@@ -201,11 +205,10 @@ def _calendar(request: Request, r: ReportFigures) -> Heatmap:
     return ChartViewService.calendar(days, USD)
 
 
-def _nothing_to_compare(month: date) -> str:
-    if month == breakdowns.first_month():
+def _compare_label(r: ReportFigures) -> str:
+    if r.month == breakdowns.first_month():
         return "nothing to compare: the data starts this month"
-    start = history.first_day()
-    return f"nothing to compare: the data starts {day_label(start)}, {start.year}"
+    return trends.compare_label(r.previous)
 
 
 def _note(r: ReportFigures, today: date) -> str:
@@ -274,11 +277,7 @@ class ReportViewService:
             update={
                 "note": _note(r, today),
                 "before_data": False,
-                "compare_label": (
-                    f"vs {span_label(r.previous)}"
-                    if r.previous_totals is not None
-                    else _nothing_to_compare(month)
-                ),
+                "compare_label": _compare_label(r),
                 "stats": _cards(r),
                 "tops": _tops(request, r),
                 "busiest": _busiest(request, r),

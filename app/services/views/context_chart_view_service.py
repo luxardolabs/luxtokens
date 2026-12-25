@@ -30,6 +30,8 @@ CONTEXT_RED = 0.85
 WARN_TOKENS = int(CONTEXT_WINDOW * CONTEXT_RED)
 # The scale's top is never below this, so a quiet hour's few thousand tokens do not fill it.
 MIN_TOP = 100_000
+# The lines one chart draws: main agents before subagents, each kind's seen last first.
+LINES_SHOWN = 100
 # The plot keeps a pixel clear at the top and bottom, so a line at 0 or at the top shows.
 EDGE = 1.0
 
@@ -74,6 +76,18 @@ def _runs(points: list[ContextPoint], gap: timedelta) -> list[list[ContextPoint]
     return runs
 
 
+def _drawn(series: list[AgentSeries]) -> list[AgentSeries]:
+    """The agents the chart draws, LINES_SHOWN at most, in the order given."""
+    seen = [a for a in series if a.points]
+    if len(seen) <= LINES_SHOWN:
+        return seen
+    newest = sorted(
+        range(len(seen)),
+        key=lambda i: (not seen[i].main, -seen[i].points[-1].at.timestamp()),
+    )
+    return [seen[i] for i in sorted(newest[:LINES_SHOWN])]
+
+
 class ContextChartViewService:
     @staticmethod
     def chart(
@@ -100,6 +114,7 @@ def _chart(
     height: float,
     gap: timedelta,
 ) -> ContextChart:
+    series = _drawn(series)
     peak = max((p.tokens for a in series for p in a.points), default=0)
     top = nice_ceiling(max(peak, MIN_TOP))
     lines = [
@@ -121,7 +136,6 @@ def _chart(
             peak=max(p.tokens for p in a.points),
         )
         for a in series
-        if a.points
     ]
     marks = [
         ContextMark(

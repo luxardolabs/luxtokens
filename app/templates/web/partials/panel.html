@@ -88,6 +88,7 @@
       {% endfor %}
       {% endfor %}
     </ul>
+    {% if panel.active_more %}{{ empty("and " ~ (panel.active_more | count) ~ " more") }}{% endif %}
     {% else %}{{ empty("no session in the last 5 minutes") }}{% endif %}
   {% endcall %}
 

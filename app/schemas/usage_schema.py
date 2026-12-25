@@ -248,6 +248,8 @@ class UsageSnapshot(BaseModel):
     # How far back `hosts` reaches, and so the span its charts are drawn over.
     host_span: HostSpan = HostSpan.H6
     active: list[ActiveSession]
+    # How many more sessions are active than `active` lists.
+    active_more: int = 0
     requests: list[RequestRow]
     tokens: TokenTotals
     activity: Activity

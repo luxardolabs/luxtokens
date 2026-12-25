@@ -1,10 +1,11 @@
 """Snoozing a "needs a look" alert (snooze.js, macros/ui.html alert_list): each alert names
-itself (`key`) and the figure whose change is a new problem (`mark`), so a snoozed alert comes back
-on a new failure, stall or slower slow run, never because only the runs counted grew; the page
+itself (`key`) and says when each part of its problem last happened (`mark`), so a snoozed alert
+comes back on a new failure, stall or slower slow run, and on nothing else; the page
 carries the snooze button, the "show N snoozed" line and the script."""
 
-from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+import json
+from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -19,82 +20,108 @@ from app.services.core import thresholds_core_service as thresholds
 from app.services.views.insights_view_service import alert_rows
 from tests.canned_rows import seed
 from tests.conftest import FakeReader, signed_in_client
-from tests.test_thresholds import _hook
+from tests.test_thresholds import _hook, _tool
 
 NOW = datetime.now(UTC).replace(microsecond=0)
 STATIC = Path(__file__).resolve().parents[1] / "app" / "static"
 
 
-def _marks(**changes: float) -> dict[str, str]:
-    """Each alert's mark, for one hook, one tool, MCP and the errors, with `changes`."""
-    c = {
-        "hook_p90_ms": 4400.0,
-        "hook_slow_runs": 1,
-        "hook_runs": 900,
-        "tool_failed": 4,
-        "tool_runs": 40,
-        "mcp_failures": 3,
-        "mcp_tries": 10,
-        "limited": 20,
-    } | changes
+def still_snoozed(kept: str, mark: str) -> bool:
+    """snooze.js's rule (stillSnoozed): each part of the mark was snoozed, and is no newer."""
+    script = (STATIC / "js" / "snooze.js").read_text()
+    assert (
+        "Object.entries(mark).every(([part, at]) => part in kept && at <= kept[part])"
+        in script
+    )
+    assert (
+        "row.hidden = key in snoozed && stillSnoozed(snoozed[key], markOf(row));"
+        in script
+    )
+    before = json.loads(kept)
+    return all(p in before and at <= before[p] for p, at in json.loads(mark).items())
+
+
+LATER = NOW + timedelta(minutes=1)
+
+
+def _marks(
+    *,
+    p90_ms: float = 4400.0,
+    stalls: int = 1,
+    stalled: datetime = NOW,
+    hook_runs: int = 900,
+    tool: tuple[int, int, datetime] = (40, 4, NOW),
+    mcp: tuple[int, int, datetime] = (10, 3, NOW),
+    limited: tuple[int, datetime] = (20, NOW),
+) -> dict[str, str]:
+    """Each alert's mark, for one hook, one tool, MCP and the rate limits."""
     found = thresholds.findings(
         [
             _hook(
                 "PreToolUse:Bash",
-                c["hook_p90_ms"],
-                slow_runs=int(c["hook_slow_runs"]),
-                runs=int(c["hook_runs"]),
+                p90_ms,
+                slow_runs=stalls,
+                runs=hook_runs,
+                last_run=NOW,
+                last_slow=stalled,
             )
         ],
-        [("Bash", int(c["tool_runs"]), int(c["tool_failed"]), NOW)],
-        [
-            Tally(
-                item="stdio", count=int(c["mcp_tries"]), failures=int(c["mcp_failures"])
-            )
-        ],
+        [_tool("Bash", *tool)],
+        [Tally(item="stdio", count=mcp[0], failures=mcp[1], last_failed=mcp[2])],
         [
             ErrorLine(
                 kind=ErrorKind.API_ERROR,
                 http_status=429,
                 message="",
-                count=int(c["limited"]),
-                last=NOW,
+                count=limited[0],
+                last=limited[1],
             )
         ],
     )
     return {a.title: a.mark for a in found}
 
 
-def test_a_mark_moves_on_a_new_problem_and_not_on_more_runs() -> None:
-    base = _marks()
-    assert set(base) == {
-        "Hooks hold your agents",
-        "Bash fails often",
-        "MCP servers fail to connect",
-        "Rate limited",
-    }
-    # More runs, tries and requests, the same failures: nothing comes back.
-    assert _marks(hook_runs=1900, tool_runs=60, mcp_tries=20) == base
-    # A new stall, a slower slow run, a failure more, another rate limit: each comes back.
-    changes: list[tuple[dict[str, float], str]] = [
-        ({"hook_slow_runs": 2}, "Hooks hold your agents"),
-        ({"hook_p90_ms": 6100.0}, "Hooks hold your agents"),
-        ({"tool_failed": 5}, "Bash fails often"),
-        ({"mcp_failures": 4}, "MCP servers fail to connect"),
-        ({"limited": 21}, "Rate limited"),
-    ]
-    for change, title in changes:
-        moved = _marks(**change)
-        assert moved[title] != base[title], change
-        assert {k: v for k, v in moved.items() if k != title} == {
-            k: v for k, v in base.items() if k != title
-        }, change
+HOOKS, BASH = "Hooks hold your agents", "Bash fails often"
+SERVERS, LIMITED = "MCP servers fail to connect", "Rate limited"
+
+
+@pytest.mark.parametrize(
+    ("news", "title"),
+    [
+        (lambda: _marks(stalls=2, stalled=LATER), HOOKS),
+        (lambda: _marks(p90_ms=6100.0), HOOKS),
+        (lambda: _marks(tool=(41, 5, LATER)), BASH),
+        (lambda: _marks(mcp=(11, 4, LATER)), SERVERS),
+        (lambda: _marks(limited=(21, LATER)), LIMITED),
+    ],
+    ids=["a-stall", "a-slower-hook", "a-failed-run", "a-failed-connection", "a-limit"],
+)
+def test_a_snoozed_alert_comes_back_when_its_problem_happens_again(
+    news: Callable[[], dict[str, str]], title: str
+) -> None:
+    snoozed, now = _marks(), news()
+    assert set(snoozed) == {HOOKS, BASH, SERVERS, LIMITED}
+    back = {t for t in now if not still_snoozed(snoozed[t], now[t])}
+    assert back == {title}
+
+
+def test_a_snoozed_alert_stays_hidden_while_nothing_new_happens() -> None:
+    snoozed = _marks()
+    for now in (
+        # More runs, tries and requests, the same failures.
+        _marks(hook_runs=1900, tool=(60, 4, NOW), mcp=(20, 3, NOW)),
+        # Older failures left the range: fewer of them, the last the same.
+        _marks(tool=(30, 3, NOW), mcp=(9, 2, NOW), limited=(19, NOW)),
+        # The hook got faster.
+        _marks(p90_ms=4300.0),
+    ):
+        assert all(still_snoozed(snoozed[t], now[t]) for t in now)
 
 
 def test_each_row_carries_its_key_its_mark_and_its_advice() -> None:
     found = thresholds.findings(
         [],
-        [("Bash", 40, 4, NOW), ("Edit", 40, 4, NOW)],
+        [_tool("Bash", 40, 4, NOW), _tool("Edit", 40, 4, NOW)],
         [],
         [],
     )
@@ -106,11 +133,11 @@ def test_each_row_carries_its_key_its_mark_and_its_advice() -> None:
 
 
 def test_a_new_stall_in_any_hook_brings_the_hooks_alert_back() -> None:
-    def mark(post_stalls: int) -> str:
+    def mark(post_stalled: datetime) -> str:
         [found] = thresholds.findings(
             [
-                _hook("PostToolUse:Bash", 10.0, slow_runs=post_stalls),
-                _hook("PreToolUse:Bash", 10.0, slow_runs=1),
+                _hook("PostToolUse:Bash", 10.0, slow_runs=1, last_slow=post_stalled),
+                _hook("PreToolUse:Bash", 10.0, slow_runs=1, last_slow=NOW),
             ],
             [],
             [],
@@ -118,7 +145,9 @@ def test_a_new_stall_in_any_hook_brings_the_hooks_alert_back() -> None:
         )
         return found.mark
 
-    assert mark(2) == mark(2) and mark(2) != mark(3)
+    before = NOW - timedelta(hours=1)
+    assert still_snoozed(mark(before), mark(before))
+    assert not still_snoozed(mark(before), mark(before + timedelta(minutes=1)))
 
 
 @pytest_asyncio.fixture
@@ -138,9 +167,9 @@ async def test_today_draws_the_snooze_controls(
     )
     html = (await client.get("/")).text
     look = html.split("<h2>needs a look</h2>")[1].split("</section>")[0]
-    assert 'data-alert-key="Rate limited" data-alert-mark="20"' in look
+    assert 'data-alert-key="Rate limited" data-alert-mark="{&#34;failed&#34;:' in look
     assert (
-        'data-alert-snooze title="Hide it until its numbers change">snooze</button>'
+        'data-alert-snooze title="Hide it until it happens again">snooze</button>'
         in look
     )
     assert '<p class="alert-snoozed" data-alert-snoozed hidden>' in look

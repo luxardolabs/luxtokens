@@ -34,6 +34,7 @@ from app.services.core.device_core_service import (
     CLAIM_CODE_LENGTH,
     CONFIG_SECONDS,
     NAME_MAX,
+    PANEL_FIELDS,
     STANDARD_SCREENS_NAME,
     DeviceCoreService,
     DeviceStateError,
@@ -67,7 +68,7 @@ UNKNOWN_CODE = (
     "No display is showing that code. Check it against the screen and try again."
 )
 CODE_LENGTH_ERROR = f"Enter the {CLAIM_CODE_LENGTH}-character code on the display"
-NAME_ERROR = f"A name is 1 to {NAME_MAX} characters, not only spaces"
+NAME_ERROR = f"A name is 1 to {NAME_MAX} characters, at least one of them visible"
 
 
 # The settings page's names for the screens.
@@ -137,6 +138,8 @@ def _no_display() -> HTTPException:
 
 # A form field's longest value: the settings form holds names, numbers and ids.
 FORM_VALUE_MAX = 256
+# The edit form's hidden fields: each of PANEL_FIELDS as the page was drawn.
+DRAWN = "drawn_"
 
 
 def _text_fields(form: FormData) -> dict[str, str]:
@@ -778,9 +781,13 @@ class AdminViewService:
             "theme_scheme": stored.theme.scheme.value,
             "auto_update": "1" if stored.auto_update else "",
         }
+        # What the page shows of the settings the display writes too, sent back with the form
+        # (_unchanged). A refused form keeps the ones it was drawn with.
+        drawn = {f"{DRAWN}{k}": values[k] for k in PANEL_FIELDS}
         if typed is not None:
             # A checkbox left unticked posts nothing: its value is the form's, not the stored.
             values = {k: typed.get(k, "") for k in values}
+            drawn = {k: typed[k] for k in drawn if k in typed}
         return {
             **self._links(request),
             **self._device_urls(request, detail.id),
@@ -788,6 +795,7 @@ class AdminViewService:
             "title": stored.name or detail.mac_address,
             "subtitle": _subtitle(stored.name, detail.hardware_model.value),
             "values": values,
+            "drawn": drawn,
             "playlist_options": await self._playlist_options(),
             "playlists_url": str(request.app.url_path_for("admin.playlists")),
             "pack_options": [{"value": p, "label": p.title()} for p in theme_packs()],
@@ -872,6 +880,12 @@ class AdminViewService:
             return None
 
     @staticmethod
+    def _unchanged(form: Mapping[str, str]) -> list[str]:
+        """The PANEL_FIELDS the form posts as its page was drawn; none for a form that does not
+        carry what it was drawn with."""
+        return [k for k in PANEL_FIELDS if k in form and form[k] == form.get(DRAWN + k)]
+
+    @staticmethod
     def _done(request: Request, device_id: uuid.UUID, done: str) -> DeviceDone:
         url = request.app.url_path_for("admin.devices.detail", device_id=str(device_id))
         return DeviceDone(location=f"{url}?done={done}")
@@ -879,7 +893,8 @@ class AdminViewService:
     async def save_settings(
         self, request: Request, device_id: uuid.UUID, form: FormData
     ) -> DevicePageView | DeviceDone:
-        """Store the edit form, then back to the display's page; a refused form shows the edit
+        """Store the edit form, then back to the display's page: of the settings the display
+        writes too, only those the admin changed. A refused form shows the edit
         page again with what was wrong (422). 404 when no device has this id."""
         detail = await self._detail(device_id)
         errors: list[str] = []
@@ -887,7 +902,9 @@ class AdminViewService:
         wanted = self._read_settings(typed, errors)
         if wanted is not None:
             try:
-                stored = await self._devices.update_settings(device_id, wanted)
+                stored = await self._devices.update_settings(
+                    device_id, wanted, self._unchanged(typed)
+                )
             except ValueError as refused:
                 errors.append(str(refused))
             else:

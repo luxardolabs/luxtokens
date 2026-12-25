@@ -123,11 +123,18 @@ class OtlpSettings(BaseModel):
     @classmethod
     def _strong_token(cls, token: SecretStr) -> SecretStr:
         """At least 32 printable characters with no whitespace: a header value every exporter can
-        send, and long enough that guessing it is not a way in."""
+        send, and long enough that guessing it is not a way in. None of them a comma, a semicolon
+        or a percent sign, which the setting Claude Code sends it from gives a meaning."""
         value = token.get_secret_value()
         if len(value) < 32 or any(c.isspace() or not c.isprintable() for c in value):
             raise ValueError(
                 "OTLP__TOKEN must be at least 32 printable characters with no whitespace"
+            )
+        if any(c in ",;%" for c in value):
+            raise ValueError(
+                "OTLP__TOKEN must hold no comma, semicolon or percent sign: Claude Code reads "
+                "OTEL_EXPORTER_OTLP_HEADERS as a comma-separated, percent-decoded list, and "
+                "would send another token"
             )
         return token
 

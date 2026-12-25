@@ -73,16 +73,10 @@ SESSION_SERIES = (Series("sessions", "sessions", "m-1"),)
 def clean_values(values: Iterable[str]) -> tuple[str, ...]:
     """A filter's values as given, each once, at most MAX_FILTER_VALUES; blanks, over-long ones
     and ones holding NUL (no tag value can) dropped."""
-    out: list[str] = []
-    for value in values:
-        if (
-            value
-            and len(value) <= MAX_FILTER_LENGTH
-            and "\x00" not in value
-            and value not in out
-        ):
-            out.append(value)
-    return tuple(out[:MAX_FILTER_VALUES])
+    kept = dict.fromkeys(
+        v for v in values if v and len(v) <= MAX_FILTER_LENGTH and "\x00" not in v
+    )
+    return tuple(kept)[:MAX_FILTER_VALUES]
 
 
 def clean_filters(

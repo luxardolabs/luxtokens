@@ -48,11 +48,13 @@ Read only while no account exists. Leave them empty to use `/setup`.
 
 ## Claude Code intake
 
-| Setting                | Default       | Is                                                              |
-| ---------------------- | ------------- | --------------------------------------------------------------- |
-| `OTLP__TOKEN`          | required      | the token every machine sends: 32 or more characters, no spaces |
-| `OTLP__MAX_BODY_BYTES` | `4194304`     | the largest export accepted, before and after decompression     |
-| `OTLP__RATE_LIMIT`     | `1200/minute` | exports accepted per client address                             |
+| Setting                | Default       | Is                                                                                               |
+| ---------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
+| `OTLP__TOKEN`          | required      | the token every machine sends: 32 or more characters, no spaces, commas, semicolons or `%` signs |
+| `OTLP__MAX_BODY_BYTES` | `4194304`     | the largest export accepted, before and after decompression                                      |
+| `OTLP__RATE_LIMIT`     | `1200/minute` | exports accepted per client address                                                              |
+
+Claude Code reads the setting that carries the token (`OTEL_EXPORTER_OTLP_HEADERS`) as a comma-separated, percent-decoded list, so a token holding `,`, `;` or `%` would arrive as another one. The app does not start with such a token.
 
 ## Alert limits
 
