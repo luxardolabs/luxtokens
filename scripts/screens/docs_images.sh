@@ -7,7 +7,8 @@
 #   docs_images.sh display <frames and themes dir> <out dir>
 set -euo pipefail
 half=${1:?web or display}
-from=${2:?where the raw pictures are}
+# In full: ffmpeg reads the reel's list from the folder the list is in.
+from=$(realpath "${2:?where the raw pictures are}")
 out=${3:?docs/images/<half>}
 packs="ember fjord solar velvet forest ocean sakura mono terminal contrast synthwave aurora sunset neon candy"
 work=$(mktemp -d)
