@@ -2195,9 +2195,12 @@ script:
             ESP_LOGW("ota", "Not updating to %s now: %s", id(firmware_offer_version).c_str(),
                      id(ota_success_pending) ? "the running update is not confirmed yet"
                                              : "this display rolled back from it");
+            std::string gone_back = id(firmware_offer_version) + " was rolled back";
             if (!id(ota_success_pending) && id(ota_refusal_told) != id(firmware_offer_version)) {
               id(ota_refusal_told) = id(firmware_offer_version);
-              id(log_error).execute("ota_rolled_back", id(firmware_offer_version) + " was rolled back");
+              id(log_error).execute("ota_rolled_back", gone_back);
+            } else if (!id(ota_success_pending)) {
+              luxwx_status::show_again("ota_rolled_back", gone_back);
             }
             id(firmware_url) = "";
             return;
@@ -2295,7 +2298,8 @@ script:
                     ESP_LOGE("ota", "HTTP %d", status);
                     // No status: the connection went before the answer's headers were in.
                     if (status > 0) failure = "the server answered HTTP " + std::to_string(status);
-                    ret = ESP_FAIL;
+                    ret = content_length == -ESP_ERR_HTTP_EAGAIN ? ESP_ERR_HTTP_EAGAIN : ESP_FAIL;
+                    if (content_length < 0) content_length = 0;
                     goto ota_cleanup;
                   }
 

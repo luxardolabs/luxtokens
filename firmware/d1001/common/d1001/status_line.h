@@ -45,7 +45,6 @@ inline int http_status(const std::string &detail) {
 inline std::string reason(const std::string &code, const std::string &detail) {
   if (code == "ota_low_battery") return "battery low " + detail;
   if (code == "ota_md5_mismatch") return "corrupt download";
-  if (code == "firmware_download_failed") return "download failed";  // its detail is for telemetry
   if (detail == "connection error") return "no connection";
   if (detail == "dns error") return "DNS lookup failed";
   return detail;  // "HTTP <n>": the Retrying / Needs action lead says which kind
@@ -73,9 +72,35 @@ inline std::string line(const std::string &code, const std::string &detail) {
          cause(code, detail);
 }
 
+// The line as the footer's pill shows it: at most 396 px of its font (web_top.yaml), so what matters
+// is never cut (tests/test_status_line_fits.py). The history keeps the whole line. A message an admin
+// or the setup words (device_disabled, no_server) is as long as it is, and ends in "...".
+inline std::string pill(const std::string &code, const std::string &detail) {
+  if (code == "ota_paused") {  // "..., next try at 9:21 PM"
+    size_t at = detail.rfind("at ");
+    return "Retrying: update" + (at == std::string::npos ? "" : " " + detail.substr(at));
+  }
+  if (code == "firmware_download_failed") return "Retrying: update (failed)";
+  if (code == "ota_md5_mismatch") return "Retrying: update (corrupt)";
+  if (code == "ota_low_battery") return "Needs action: plug in to update";
+  if (code == "ota_rolled_back") return "Needs action: update failed";
+  if (code == "ota_refused") return "Retrying: update (refused)";
+  if (code == "ota_radio_failed") return "Retrying: WiFi radio update";
+  if (code == "device_disabled" || code == "no_server") return line(code, detail);
+  std::string why = reason(code, detail);
+  if (why == "no connection" || why == "DNS lookup failed") why = "offline";
+  else if (why == "unreadable answer") why = "bad answer";
+  const bool action = needs_action(code, detail);
+  if (action && http_status(why) > 0) why = why.substr(5);  // "404"
+  const std::string step = code == "register_failed"        ? "sign-up"
+                           : code == "settings_save_failed" ? "saving"
+                                                            : step_name(code);
+  return (action ? "Needs action: " : "Retrying: ") + step + (why.empty() ? "" : " (" + why + ")");
+}
+
 struct State {
   std::string code;   // the error the footer shows; empty when none
-  std::string text;   // its line
+  std::string text;   // its line there (pill)
   bool action = false;
   std::deque<std::string> history;  // newest first, "<when>  <line>"
   unsigned version = 0;  // bumped on every change, so the screen redraws once
@@ -92,9 +117,10 @@ inline void record(const std::string &code, const std::string &detail,
                    const std::string &when) {
   State &s = state();
   s.code = code;
-  s.text = line(code, detail);
+  s.text = pill(code, detail);
   s.action = needs_action(code, detail);
-  s.history.push_front(when.empty() ? s.text : when + "  " + s.text);
+  const std::string whole = line(code, detail);
+  s.history.push_front(when.empty() ? whole : when + "  " + whole);
   while (s.history.size() > HISTORY_MAX) s.history.pop_back();
   s.version++;
 }
@@ -105,7 +131,7 @@ inline void show_again(const std::string &code, const std::string &detail) {
   State &s = state();
   if (!s.code.empty()) return;
   s.code = code;
-  s.text = line(code, detail);
+  s.text = pill(code, detail);
   s.action = needs_action(code, detail);
   s.version++;
 }

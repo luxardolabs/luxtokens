@@ -81,7 +81,8 @@ static esp_http_client_handle_t esp_http_client_init(esp_http_client_config_t *c
 static void esp_http_client_set_header(int *, const char *, const char *v) { sent_auth = v; }
 static int esp_http_client_open(int *, int) { http_opens++; if (!srv_up) { block_for(20); return ESP_ERR_HTTP_CONNECT; } block_for(stall_connect < (uint64_t)to ? stall_connect : to); return stall_connect < (uint64_t)to ? ESP_OK : ESP_ERR_HTTP_CONNECT; }
 static int srv_status = 200;  // -1: the connection went before the headers were in, as esp_http_client.c gives it
-static int esp_http_client_fetch_headers(int *) { return srv_status < 0 ? -1 : (int)srv_image.size(); } static int esp_http_client_get_status_code(int *) { return srv_status; }
+static int srv_headers = -1;  // what it returns with no headers: -0x7007 when the wait ran out
+static int esp_http_client_fetch_headers(int *) { return srv_status < 0 ? srv_headers : (int)srv_image.size(); } static int esp_http_client_get_status_code(int *) { return srv_status; }
 static bool srv_drop = false;  // a cut answer is a lost connection (read fails), not an end
 static int esp_http_client_read(int *, char *b, int n) { size_t end = srv_cut < srv_image.size() ? srv_cut : srv_image.size(); if (pos >= srv_image.size() / 2 && pos < srv_image.size() / 2 + 1024 && stall_mid) { if (power_cut_mid) throw PowerCut{}; block_for(std::min<uint64_t>(stall_mid,to)); if (stall_mid>=(uint64_t)to) return -0x7007; } if (pos >= end) return srv_drop && end < srv_image.size() ? -1 : 0; size_t k = std::min((size_t)n, end - pos); std::memcpy(b, srv_image.data() + pos, k); pos += k; return k; }
 static int tls_error = 0; static int esp_http_client_get_and_clear_last_tls_error(int *, int *code, int *) { *code = tls_error; return tls_error ? 0x8001 : 0; }
@@ -144,7 +145,7 @@ static bool cycle() {  // false: the display restarted
 }
 static void idle(uint64_t ms) { for (uint64_t t = 0; t < ms; t += 30000) { now_ms += 30000; fed_ms = now_ms; try { overdue_tick(); } catch (Restart &) { boot(); return; } } }
 static void reset(const char *offer) { luxwx_nvs::s.clear(); luxwx_nvs::n.clear(); slot[0] = {"ota_0", "V1", true}; slot[1] = {"ota_1", "V0", true}; od[0] = {1, ESP_OTA_IMG_VALID}; od[1] = {0, ESP_OTA_IMG_VALID};
-  crashes_early.clear(); overview_up = true; srv_ver = offer; srv_image = std::string(200000, 'x'); srv_up = true; stall_connect = 200; stall_mid = 0; srv_cut = std::string::npos; srv_status = 200; srv_drop = false; tls_error = 0; image_ok = true; panics = installs = http_opens = 0; safe_modes = rtc = 0; power_cut_mid=false; api_base = "https://srv.example"; last_error = ""; boot(); }
+  crashes_early.clear(); overview_up = true; srv_ver = offer; srv_image = std::string(200000, 'x'); srv_up = true; stall_connect = 200; stall_mid = 0; srv_cut = std::string::npos; srv_status = 200; srv_headers = -1; srv_drop = false; tls_error = 0; image_ok = true; panics = installs = http_opens = 0; safe_modes = rtc = 0; power_cut_mid=false; api_base = "https://srv.example"; last_error = ""; boot(); }
 static int red = 0;
 static void check(bool ok, const char *name, const std::string &saw) { if (!ok) { std::printf("FAIL %s | %s\n", name, saw.c_str()); red++; } }
 #define S std::to_string
@@ -166,21 +167,22 @@ int main() {
   auto footer = [] { return luxwx_status::state().text; };
   reset("V2"); luxwx_nvs::write_u32("tz_offset", 720-360); srv_cut=100000; { std::vector<int> at; uint64_t t=now_ms; pauses_said=0; for (int i=0;i<12*56;i++) { int before=http_opens; if (cycle()) idle(300000); if (http_opens>before) at.push_back((int)((now_ms-t)/60000)); }
     std::string gaps; for (size_t i=1;i<at.size();i++) gaps+=S((at[i]-at[i-1]+4)/60)+" "; check(gaps=="0 0 1 6 24 24 ","1g waits an hour, six, then a day","hours between tries: "+gaps); check(pauses_said==5,"1g each pause said once",S(pauses_said)+" said"); }
-  reset("V2"); luxwx_nvs::write_u32("tz_offset", 720-360); srv_cut=100000; many(4); check(footer().find("Retrying: update (downloads failed, next try at ")==0&&(footer().find(" AM)")!=std::string::npos||footer().find(" PM)")!=std::string::npos),"1g the footer says when","'"+footer()+"'");
+  reset("V2"); luxwx_nvs::write_u32("tz_offset", 720-360); srv_cut=100000; many(4); check(footer().find("Retrying: update at ")==0&&(footer().find(" AM")!=std::string::npos||footer().find(" PM")!=std::string::npos),"1g the footer says when","'"+footer()+"'");
   srv_ver=""; many(1); check(footer().empty(),"1g no build offered: the footer is clear","'"+footer()+"'");
   reset("V2"); srv_cut=100000; many(4); srv_ver="V3"; srv_cut=std::string::npos; many(1); check(slot[running].image=="V3"&&footer().empty(),"1g another build is taken at once",R()+", footer '"+footer()+"'");
   reset("V2"); srv_cut=100000; many(4); srv_ver="V3"; int v3=http_opens; many(6); check(http_opens-v3==3,"1g another build has three tries of its own",S(http_opens-v3)+" tries");
   reset("V2"); srv_cut=100000; many(4); srv_cut=std::string::npos; many(13); check(slot[running].image=="V2","1g taken an hour later once downloads work",R());
   // A failure names its step, how far it got, TLS's code and the internal RAM left
-  reset("V2"); stall_mid=60000; tls_error=-0x7f00; cycle(); check(last_failure=="read at 100352 of 200000 bytes: ESP_ERR_HTTP_EAGAIN (ESP_ERR_ESP_TLS_BASE), TLS -0x7f00; internal RAM 9120 free, 4096 in one piece","1h a failed read is named","'"+last_failure+"'"); check(footer()=="Retrying: update (download failed)","1h the footer is short","'"+footer()+"'");
+  reset("V2"); stall_mid=60000; tls_error=-0x7f00; cycle(); check(last_failure=="read at 100352 of 200000 bytes: ESP_ERR_HTTP_EAGAIN (ESP_ERR_ESP_TLS_BASE), TLS -0x7f00; internal RAM 9120 free, 4096 in one piece","1h a failed read is named","'"+last_failure+"'"); check(footer()=="Retrying: update (failed)"&&luxwx_status::state().history[0].find("read at 100352")!=std::string::npos,"1h the footer is short","'"+footer()+"'");
   reset("V2"); stall_connect=60000; cycle(); check(last_failure.find("connect at 0 of 0 bytes: ESP_ERR_HTTP_CONNECT")==0,"1h a failed connect is named","'"+last_failure+"'");
   reset("V2"); srv_cut=100000; srv_drop=true; cycle(); check(last_failure.find("read at 100000 of 200000 bytes: ESP_FAIL, TLS 0x0;")==0,"1h a lost connection is no timeout","'"+last_failure+"'");
-  reset("V2"); srv_status=-1; cycle(); check(last_failure.find("answer at 0 of ")==0&&last_failure.find("internal RAM 9120")!=std::string::npos,"1h dropped before the headers: named in full","'"+last_failure+"'");
-  reset("V2"); srv_status=404; cycle(); check(last_failure=="the server answered HTTP 404"&&footer()=="Retrying: update (download failed)","1h a refusal is named, and tried again","'"+last_failure+"', footer '"+footer()+"'");
+  reset("V2"); srv_status=-1; cycle(); check(last_failure.find("answer at 0 of 0 bytes: ESP_FAIL,")==0&&last_failure.find("internal RAM 9120")!=std::string::npos,"1h dropped before the headers: named in full","'"+last_failure+"'");
+  reset("V2"); srv_status=-1; srv_headers=-0x7007; cycle(); check(last_failure.find("answer at 0 of 0 bytes: ESP_ERR_HTTP_EAGAIN,")==0,"1h no answer in time: a timeout","'"+last_failure+"'");
+  reset("V2"); srv_status=404; cycle(); check(last_failure=="the server answered HTTP 404"&&footer()=="Retrying: update (failed)","1h a refusal is named, and tried again","'"+last_failure+"', footer '"+footer()+"'");
   // The pause stays in the footer: past another step's error that came and went, and an offer withdrawn and back
-  reset("V2"); srv_cut=100000; many(4); luxwx_status::record("usage_fetch_failed","HTTP 502",""); luxwx_status::resolve("usage_fetch_failed"); { size_t kept=luxwx_status::state().history.size(); int sent=pauses_said; many(2); check(footer().find("next try at ")!=std::string::npos&&luxwx_status::state().history.size()==kept&&pauses_said==sent,"1i the pause is shown again, not said again","'"+footer()+"'"); }
+  reset("V2"); srv_cut=100000; many(4); luxwx_status::record("usage_fetch_failed","HTTP 502",""); luxwx_status::resolve("usage_fetch_failed"); { size_t kept=luxwx_status::state().history.size(); int sent=pauses_said; many(2); check(footer().find("Retrying: update at ")==0&&luxwx_status::state().history.size()==kept&&pauses_said==sent,"1i the pause is shown again, not said again","'"+footer()+"'"); }
   reset("V2"); srv_cut=100000; many(4); luxwx_status::record("usage_fetch_failed","HTTP 502",""); many(1); check(footer()=="Retrying: usage (HTTP 502)","1i a newer error is not hidden by it","'"+footer()+"'");
-  reset("V2"); srv_cut=100000; many(4); srv_ver=""; many(1); srv_ver="V2"; many(1); check(footer().find("next try at ")!=std::string::npos,"1i the offer withdrawn and back: the footer says when","'"+footer()+"'");
+  reset("V2"); srv_cut=100000; many(4); srv_ver=""; many(1); srv_ver="V2"; many(1); check(footer().find("Retrying: update at ")==0,"1i the offer withdrawn and back: the footer says when","'"+footer()+"'");
   // 2
   auto twice=[](bool early){ reset("V2"); crashes_early["V2"]=true; cycle(); srv_ver="V3"; crashes_early["V3"]=early; int n=installs; for(int i=0;i<10;i++){ bool st=cycle(); if(!early&&slot[running].image=="V3"){srv_up=false;idle(660000);srv_up=true;} else if(st) idle(300000);} return installs-n; };
   int a=twice(false); check(a==2,"2 control: V3 never reaches the server: installed twice, then refused","installs "+S(a)+", refused "+luxwx_nvs::read_string("ota_refused"));
@@ -206,7 +208,8 @@ int main() {
   // A refused build is said once, as something retrying cannot fix, and goes when it is not offered
   auto pill = [] { return luxwx_status::state().text; };
   reset("V2"); crashes_early["V2"]=true; cycle(); many(1); int said=errors_sent; many(12);
-  check(errors_sent==said&&pill()=="Needs action: update (V2 was rolled back)","3 a refused build is reported once",S(errors_sent-said)+" more in an hour, footer '"+pill()+"'");
+  check(errors_sent==said&&pill()=="Needs action: update failed","3 a refused build is reported once",S(errors_sent-said)+" more in an hour, footer '"+pill()+"'");
+  luxwx_status::record("usage_fetch_failed","HTTP 502",""); luxwx_status::resolve("usage_fetch_failed"); many(1); check(pill()=="Needs action: update failed","3 a refused build is shown again after another error cleared","footer '"+pill()+"'");
   srv_ver=""; many(1); check(pill().empty(),"3 the offer withdrawn: the footer is clear","footer '"+pill()+"'");
   srv_ver="V2"; many(1); srv_ver="V3"; many(2); check(slot[running].image=="V3"&&pill().empty(),"3 another build offered: taken, the footer clear",R()+", footer '"+pill()+"'");
   reset("V2"); usb_present.state=false; luxtokens_d1001_battery_voltage.state=3.4f; many(1); std::string low=pill(); usb_present.state=true; luxtokens_d1001_battery_voltage.state=4.0f; srv_ver=""; many(1);
