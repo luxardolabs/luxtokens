@@ -82,13 +82,16 @@ inline uint8_t ota_fails_of(const std::string &offered, const std::string &faile
   return offered == failed ? fails : 0;
 }
 
-// A failed download as telemetry reports it: the step, how far it got, the error and TLS's own code,
-// and the internal RAM left (free, and the largest piece).
-inline std::string ota_failure_text(const char *step, int got, int size, const char *error, int tls,
-                                    unsigned internal_free, unsigned internal_largest) {
+// A failed download as telemetry reports it: the step, how far it got, the error, the connection's own
+// (`cause`, empty when it kept none) and TLS's code, and the internal RAM left (free, and the largest
+// piece).
+inline std::string ota_failure_text(const char *step, int got, int size, const std::string &error,
+                                    const std::string &cause, int tls, unsigned internal_free,
+                                    unsigned internal_largest) {
+  const std::string why = cause.empty() ? error : error + " (" + cause + ")";
   char buf[200];  // the most telemetry takes (docs/API.md)
   std::snprintf(buf, sizeof(buf), "%s at %d of %d bytes: %s, TLS %s0x%x; internal RAM %u free, %u in one piece", step,
-                got, size, error, tls < 0 ? "-" : "", (unsigned) (tls < 0 ? -tls : tls), internal_free, internal_largest);
+                got, size, why.c_str(), tls < 0 ? "-" : "", (unsigned) (tls < 0 ? -tls : tls), internal_free, internal_largest);
   return buf;
 }
 

@@ -2158,13 +2158,15 @@ script:
             if (luxtokens_ui::ota_paused(fail_count, pause_ts, (uint32_t)tv.tv_sec)) {
               uint32_t until = pause_ts + luxtokens_ui::ota_pause_s(fail_count);
               ESP_LOGW("ota", "Updates paused until %u (failed %d times)", (unsigned) until, fail_count);
+              uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+              int minute = (int)(until / 60 % 1440) + ((tz_biased > 0) ? (int)tz_biased - 720 : 0);
+              minute = (minute + 1440) % 1440;
+              std::string next = "downloads failed, next try at " + luxtokens_ui::clock_text(minute / 60, minute % 60);
               if (id(ota_pause_told) != until) {
                 id(ota_pause_told) = until;
-                uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
-                int minute = (int)(until / 60 % 1440) + ((tz_biased > 0) ? (int)tz_biased - 720 : 0);
-                minute = (minute + 1440) % 1440;
-                id(log_error).execute("ota_paused", "downloads failed, next try at " +
-                                                        luxtokens_ui::clock_text(minute / 60, minute % 60));
+                id(log_error).execute("ota_paused", next);
+              } else {
+                luxwx_status::show_again("ota_paused", next);
               }
               id(firmware_url) = "";
               return;
@@ -2291,7 +2293,8 @@ script:
                   int status = esp_http_client_get_status_code(client);
                   if (status != 200) {
                     ESP_LOGE("ota", "HTTP %d", status);
-                    failure = "HTTP " + std::to_string(status);
+                    // No status: the connection went before the answer's headers were in.
+                    if (status > 0) failure = "the server answered HTTP " + std::to_string(status);
                     ret = ESP_FAIL;
                     goto ota_cleanup;
                   }
@@ -2350,7 +2353,7 @@ script:
                   if (read_len < 0) {
                     ESP_LOGE("ota", "HTTP read error");
                     esp_ota_abort(ota_handle);
-                    ret = ESP_FAIL;
+                    ret = read_len == -ESP_ERR_HTTP_EAGAIN ? ESP_ERR_HTTP_EAGAIN : ESP_FAIL;  // timed out, or lost
                     goto ota_cleanup;
                   }
 
@@ -2400,9 +2403,9 @@ script:
                 if (failure.empty()) {
                   // Read before the connection is let go: its error, and the RAM it was short of.
                   int tls = 0;
-                  esp_http_client_get_and_clear_last_tls_error(client, &tls, nullptr);
+                  esp_err_t cause = esp_http_client_get_and_clear_last_tls_error(client, &tls, nullptr);
                   failure = luxtokens_ui::ota_failure_text(
-                      step, total, content_length, esp_err_to_name(ret), tls,
+                      step, total, content_length, esp_err_to_name(ret), cause == ESP_OK ? "" : esp_err_to_name(cause), tls,
                       (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                       (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
                 }

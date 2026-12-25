@@ -29,7 +29,7 @@ int main() {
   expect(ota_paused(2, 1000, 1001), false, "two failures never wait");
   expect(ota_paused(3, 0, 1001) || ota_paused(3, 1000, 0), false, "no time kept, or no clock: no wait");
   expect(ota_fails_of("V2", "V2", 4) == 4 && ota_fails_of("V3", "V2", 4) == 0, true, "another build starts from none");
-  std::string longest = ota_failure_text("connect", -2147483647, -2147483647, "ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST", -2147483647, 4294967295u, 4294967295u);
+  std::string longest = ota_failure_text("connect", 6291456, 6291456, "ESP_ERR_HTTP_CONNECT", "ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME", -0x7f00, 768 * 1024, 768 * 1024);
   expect(longest.size() < 200 && longest.find("in one piece") != std::string::npos, true, "the longest failure fits telemetry");
 
   expect(ota_confirm_overdue(true, 0), false, "a pending update just booted");

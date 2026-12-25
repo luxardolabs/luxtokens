@@ -99,6 +99,17 @@ inline void record(const std::string &code, const std::string &detail,
   s.version++;
 }
 
+// Show an error already recorded again, when the footer shows none: one that still stands after another
+// step's error took its place and cleared. The history keeps its one entry.
+inline void show_again(const std::string &code, const std::string &detail) {
+  State &s = state();
+  if (!s.code.empty()) return;
+  s.code = code;
+  s.text = line(code, detail);
+  s.action = needs_action(code, detail);
+  s.version++;
+}
+
 // The step `code` succeeded: clear the footer if it shows that step's error.
 inline void resolve(const std::string &code) {
   State &s = state();

@@ -43,8 +43,8 @@ uint8_t read_u8(const char *k) { return n[k]; } bool write_u8(const char *k, uin
 uint32_t read_u32(const char *k) { return n[k]; } bool write_u32(const char *k, uint32_t v) { n[k] = v; return true; }
 }
 // ---- ESP-IDF OTA: two otadata entries, as documented for app rollback
-typedef int esp_err_t; enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_OTA_VALIDATE_FAILED = 0x1503, ESP_ERR_HTTP_CONNECT = 0x7002 };
-static const char *esp_err_to_name(int e) { return e == 0x7002 ? "ESP_ERR_HTTP_CONNECT" : e == 0x1503 ? "ESP_ERR_OTA_VALIDATE_FAILED" : "ESP_FAIL"; }
+typedef int esp_err_t; enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_OTA_VALIDATE_FAILED = 0x1503, ESP_ERR_HTTP_CONNECT = 0x7002, ESP_ERR_HTTP_EAGAIN = 0x7007 };
+static const char *esp_err_to_name(int e) { return e == 0x7007 ? "ESP_ERR_HTTP_EAGAIN" : e == 0x8001 ? "ESP_ERR_ESP_TLS_BASE" : e == 0x7002 ? "ESP_ERR_HTTP_CONNECT" : e == 0x1503 ? "ESP_ERR_OTA_VALIDATE_FAILED" : "ESP_FAIL"; }
 typedef enum { ESP_OTA_IMG_NEW, ESP_OTA_IMG_PENDING_VERIFY, ESP_OTA_IMG_VALID, ESP_OTA_IMG_INVALID, ESP_OTA_IMG_ABORTED } esp_ota_img_states_t;
 struct esp_partition_t { const char *label; std::string image; bool whole; };
 static esp_partition_t slot[2] = {{"ota_0", "V1", true}, {"ota_1", "V0", true}};
@@ -80,8 +80,10 @@ static bool srv_up = true; static uint64_t stall_connect = 200, stall_mid = 0; s
 static esp_http_client_handle_t esp_http_client_init(esp_http_client_config_t *c) { to = c->timeout_ms; pos = 0; opened_url = c->url; return &hc; }
 static void esp_http_client_set_header(int *, const char *, const char *v) { sent_auth = v; }
 static int esp_http_client_open(int *, int) { http_opens++; if (!srv_up) { block_for(20); return ESP_ERR_HTTP_CONNECT; } block_for(stall_connect < (uint64_t)to ? stall_connect : to); return stall_connect < (uint64_t)to ? ESP_OK : ESP_ERR_HTTP_CONNECT; }
-static int esp_http_client_fetch_headers(int *) { return srv_image.size(); } static int esp_http_client_get_status_code(int *) { return 200; }
-static int esp_http_client_read(int *, char *b, int n) { size_t end = srv_cut < srv_image.size() ? srv_cut : srv_image.size(); if (pos >= srv_image.size() / 2 && pos < srv_image.size() / 2 + 1024 && stall_mid) { if (power_cut_mid) throw PowerCut{}; block_for(std::min<uint64_t>(stall_mid,to)); if (stall_mid>=(uint64_t)to) return -0x7007; } if (pos >= end) return 0; size_t k = std::min((size_t)n, end - pos); std::memcpy(b, srv_image.data() + pos, k); pos += k; return k; }
+static int srv_status = 200;  // -1: the connection went before the headers were in, as esp_http_client.c gives it
+static int esp_http_client_fetch_headers(int *) { return srv_status < 0 ? -1 : (int)srv_image.size(); } static int esp_http_client_get_status_code(int *) { return srv_status; }
+static bool srv_drop = false;  // a cut answer is a lost connection (read fails), not an end
+static int esp_http_client_read(int *, char *b, int n) { size_t end = srv_cut < srv_image.size() ? srv_cut : srv_image.size(); if (pos >= srv_image.size() / 2 && pos < srv_image.size() / 2 + 1024 && stall_mid) { if (power_cut_mid) throw PowerCut{}; block_for(std::min<uint64_t>(stall_mid,to)); if (stall_mid>=(uint64_t)to) return -0x7007; } if (pos >= end) return srv_drop && end < srv_image.size() ? -1 : 0; size_t k = std::min((size_t)n, end - pos); std::memcpy(b, srv_image.data() + pos, k); pos += k; return k; }
 static int tls_error = 0; static int esp_http_client_get_and_clear_last_tls_error(int *, int *code, int *) { *code = tls_error; return tls_error ? 0x8001 : 0; }
 enum { MALLOC_CAP_INTERNAL = 1, MALLOC_CAP_8BIT = 2 }; static size_t heap_caps_get_free_size(int) { return 9120; } static size_t heap_caps_get_largest_free_block(int) { return 4096; }
 static void esp_http_client_close(int *) {} static void esp_http_client_cleanup(int *) {}
@@ -142,7 +144,7 @@ static bool cycle() {  // false: the display restarted
 }
 static void idle(uint64_t ms) { for (uint64_t t = 0; t < ms; t += 30000) { now_ms += 30000; fed_ms = now_ms; try { overdue_tick(); } catch (Restart &) { boot(); return; } } }
 static void reset(const char *offer) { luxwx_nvs::s.clear(); luxwx_nvs::n.clear(); slot[0] = {"ota_0", "V1", true}; slot[1] = {"ota_1", "V0", true}; od[0] = {1, ESP_OTA_IMG_VALID}; od[1] = {0, ESP_OTA_IMG_VALID};
-  crashes_early.clear(); overview_up = true; srv_ver = offer; srv_image = std::string(200000, 'x'); srv_up = true; stall_connect = 200; stall_mid = 0; srv_cut = std::string::npos; image_ok = true; panics = installs = http_opens = 0; safe_modes = rtc = 0; power_cut_mid=false; api_base = "https://srv.example"; last_error = ""; boot(); }
+  crashes_early.clear(); overview_up = true; srv_ver = offer; srv_image = std::string(200000, 'x'); srv_up = true; stall_connect = 200; stall_mid = 0; srv_cut = std::string::npos; srv_status = 200; srv_drop = false; tls_error = 0; image_ok = true; panics = installs = http_opens = 0; safe_modes = rtc = 0; power_cut_mid=false; api_base = "https://srv.example"; last_error = ""; boot(); }
 static int red = 0;
 static void check(bool ok, const char *name, const std::string &saw) { if (!ok) { std::printf("FAIL %s | %s\n", name, saw.c_str()); red++; } }
 #define S std::to_string
@@ -170,8 +172,15 @@ int main() {
   reset("V2"); srv_cut=100000; many(4); srv_ver="V3"; int v3=http_opens; many(6); check(http_opens-v3==3,"1g another build has three tries of its own",S(http_opens-v3)+" tries");
   reset("V2"); srv_cut=100000; many(4); srv_cut=std::string::npos; many(13); check(slot[running].image=="V2","1g taken an hour later once downloads work",R());
   // A failure names its step, how far it got, TLS's code and the internal RAM left
-  reset("V2"); stall_mid=60000; tls_error=-0x7f00; cycle(); check(last_failure=="read at 100352 of 200000 bytes: ESP_FAIL, TLS -0x7f00; internal RAM 9120 free, 4096 in one piece","1h a failed read is named","'"+last_failure+"'"); check(footer()=="Retrying: update (download failed)","1h the footer is short","'"+footer()+"'"); tls_error=0;
+  reset("V2"); stall_mid=60000; tls_error=-0x7f00; cycle(); check(last_failure=="read at 100352 of 200000 bytes: ESP_ERR_HTTP_EAGAIN (ESP_ERR_ESP_TLS_BASE), TLS -0x7f00; internal RAM 9120 free, 4096 in one piece","1h a failed read is named","'"+last_failure+"'"); check(footer()=="Retrying: update (download failed)","1h the footer is short","'"+footer()+"'");
   reset("V2"); stall_connect=60000; cycle(); check(last_failure.find("connect at 0 of 0 bytes: ESP_ERR_HTTP_CONNECT")==0,"1h a failed connect is named","'"+last_failure+"'");
+  reset("V2"); srv_cut=100000; srv_drop=true; cycle(); check(last_failure.find("read at 100000 of 200000 bytes: ESP_FAIL, TLS 0x0;")==0,"1h a lost connection is no timeout","'"+last_failure+"'");
+  reset("V2"); srv_status=-1; cycle(); check(last_failure.find("answer at 0 of ")==0&&last_failure.find("internal RAM 9120")!=std::string::npos,"1h dropped before the headers: named in full","'"+last_failure+"'");
+  reset("V2"); srv_status=404; cycle(); check(last_failure=="the server answered HTTP 404"&&footer()=="Retrying: update (download failed)","1h a refusal is named, and tried again","'"+last_failure+"', footer '"+footer()+"'");
+  // The pause stays in the footer: past another step's error that came and went, and an offer withdrawn and back
+  reset("V2"); srv_cut=100000; many(4); luxwx_status::record("usage_fetch_failed","HTTP 502",""); luxwx_status::resolve("usage_fetch_failed"); { size_t kept=luxwx_status::state().history.size(); int sent=pauses_said; many(2); check(footer().find("next try at ")!=std::string::npos&&luxwx_status::state().history.size()==kept&&pauses_said==sent,"1i the pause is shown again, not said again","'"+footer()+"'"); }
+  reset("V2"); srv_cut=100000; many(4); luxwx_status::record("usage_fetch_failed","HTTP 502",""); many(1); check(footer()=="Retrying: usage (HTTP 502)","1i a newer error is not hidden by it","'"+footer()+"'");
+  reset("V2"); srv_cut=100000; many(4); srv_ver=""; many(1); srv_ver="V2"; many(1); check(footer().find("next try at ")!=std::string::npos,"1i the offer withdrawn and back: the footer says when","'"+footer()+"'");
   // 2
   auto twice=[](bool early){ reset("V2"); crashes_early["V2"]=true; cycle(); srv_ver="V3"; crashes_early["V3"]=early; int n=installs; for(int i=0;i<10;i++){ bool st=cycle(); if(!early&&slot[running].image=="V3"){srv_up=false;idle(660000);srv_up=true;} else if(st) idle(300000);} return installs-n; };
   int a=twice(false); check(a==2,"2 control: V3 never reaches the server: installed twice, then refused","installs "+S(a)+", refused "+luxwx_nvs::read_string("ota_refused"));
