@@ -58,7 +58,7 @@ Set these. [Settings](../reference/settings.md) describes every key.
 | Key                   | Value                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------ |
 | `REGISTRY`            | `ghcr.io`                                                                            |
-| `TAG`                 | a [release](https://github.com/luxardolabs/luxtokens/releases), such as `2026.12.28` |
+| `TAG`                 | a [release](https://github.com/luxardolabs/luxtokens/releases), such as `2026.12.29` |
 | `ENVIRONMENT`         | `production`                                                                         |
 | `ALLOWED_HOSTS`       | the name you open it at                                                              |
 | `FORWARDED_ALLOW_IPS` | your proxy's address on `prod-edge`: `172.30.1.2`                                    |
