@@ -64,6 +64,19 @@ def read_device(entries):
     return out
 
 
+def device_entries(report, firmware):
+    """The page_frames entries in `report`: `make device-frames`' JSON, a list of displays each with
+    its `screens`, of which the display on `firmware` that measured the most screens; or the bare
+    entries themselves."""
+    if not any("screens" in d for d in report):
+        return report
+    on_it = [d["screens"] for d in report if d.get("firmware_version") == firmware]
+    if not on_it:
+        seen = sorted({str(d.get("firmware_version")) for d in report})
+        raise ValueError(f"no display in the report is on {firmware} (it has {', '.join(seen)})")
+    return max(on_it, key=lambda screens: len(read_device(screens)))
+
+
 def calibrate(bench_text, device_entries, firmware):
     sim = read_bench(bench_text)
     dev = read_device(device_entries)
@@ -104,7 +117,7 @@ def main(argv):
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("calibrate")
     c.add_argument("--bench", required=True, help="bench log of the released commit")
-    c.add_argument("--device", required=True, help="the release's page_frames, a JSON array")
+    c.add_argument("--device", required=True, help="make device-frames' JSON, or its bare page_frames entries")
     c.add_argument("--firmware", required=True, help="the release's firmware build")
     c.add_argument("--out", required=True)
     e = sub.add_parser("estimate")
@@ -113,7 +126,11 @@ def main(argv):
     a = ap.parse_args(argv)
     if a.cmd == "calibrate":
         with open(a.bench) as b, open(a.device) as d:
-            cal = calibrate(b.read(), json.load(d), a.firmware)
+            try:
+                cal = calibrate(b.read(), device_entries(json.load(d), a.firmware), a.firmware)
+            except ValueError as err:
+                print(f"REFUSING: {err}")
+                return 1
         with open(a.out, "w") as o:
             json.dump(cal, o, indent=2)
             o.write("\n")

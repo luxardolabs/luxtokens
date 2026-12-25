@@ -2,8 +2,10 @@
 from firmware/d1001."""
 
 import importlib.util
+import json
 import os
 import sys
+import tempfile
 
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tooling", "bench_device.py")
 _SPEC = importlib.util.spec_from_file_location("bench_device", _PATH)
@@ -62,6 +64,30 @@ try:
     expect(False, "nothing in common is an error")
 except ValueError:
     pass
+
+# What `make device-frames` prints: a list of displays, each with its screens.
+REPORT = [
+    {"id": "a", "name": "Old", "firmware_version": "2026.12.11+aaaaaaa", "screens": DEVICE[:1]},
+    {"id": "b", "name": "New", "firmware_version": "2026.12.12+3bbe664", "screens": DEVICE[2:]},
+    {"id": "c", "name": "Desk", "firmware_version": "2026.12.12+3bbe664", "screens": DEVICE},
+]
+expect(bd.device_entries(REPORT, "2026.12.12+3bbe664") == DEVICE, "the display on that build with the most measured")
+expect(bd.device_entries(DEVICE, "x") == DEVICE, "bare entries are taken as they are")
+try:
+    bd.device_entries(REPORT, "2026.12.13+bbbbbbb")
+    expect(False, "a build no display runs is an error")
+except ValueError as e:
+    expect("2026.12.12+3bbe664" in str(e), "... that names the builds there are")
+with tempfile.TemporaryDirectory() as d:
+    for name, text in (("bench.log", BENCH), ("device.json", json.dumps(REPORT))):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(text)
+    out = os.path.join(d, "out.json")
+    args = ["calibrate", "--bench", os.path.join(d, "bench.log"), "--device", os.path.join(d, "device.json"), "--out", out]
+    expect(bd.main([*args, "--firmware", "2026.12.12+3bbe664"]) == 0, "calibrate takes the report")
+    with open(out) as f:
+        expect(json.load(f) == cal, "... to the same calibration as the bare entries")
+    expect(bd.main([*args, "--firmware", "none"]) == 1, "... and refuses a build no display runs")
 
 if failures == 0:
     print("bench_device: all passed")

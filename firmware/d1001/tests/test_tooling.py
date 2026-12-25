@@ -61,6 +61,14 @@ def secrets(work: Path) -> None:
         out = subprocess.run(run, capture_output=True, text=True)
         expect(out.returncode == 1 and str(second) in out.stdout, f"check_secrets: a second one in {folder} is refused")
         second.unlink()
+    # A value YAML reads as a tag, an alias, a flow or a date: refused by its line, never printed.
+    value = "STANDIN0123456789"
+    for bad in (f"!{value}", f"*{value}", f"[{value}", f'"{value}', f"%{value}", f"@{value}", "2026-99-99"):
+        (work / "secrets.yaml").write_text(f"wifi_ssid: x\nota_password: {bad}\n")
+        out = subprocess.run(run, capture_output=True, text=True)
+        said = out.stdout + out.stderr
+        expect(out.returncode == 1 and "REFUSING" in out.stdout and "Traceback" not in said, f"check_secrets: {bad[0]}... is refused")
+        expect(value not in said, f"check_secrets: {bad[0]}... never prints the value")
 
 
 def settings(work: Path) -> None:

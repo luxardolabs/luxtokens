@@ -22,6 +22,12 @@ def main(path: str) -> int:
     except FileNotFoundError:
         print(f"REFUSING: no {path} (copy secrets.yaml.example and fill it)")
         return 1
+    except (yaml.YAMLError, ValueError) as e:
+        # Never the error itself: it quotes the value, which may be a password.
+        mark = getattr(e, "problem_mark", None)
+        where = f"{path}, line {mark.line + 1}" if mark else path
+        print(f"REFUSING: {where} does not read as YAML: put the value in quotes")
+        return 1
     nearer = sorted(str(p) for p in (Path(path).parent / "common").rglob("secrets.yaml"))
     if nearer:
         print(f"REFUSING: ESPHome would read {' '.join(nearer)} before {path}: keep one, at the root")

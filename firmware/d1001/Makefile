@@ -464,7 +464,7 @@ host-frames:
 # palette the simulator reads, in a copy under .esphome, timed by this tree's host_bench.h so both
 # sides are measured alike, and built and run by this Makefile's host-bench with HOST_SRC at the
 # copy, so make gitleaks reads every build it runs) and divides the device's
-# page_frames on that release (DEVICE_FRAMES, a JSON array) by it, per screen, into BENCH_CAL,
+# page_frames on that release (DEVICE_FRAMES, make device-frames' JSON) by it, per screen, into BENCH_CAL,
 # committed. host-bench then prints each screen's estimated device times (tooling/bench_device.py).
 BENCH_CAL ?= bench/device.json
 CAL_DIR = .esphome/calibrate

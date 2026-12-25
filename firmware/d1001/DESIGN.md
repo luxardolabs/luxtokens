@@ -236,7 +236,7 @@ sends them in its telemetry as `page_frames`: the only timings that are the devi
 host-bench` logs the same lines for every usage page in the simulator, then times full redraws of
 the still page with the glow and without (`host_bench.h`). The build machine draws some 20 to 25
 times faster than the P4, so its times are not the device's: `make bench-calibrate FW=<build>
-DEVICE_FRAMES=<json>` runs the bench on a released build's commit and divides that release's
+DEVICE_FRAMES=<json>` (what `make device-frames` prints, at the repository's root) runs the bench on a released build's commit and divides that release's
 `page_frames` by it, per screen, into `bench/device.json`, and `host-bench` then prints each
 screen's estimated device first frame and fps, flagging any below 30 (`tooling/bench_device.py`).
 The estimate carries a change's share and the pages' order, not exact device times.
