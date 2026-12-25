@@ -20,6 +20,18 @@ static void expect(bool got, bool want, const char *what) {
 }
 
 int main() {
+  // Three failed downloads of one build in a row make updates wait: an hour, six, then a day.
+  expect(ota_pause_s(2) == 0, true, "two failures: the next cycle tries again");
+  expect(ota_pause_s(3) == 3600 && ota_pause_s(4) == 6 * 3600, true, "an hour, then six");
+  expect(ota_pause_s(OTA_FAILS_MAX) == 86400 && ota_pause_s(255) == 86400, true, "a day at most");
+  expect(ota_paused(3, 1000, 1000 + 3599), true, "inside the hour");
+  expect(ota_paused(3, 1000, 1000 + 3600), false, "the hour is over");
+  expect(ota_paused(2, 1000, 1001), false, "two failures never wait");
+  expect(ota_paused(3, 0, 1001) || ota_paused(3, 1000, 0), false, "no time kept, or no clock: no wait");
+  expect(ota_fails_of("V2", "V2", 4) == 4 && ota_fails_of("V3", "V2", 4) == 0, true, "another build starts from none");
+  std::string longest = ota_failure_text("connect", -2147483647, -2147483647, "ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST", -2147483647, 4294967295u, 4294967295u);
+  expect(longest.size() < 200 && longest.find("in one piece") != std::string::npos, true, "the longest failure fits telemetry");
+
   expect(ota_confirm_overdue(true, 0), false, "a pending update just booted");
   expect(ota_confirm_overdue(true, OTA_CONFIRM_LIMIT_MS - 1), false, "a pending update inside the limit");
   expect(ota_confirm_overdue(true, OTA_CONFIRM_LIMIT_MS), true, "a pending update at the limit restarts");

@@ -88,6 +88,10 @@ esp32:
       # stay in internal RAM, and either falls back to the other when it runs short. Internal RAM
       # then holds the draw buffer below without starving TLS and the usage answers.
       CONFIG_SPIRAM_USE_MALLOC: "y"
+      # TLS keeps its buffers in PSRAM: each connection takes a 16 KB receive buffer in one piece, and
+      # internal RAM, its default, is shared with the WiFi link, the draw buffer and every small
+      # allocation. A firmware download is a second connection beside the usage reads' held one.
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: "y"
       # Tell the bootloader where to find our custom partition table
       # (declared via the `partitions:` key below). Without these the
       # bootloader uses ESPHome's auto-generated single-app layout, which

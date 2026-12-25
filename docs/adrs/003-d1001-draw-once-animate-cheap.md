@@ -76,6 +76,7 @@ The memory side (LUXTOKENS-123) matters too:
 
    - The draw buffer belongs in internal RAM, as Espressif measures it: a buffer of 10–25 % of the screen there is faster than any in PSRAM.
    - That is safe only when the heap can spill into PSRAM. `CONFIG_SPIRAM_USE_MALLOC` is turned on, so `malloc` and `new` fall back to PSRAM once internal RAM runs short.
+   - TLS does not use `malloc`: its own setting is turned to PSRAM too (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`), because each connection takes a 16 KB buffer in one piece and an update's download is a second connection.
    - Every large buffer the firmware itself allocates goes to PSRAM explicitly (`heap_caps_malloc(…, MALLOC_CAP_SPIRAM)`): chart images and answer bodies.
 
 1. **The simulator runs what ships.** `host-bench` measures with the theme's glow on and the same draw path as the device: same images, same motion, and the same LVGL options the device has.

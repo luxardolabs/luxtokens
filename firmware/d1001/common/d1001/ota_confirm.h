@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 namespace luxtokens_ui {
@@ -58,6 +59,37 @@ inline bool ota_offer_refused(const std::string &offered, const std::string &ref
 // the offer is the build this display rolled back from.
 inline bool ota_offer_blocked(bool pending, const std::string &offered, const std::string &refused) {
   return pending || ota_offer_refused(offered, refused);
+}
+
+// How long updates wait after `fails` failed downloads of one build in a row: none for the first
+// two (the next config cycle tries again), then an hour, six hours, and a day from the fifth on. A
+// download that ends in a restart counts too (do_ota counts it before it starts), so a display that
+// dies in each one is not restarted by it over and over.
+static const uint8_t OTA_FAILS_MAX = 5;
+inline uint32_t ota_pause_s(uint8_t fails) {
+  if (fails < 3) return 0;
+  return fails == 3 ? 3600u : fails == 4 ? 6u * 3600u : 24u * 3600u;
+}
+
+// Whether updates wait at `now`, the last failure at `since` (epoch seconds; 0: none kept).
+inline bool ota_paused(uint8_t fails, uint32_t since, uint32_t now) {
+  return since > 0 && now > 0 && now < since + ota_pause_s(fails);
+}
+
+// The failures that count against `offered`: those of the build that failed (`failed`). Another build
+// starts from none.
+inline uint8_t ota_fails_of(const std::string &offered, const std::string &failed, uint8_t fails) {
+  return offered == failed ? fails : 0;
+}
+
+// A failed download as telemetry reports it: the step, how far it got, the error and TLS's own code,
+// and the internal RAM left (free, and the largest piece).
+inline std::string ota_failure_text(const char *step, int got, int size, const char *error, int tls,
+                                    unsigned internal_free, unsigned internal_largest) {
+  char buf[200];  // the most telemetry takes (docs/API.md)
+  std::snprintf(buf, sizeof(buf), "%s at %d of %d bytes: %s, TLS %s0x%x; internal RAM %u free, %u in one piece", step,
+                got, size, error, tls < 0 ? "-" : "", (unsigned) (tls < 0 ? -tls : tls), internal_free, internal_largest);
+  return buf;
 }
 
 // The running image after a boot (base-d1001.yaml on_boot, priority 800). Pending: a bootloader

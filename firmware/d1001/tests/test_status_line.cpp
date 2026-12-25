@@ -37,6 +37,9 @@ int main() {
   expect(needs_action("register_failed", "HTTP 429"), false, "429 on register retries");
   expect(needs_action("usage_fetch_failed", "HTTP 408"), false, "408 retries");
   expect(line("usage_fetch_failed", "HTTP 429"), "Retrying: usage (HTTP 429)", "429 line");
+  // A failed download's detail is telemetry's; a pause says until when.
+  expect(line("firmware_download_failed", "read at 1 of 2 bytes: ESP_FAIL"), "Retrying: update (download failed)", "download line");
+  expect(line("ota_paused", "downloads failed, next try at 9:21 PM"), "Retrying: update (downloads failed, next try at 9:21 PM)", "pause line");
   // The gear panel's save names its step.
   expect(step_name("settings_save_failed"), std::string("saving settings"), "the save's step");
 

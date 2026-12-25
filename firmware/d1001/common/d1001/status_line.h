@@ -45,6 +45,7 @@ inline int http_status(const std::string &detail) {
 inline std::string reason(const std::string &code, const std::string &detail) {
   if (code == "ota_low_battery") return "battery low " + detail;
   if (code == "ota_md5_mismatch") return "corrupt download";
+  if (code == "firmware_download_failed") return "download failed";  // its detail is for telemetry
   if (detail == "connection error") return "no connection";
   if (detail == "dns error") return "DNS lookup failed";
   return detail;  // "HTTP <n>": the Retrying / Needs action lead says which kind

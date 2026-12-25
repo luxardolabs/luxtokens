@@ -448,6 +448,11 @@ globals:
   - id: ota_refusal_told
     type: std::string
     restore_value: no
+  # The end of the pause already reported (do_ota): said once, not each cycle.
+  - id: ota_pause_told
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
   # The claiming loop got a new claim code from the server: the CLAIM page repaints it.
   - id: claim_code_changed
     type: bool
@@ -2015,6 +2020,10 @@ script:
                 id(ota_refusal_told).clear();
                 luxwx_status::resolve("ota_rolled_back");
               }
+              if (id(firmware_url).empty()) {
+                luxwx_status::resolve("ota_paused");
+                luxwx_status::resolve("firmware_download_failed");
+              }
               if (id(firmware_url).empty()) luxwx_status::resolve("ota_low_battery");
               id(cycle_config_ok) = true;
               if (!id(firmware_url).empty()) {
@@ -2136,20 +2145,32 @@ script:
     mode: single
     then:
       - lambda: |-
-          uint8_t fail_count = luxwx_nvs::read_u8("ota_fails");
+          // After three failed downloads of the build offered, updates wait (ota_confirm.h
+          // ota_pause_s), and the footer says until when. Another build offered starts afresh.
+          uint8_t kept_fails = luxwx_nvs::read_u8("ota_fails");
+          uint8_t fail_count = luxtokens_ui::ota_fails_of(id(firmware_offer_version),
+                                                          luxwx_nvs::read_string("ota_failed"), kept_fails);
+          if (fail_count != kept_fails) luxwx_nvs::write_u8("ota_fails", fail_count);
           uint32_t pause_ts = luxwx_nvs::read_u32("ota_pause_ts");
-          if (fail_count >= 3 && pause_ts > 0) {
+          {
             struct timeval tv;
             gettimeofday(&tv, nullptr);
-            uint32_t now = (uint32_t)tv.tv_sec;
-            if (now > 0 && now < pause_ts + 86400) {
-              ESP_LOGW("ota", "OTA paused until %lu (failed %d times)",
-                       pause_ts + 86400, fail_count);
+            if (luxtokens_ui::ota_paused(fail_count, pause_ts, (uint32_t)tv.tv_sec)) {
+              uint32_t until = pause_ts + luxtokens_ui::ota_pause_s(fail_count);
+              ESP_LOGW("ota", "Updates paused until %u (failed %d times)", (unsigned) until, fail_count);
+              if (id(ota_pause_told) != until) {
+                id(ota_pause_told) = until;
+                uint32_t tz_biased = luxwx_nvs::read_u32("tz_offset");
+                int minute = (int)(until / 60 % 1440) + ((tz_biased > 0) ? (int)tz_biased - 720 : 0);
+                minute = (minute + 1440) % 1440;
+                id(log_error).execute("ota_paused", "downloads failed, next try at " +
+                                                        luxtokens_ui::clock_text(minute / 60, minute % 60));
+              }
               id(firmware_url) = "";
               return;
             }
-            luxwx_nvs::write_u8("ota_fails", 0);
           }
+          luxwx_status::resolve("ota_paused");
 
           // Battery check — don't OTA on low battery if running on battery.
           if (!id(usb_present).state &&
@@ -2211,6 +2232,9 @@ script:
                 lv_refr_now(nullptr);
                 std::string url = id(firmware_url);
                 esp_err_t ret = ESP_FAIL;
+                const char *step = "start";      // the step under way, named if it fails
+                int content_length = 0, total = 0;  // the image's size, and what has arrived
+                std::string failure;
                 // Only a firmware the display's own server hosts: a config that names another
                 // host is refused, and its key never goes there.
                 if (url.rfind(id(api_base) + "/", 0) != 0) {
@@ -2226,9 +2250,10 @@ script:
                 static const int OTA_TIMEOUT_MS = 10000;
                 esphome::watchdog::WatchdogManager wdm(60000);
                 // The attempt counts before it starts, so one that ends in a restart (the watchdog,
-                // a crash, a power cut) counts too; the third pauses updates for a day. A success
-                // clears both.
-                uint8_t attempt = luxwx_nvs::read_u8("ota_fails") + 1;
+                // a crash, a power cut) counts too; from the third on updates wait (ota_pause_s). A
+                // success clears the count.
+                uint8_t attempt = std::min<uint8_t>(luxwx_nvs::read_u8("ota_fails") + 1, luxtokens_ui::OTA_FAILS_MAX);
+                luxwx_nvs::write_string("ota_failed", id(firmware_offer_version));
                 luxwx_nvs::write_u8("ota_fails", attempt);
                 if (attempt >= 3) {
                   struct timeval tv;
@@ -2253,6 +2278,7 @@ script:
                   std::string auth = "Bearer " + api_key;
                   esp_http_client_set_header(client, "Authorization", auth.c_str());
 
+                  step = "connect";
                   ret = esp_http_client_open(client, 0);
                   if (ret != ESP_OK) {
                     ESP_LOGE("ota", "HTTP open failed: %s", esp_err_to_name(ret));
@@ -2260,14 +2286,17 @@ script:
                   }
                   App.feed_wdt();
 
-                  int content_length = esp_http_client_fetch_headers(client);
+                  step = "answer";
+                  content_length = esp_http_client_fetch_headers(client);
                   int status = esp_http_client_get_status_code(client);
                   if (status != 200) {
                     ESP_LOGE("ota", "HTTP %d", status);
+                    failure = "HTTP " + std::to_string(status);
                     ret = ESP_FAIL;
                     goto ota_cleanup;
                   }
 
+                  step = "flash";
                   const esp_partition_t *update_partition =
                     esp_ota_get_next_update_partition(nullptr);
                   if (!update_partition) {
@@ -2288,11 +2317,13 @@ script:
                   esp_rom_md5_init(&md5_ctx);
 
                   char buf[1024];
-                  int total = 0, shown = 0;
+                  int shown = 0;
                   int read_len;
+                  step = "read";
                   while ((read_len = esp_http_client_read(client, buf, sizeof(buf))) > 0) {
                     ret = esp_ota_write(ota_handle, buf, read_len);
                     if (ret != ESP_OK) {
+                      step = "write";
                       ESP_LOGE("ota", "esp_ota_write failed: %s", esp_err_to_name(ret));
                       esp_ota_abort(ota_handle);
                       goto ota_cleanup;
@@ -2323,6 +2354,7 @@ script:
                     goto ota_cleanup;
                   }
 
+                  step = "check";
                   unsigned char md5_result[16];
                   esp_rom_md5_final(md5_result, &md5_ctx);
                   char md5_hex[33];
@@ -2365,15 +2397,23 @@ script:
                 return;
 
                 ota_cleanup:
+                if (failure.empty()) {
+                  // Read before the connection is let go: its error, and the RAM it was short of.
+                  int tls = 0;
+                  esp_http_client_get_and_clear_last_tls_error(client, &tls, nullptr);
+                  failure = luxtokens_ui::ota_failure_text(
+                      step, total, content_length, esp_err_to_name(ret), tls,
+                      (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                      (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+                }
                 esp_http_client_close(client);
                 esp_http_client_cleanup(client);
 
                 ota_fail:
                 {
-                  ESP_LOGE("ota", "OTA failed: %s (attempt %d)",
-                           esp_err_to_name(ret), attempt);
-                  if (attempt >= 3) ESP_LOGW("ota", "3 consecutive failures — pausing OTA 24 hours");
-                  id(log_error).execute("firmware_download_failed", std::string(esp_err_to_name(ret)));
+                  if (failure.empty()) failure = esp_err_to_name(ret);
+                  ESP_LOGE("ota", "OTA failed: %s (attempt %d)", failure.c_str(), attempt);
+                  id(log_error).execute("firmware_download_failed", failure);
                   id(active_screen) = 12;
                 }
 

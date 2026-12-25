@@ -7,7 +7,7 @@ trap 'rm -rf "$out"' EXIT
 base=common/base-d1001.yaml
 cut() { python3 -I tests/yaml_lambda.py "$@"; }
 cut block $base 'const esp_partition_t *running = esp_ota_get_running' > "$out/boot.inc"
-cut block $base 'uint8_t fail_count = luxwx_nvs::read_u8("ota_fails")' > "$out/gate.inc"
+cut block $base 'uint8_t kept_fails = luxwx_nvs::read_u8("ota_fails")' > "$out/gate.inc"
 cut block $base '// Draw the update page now: the download below' > "$out/dl.inc"
 cut block $base 'ota_confirm_overdue(id(ota_success_pending)' > "$out/overdue.inc"
 cut block $base 'OTA validated' > "$out/confirm.inc"
