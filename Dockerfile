@@ -1,6 +1,6 @@
 # The display firmware this image offers its displays (/app/firmware, FIRMWARE_DIR): a published
 # image pinned by digest, rewritten by `make publish-artifact` (docker/firmware/).
-ARG FIRMWARE_IMAGE=ghcr.io/luxardolabs/luxtokens-firmware@sha256:9cb9f391da44635f1d34d76481ddccacedb60792215ecf2198106f73915b5d09
+ARG FIRMWARE_IMAGE=ghcr.io/luxardolabs/luxtokens-firmware@sha256:7f8ae64a041f9ad67bbbfd53ec73cb7c273f97ec11ac771995caf82d1e857e44
 FROM ${FIRMWARE_IMAGE} AS firmware
 
 # --- Stage 1: export the lock. Poetry lives ONLY here; luxaudit's image leg scans what ships.
