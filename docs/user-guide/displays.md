@@ -68,6 +68,8 @@ The last 30 days, then the hours of the week you work in.
 
 ### Hosts
 
+A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off.
+
 ![Hosts, processor and memory of each machine](../images/display/hosts.webp)
 
 ### Insights

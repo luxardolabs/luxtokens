@@ -403,6 +403,7 @@ inline bool parse_hosts(JsonObject env, HostsRead &out) {
     }
     Host one;
     one.host = text(h["host"]);
+    one.reporting = h["reporting"] | true;  // a server that does not say: taken as on
     one.cores = tally(h["cores"]);
     one.mem_used_bytes = tally(h["mem_used_bytes"]);
     one.mem_total_bytes = tally(h["mem_total_bytes"]);

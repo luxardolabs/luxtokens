@@ -131,6 +131,10 @@ inline void hostile_reads(const std::string &kind) {
       for (HostBand &b : x.cpu) {
         for (double &v : b.values) v *= 3;  // past 100%
       }
+      if (i == 1) {  // off: its last figures are old, its sizes null
+        x.reporting = false;
+        x.cores = x.mem_used_bytes = x.mem_total_bytes = NAN;
+      }
       h.hosts.push_back(x);
     }
     h.dropped = 40;

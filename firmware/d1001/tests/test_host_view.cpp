@@ -120,9 +120,17 @@ int main() {
       for (int x = 0; x < width; x++) {
         long long t = END - SPAN + (long long)x * SPAN / width;
         double below = 0;
+        // Blank unless the bands have a point at the bucket before and the one after.
+        bool from = false, to = false;
+        for (const HostBand &b : bs) {
+          size_t i = t < b.start ? b.values.size() : (size_t)((t - b.start) / bucket);
+          if (i >= b.values.size()) continue;
+          from = from || std::isfinite(b.values[i]);
+          to = to || std::isfinite(b.values[std::min(i + 1, b.values.size() - 1)]);
+        }
         for (int k = 0; k < n; k++) {
           double v = bs[k].along(t);
-          v = std::isfinite(v) ? std::min(std::max(v, 0.0), 100.0) : 0.0;
+          v = from && to && std::isfinite(v) ? std::min(std::max(v, 0.0), 100.0) : 0.0;
           below = std::min(below + v, 100.0);
           int want = (int)std::lround(below / 100.0 * (height - 2));
           int d = std::abs(got[k][x] - want);
@@ -140,6 +148,18 @@ int main() {
   auto ys = host_line(band(START + SPAN / 2, SPAN / 2, {50}), END, SPAN, 10, 102);
   expect_n(ys[0], -1, "no swap point before it started");
   expect_n(ys[9], 50, "swap height");
+
+  // A host that was off for a while: blank from its last point to its next, at the full height up
+  // to them, never a slope down to the floor (the web page's _runs).
+  {
+    HostBand on_off[2] = {band(START, SPAN / 6, {40, 40, NAN, NAN, 40, 40}), band(START, SPAN / 6, {20, 20, NAN, NAN, 20, 20})};
+    auto cut = host_tops(on_off, 2, END, SPAN, 60, 102);
+    std::string drawn, line;
+    for (int x = 0; x < 60; x += 5) drawn += std::to_string(cut[0][x]) + "/" + std::to_string(cut[1][x]) + " ";
+    expect(drawn, "40/60 40/60 0/0 0/0 0/0 0/0 0/0 0/0 40/60 40/60 40/60 40/60 ", "a chart blank while the host was off");
+    for (int y : host_line(on_off[1], END, SPAN, 12, 102)) line += std::to_string(y) + " ";
+    expect(line, "20 20 -1 -1 -1 -1 -1 -1 20 20 20 20 ", "the swap line cut there too");
+  }
   expect_n(span_seconds("24h"), 86400, "span 24h");
   expect_n(span_seconds("7d"), 6 * 3600, "an unknown span is 6 h");
 
@@ -164,6 +184,26 @@ int main() {
   by = busy;
   sort_hosts(by, "mem");
   expect(order_of(by), "host10 host30 host9 host21 ", "busiest memory first (its latest point)");
+  std::vector<Host> off = busy;
+  off[2].reporting = false;  // host9, the busiest when it was last heard from
+  off[1].reporting = false;  // host10, holding the most memory then
+  by = off;
+  sort_hosts(by, "cpu");
+  expect(order_of(by), "host30 host9 host10 host21 ", "by cpu, a host that is off after the ones that are on");
+  by = off;
+  sort_hosts(by, "mem");
+  expect(order_of(by), "host30 host9 host10 host21 ", "by memory, a host that is off after the ones that are on");
+  by = off;
+  sort_hosts(by, "name");
+  expect(order_of(by), "host9 host10 host21 host30 ", "by name, a host that is off keeps its place");
+
+  // Its figures: off in place of both, and no swap; its last ones while it is on.
+  Host quiet = busy[0];
+  quiet.swap = band(START, 300, {9, NAN});
+  expect(cpu_figure(quiet) + " " + mem_figure(quiet) + " " + swap_figure(quiet), "30% 50% 9%", "on: its latest figures");
+  quiet.reporting = false;
+  expect(cpu_figure(quiet) + " " + mem_figure(quiet) + " [" + swap_figure(quiet) + "]", "off off []", "off: no old figure");
+  expect(swap_figure(busy[0]), "", "on, with no swap sent");
   by = busy;
   sort_hosts(by, "name");
   expect(order_of(by), "host9 host10 host21 host30 ", "by name");
@@ -195,6 +235,25 @@ int main() {
   auto back = hidden_from_csv("host10,,host20,host10");
   expect(hidden_csv(back), "host10,host20", "read back, empties and repeats dropped");
   expect_n(hidden_from_csv("").size(), 0, "nothing hidden");
+
+  // The host buttons' row: their usual padding where they fit, less where they do not, then the
+  // names cut; never wider than the room they have.
+  auto taken = [](const std::vector<int> &w, HostButtonFit f) {
+    int sum = ((int)w.size() - 1) * HOST_BUTTON_GAP;
+    for (int x : w) sum += std::min(x, f.name_max) + 2 * (f.pad + HOST_BUTTON_BORDER);
+    return sum;
+  };
+  std::vector<int> six_names(6, 40), nine_names = {57, 55, 61, 32, 28, 36, 34, 36, 37}, nine_long(9, 90);
+  expect_n(host_button_fit(six_names, 629).pad, HOST_BUTTON_PAD, "six hosts: the usual padding");
+  expect_n(taken(nine_names, {HOST_BUTTON_PAD, 61}) > 629, 1, "nine hosts do not fit with it");
+  HostButtonFit nine_fit = host_button_fit(nine_names, 629);
+  expect_n(nine_fit.name_max, 61, "nine hosts: every name whole");
+  expect_n(taken(nine_names, nine_fit) <= 629, 1, "nine hosts fit with less");
+  HostButtonFit long_fit = host_button_fit(nine_long, 629);
+  expect_n(long_fit.pad, HOST_BUTTON_PAD_MIN, "nine long names: the least padding");
+  expect_n(taken(nine_long, long_fit) <= 629 && long_fit.name_max > 40, 1, "nine long names cut to fit");
+  expect_n(host_button_fit({}, 629).pad, HOST_BUTTON_PAD, "no hosts");
+  expect_n(host_button_fit(nine_long, 10).name_max, 0, "no room at all");
 
   // The rows share y 160..768 (the bottom border): six hosts get 101 px rows with 65 px charts;
   // HOSTS_MAX still fit with the smallest charts; one host's charts stop at HOST_CHART_MAX_H.

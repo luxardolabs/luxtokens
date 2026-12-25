@@ -54,10 +54,18 @@ struct HostBand {
     b = std::isfinite(b) ? b : 0.0;
     return a + (b - a) * w;
   }
+  // Whether the point starting bucket `i` is joined to the next: both sent, or the last bucket's
+  // held through it.
+  bool joined(size_t i) const {
+    if (i >= values.size() || !std::isfinite(values[i])) return false;
+    return i + 1 == values.size() || std::isfinite(values[i + 1]);
+  }
 };
 
 struct Host {
   std::string host;
+  // False once it has sent nothing for 15 minutes (docs/API.md): its latest figures are old.
+  bool reporting = true;
   double cores = NAN, mem_used_bytes = NAN, mem_total_bytes = NAN;
   HostBand cpu[3];  // user, system, iowait
   HostBand mem[2];  // used, cache
@@ -153,6 +161,18 @@ inline std::string latest_total(const HostBand *bands, int n) {
   return std::isfinite(total) ? pct0(total) : UNKNOWN;
 }
 
+// A row's figures, as the web page's host_panel: CPU busy, memory used, and swap (empty when the
+// host sent none). A host that is not reporting is off, and has no swap figure.
+static const char *const HOST_OFF = "off";
+
+inline std::string cpu_figure(const Host &h) { return h.reporting ? latest_total(h.cpu, 3) : HOST_OFF; }
+
+inline std::string mem_figure(const Host &h) { return h.reporting ? latest_pct(h.mem[0]) : HOST_OFF; }
+
+inline std::string swap_figure(const Host &h) {
+  return h.reporting && !h.swap.empty() ? latest_pct(h.swap) : "";
+}
+
 // "of 32 cores", or empty when the host did not report its core count, as _cores.
 inline std::string cores_label(double cores) {
   if (!std::isfinite(cores) || cores == 0) return "";
@@ -204,12 +224,15 @@ inline double latest_value(const HostBand &b) {
 }
 
 // The hosts in `sort`'s order, as the web page's sorted_hosts: by name, or the busiest first by
-// the latest CPU busy (user + system + iowait) or memory used, a host that sent nothing last,
-// ties by name.
+// the latest CPU busy (user + system + iowait) or memory used, a host that is not reporting or
+// sent nothing last, ties by name.
 inline void sort_hosts(std::vector<Host> &hosts, const std::string &sort) {
   sort_by_name(hosts);
   if (sort != "cpu" && sort != "mem") return;
-  auto use = [&](const Host &h) { return sort == "cpu" ? latest_sum(h.cpu, 3) : latest_value(h.mem[0]); };
+  auto use = [&](const Host &h) -> double {
+    if (!h.reporting) return NAN;
+    return sort == "cpu" ? latest_sum(h.cpu, 3) : latest_value(h.mem[0]);
+  };
   std::stable_sort(hosts.begin(), hosts.end(), [&](const Host &x, const Host &y) {
     double a = use(x), b = use(y);
     bool na = !std::isfinite(a), nb = !std::isfinite(b);
@@ -228,6 +251,39 @@ inline std::vector<std::string> host_names(std::vector<Host> hosts) {
 
 inline bool is_hidden(const std::vector<std::string> &hidden, const std::string &name) {
   return std::find(hidden.begin(), hidden.end(), name) != hidden.end();
+}
+
+// The host buttons' fit in `room` px, a name `widths[i]` px wide in each: the padding either side
+// of every name, HOST_BUTTON_PAD where they fit and as little as HOST_BUTTON_PAD_MIN, then the
+// widest a name may be (a longer one ends in "...").
+static const int HOST_BUTTON_GAP = 6;
+static const int HOST_BUTTON_BORDER = 2;
+static const int HOST_BUTTON_PAD = 12;
+static const int HOST_BUTTON_PAD_MIN = 4;
+
+struct HostButtonFit {
+  int pad, name_max;
+};
+
+inline HostButtonFit host_button_fit(const std::vector<int> &widths, int room) {
+  int n = (int)widths.size(), widest = 0, names = 0;
+  if (n == 0) return {HOST_BUTTON_PAD, 0};
+  for (int w : widths) {
+    widest = std::max(widest, w);
+    names += w;
+  }
+  room -= (n - 1) * HOST_BUTTON_GAP + 2 * n * HOST_BUTTON_BORDER;
+  int pad = room > names ? (room - names) / (2 * n) : 0;
+  if (pad >= HOST_BUTTON_PAD_MIN) return {std::min(pad, HOST_BUTTON_PAD), widest};
+  room -= 2 * n * HOST_BUTTON_PAD_MIN;
+  int most = widest;
+  while (most > 0) {
+    int used = 0;
+    for (int w : widths) used += std::min(w, most);
+    if (used <= room) break;
+    most--;
+  }
+  return {HOST_BUTTON_PAD_MIN, most};
 }
 
 // A tap on a host's button: hide it, or show it again.
@@ -270,7 +326,8 @@ inline std::vector<std::string> hidden_from_csv(const std::string &csv) {
 // The stacked tops of `n` bands across a chart `width` px wide and `height` px tall over the span
 // ending at `end`: tops[b][x] is band b's top in px from the bottom, as the web page's _stack (a
 // band with no point at a time adds nothing there; each value held to 0-100, the sum to the
-// chart).
+// chart). Between two buckets the chart is blank unless the bands have a point at both, as the web
+// page's _runs cuts it: the time a host was off.
 //
 // Sub-column x is at the whole second x * span / width into the span. Each value is
 // HostBand::along's, in floats: this runs for every sub-column of every band of every chart (some
@@ -287,6 +344,7 @@ inline std::vector<std::vector<int>> host_tops(const HostBand *bands, int n, lon
   for (int x = 0; x < width; x++) {
     const long long t = end - span + (long long)x * span / width;
     float below = 0.0f;
+    bool from = false, to = false;  // some band has a point at the bucket before, and after
     for (int b = 0; b < n; b++) {
       const HostBand &band = bands[b];
       const std::vector<float> &vals = values[b];
@@ -299,6 +357,8 @@ inline std::vector<std::vector<int>> host_tops(const HostBand *bands, int n, lon
         const size_t i = (size_t)f;
         if (i + 1 < vals.size()) {
           float lo = vals[i], hi = vals[i + 1];
+          from = from || std::isfinite(lo);
+          to = to || std::isfinite(hi);
           if (std::isfinite(lo) || std::isfinite(hi)) {
             lo = std::isfinite(lo) ? lo : 0.0f;
             hi = std::isfinite(hi) ? hi : 0.0f;
@@ -306,22 +366,28 @@ inline std::vector<std::vector<int>> host_tops(const HostBand *bands, int n, lon
           }
         } else if (i < vals.size()) {
           v = vals[i];
+          if (std::isfinite(v)) from = to = true;
         }
       }
       v = std::isfinite(v) ? std::min(std::max(v, 0.0f), 100.0f) : 0.0f;
       below = std::min(below + v, 100.0f);
       tops[b][x] = (int)(below * scale + 0.5f);  // rounded: `below` is never negative
     }
+    if (!from || !to) {
+      for (int b = 0; b < n; b++) tops[b][x] = 0;
+    }
   }
   return tops;
 }
 
-// The swap line's height in px from the bottom at each x, -1 where the host sent no point.
+// The swap line's height in px from the bottom at each x, -1 where the host sent no point: a line
+// runs only between two points it sent, as the web page's _percent_lines.
 inline std::vector<int> host_line(const HostBand &band, long long end, long long span, int width, int height) {
   std::vector<int> ys(width > 0 ? width : 0, -1);
   if (width <= 0 || height <= 2 || span <= 0) return ys;
   for (int x = 0; x < width; x++) {
     long long t = end - span + (long long)((double)x / width * span);
+    if (band.bucket <= 0 || t < band.start || !band.joined((size_t)((t - band.start) / band.bucket))) continue;
     double v = band.along(t);
     if (std::isfinite(v)) ys[x] = (int)std::lround(std::min(std::max(v, 0.0), 100.0) / 100.0 * (height - 2));
   }

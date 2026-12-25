@@ -89,6 +89,7 @@ for host, row in hour.items():
         held = sum(day[host]["mem"][k]["values"][i] for k in ("used", "cache"))
         expect(0 <= busy <= 100 and 0 <= held <= 100, f"{host}: {busy} % busy, {held} % of memory")
 in_use = [h["mem_used_bytes"] / h["mem_total_bytes"] for h in answers["hosts-6h-mem"]["data"]["hosts"]]
+expect(all(h["reporting"] is True for h in hour.values()), "a sample machine does not say it is reporting")
 expect(in_use == sorted(in_use, reverse=True), f"by memory: {in_use}")
 
 if FAILURES:

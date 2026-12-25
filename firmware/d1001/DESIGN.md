@@ -188,6 +188,11 @@ area charts and ACTIVE NOW's context chart, which our code draws:
   `host_tops`, in single-precision floats, which the P4 does in hardware). The page shows the
   picture (`area_chart.h` `area_paint`): a frame copies it, and a chart fills in from the left by
   uncovering it. A chart drawn from the same data, size and colours keeps its picture.
+- A HOSTS machine that has sent nothing for 15 minutes (`reporting` false, docs/API.md) says "off"
+  in place of its CPU and memory figures and sorts after the others by either; every HOSTS chart
+  and swap line is blank between two points with a bucket missing between them, as the web page's.
+- HOSTS' show/hide buttons stay clear of the sort buttons beside them: with many hosts their
+  padding shrinks, then their names end in "..." (`host_view.h` `host_button_fit`).
 - ACTIVE NOW's context chart, over its table as web Today's: each active agent's context over the
   last hour (the sessions answer's `context`, a point a minute), a line per agent in its model's
   colour, a subagent's thinner, dashed and faded, broken where more than 4 minutes pass between two

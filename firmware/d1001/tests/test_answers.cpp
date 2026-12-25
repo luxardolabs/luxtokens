@@ -222,6 +222,11 @@ static void hosts() {
   expect(r.hosts.size() == HOSTS_MAX && r.dropped == 1, "hosts: held to HOSTS_MAX, the rest counted");
   expect(r.hosts[0].cpu[0].bucket == 60 && std::isnan(r.hosts[0].cpu[0].values[1]), "hosts: a band, a null bucket unknown");
   expect(r.hosts[0].cpu[1].values.empty(), "hosts: a null band empty");
+  expect(r.hosts[0].reporting, "hosts: on when the server does not say");
+  expect(with(R"({"data": {"hosts": [{"host": "a", "reporting": false}, {"host": "b", "reporting": true}, {"host": "c", "reporting": null}]}})",
+              [&](JsonObject env) { return parse_hosts(env, r); }) &&
+             !r.hosts[0].reporting && r.hosts[1].reporting && r.hosts[2].reporting,
+         "hosts: off only when the server says so");
 
   std::string wide = R"({"start": "2026-12-07T16:00:00Z", "bucket_seconds": 60, "values": [)" + repeat("1", HOST_BUCKETS_MAX + 1) + "]}";
   std::string refused = R"({"data": {"hosts": [{"host": "h", "swap": )" + wide + "}]}}";

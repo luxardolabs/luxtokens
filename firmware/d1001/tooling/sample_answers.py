@@ -100,6 +100,7 @@ def hosts(read_at: datetime, seed: int = 7) -> dict[str, dict[str, object]]:
             level = swap.get(name)
             row: dict[str, object] = {
                 "host": name,
+                "reporting": True,
                 "cores": cores,
                 "mem_used_bytes": int(day["used"][-1] / 100 * gib * GIB),
                 "mem_total_bytes": gib * GIB,

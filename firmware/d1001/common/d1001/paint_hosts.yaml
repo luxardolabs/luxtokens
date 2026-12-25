@@ -55,17 +55,18 @@ then:
         hosts_read().hidden = hidden_from_csv(luxwx_nvs::read_string("hidden_hosts"));
         #endif
         lv_obj_set_flex_flow(id(hs_toggles), LV_FLEX_FLOW_ROW);
-        lv_obj_set_style_pad_column(id(hs_toggles), 6, 0);
+        lv_obj_set_style_pad_column(id(hs_toggles), HOST_BUTTON_GAP, 0);
         for (size_t i = 0; i < HOSTS_MAX; i++) {
           lv_obj_t *b = lv_button_create(id(hs_toggles));
           lv_obj_set_height(b, 40);
-          lv_obj_set_style_pad_hor(b, 12, 0);
           lv_obj_set_style_pad_ver(b, 0, 0);
-          lv_obj_set_style_border_width(b, 2, 0);
+          lv_obj_set_style_border_width(b, HOST_BUTTON_BORDER, 0);
           lv_obj_set_style_radius(b, 6, 0);
           lv_obj_set_style_shadow_width(b, 0, 0);
           lv_obj_t *l = lv_label_create(b);
           lv_obj_set_style_text_font(l, id(font_web_text)->get_lv_font(), 0);
+          lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+          one_line(l);
           lv_obj_center(l);
           lv_obj_add_event_cb(b, [](lv_event_t *e) {
             size_t i = (size_t)(intptr_t)lv_event_get_user_data(e);
@@ -82,6 +83,11 @@ then:
         }
       }
       std::vector<std::string> host_buttons = host_names(read.hosts);
+      // They share the row with the span and sort buttons, a gap clear of them (host_button_fit).
+      std::vector<int> name_widths;
+      for (const std::string &name : host_buttons) name_widths.push_back(text_width(toggle_l[0], clip(name, 10)));
+      HostButtonFit fit = host_button_fit(
+          name_widths, laid_out_width(lv_obj_get_parent(id(hs_toggles))) - lv_obj_get_width(id(hs_controls)) - 18);
       for (size_t i = 0; i < HOSTS_MAX; i++) {
         if (i >= host_buttons.size()) {
           lv_obj_set_hidden(toggle_b[i], true);
@@ -90,6 +96,8 @@ then:
         }
         toggle_name[i] = host_buttons[i];
         lv_label_set_text(toggle_l[i], clip(host_buttons[i], 10).c_str());
+        lv_obj_set_style_max_width(toggle_l[i], fit.name_max, 0);
+        lv_obj_set_style_pad_hor(toggle_b[i], fit.pad, 0);
         lv_obj_set_hidden(toggle_b[i], false);
         choice(toggle_b[i], toggle_l[i], !is_hidden(read.hidden, host_buttons[i]));
       }
@@ -168,10 +176,11 @@ then:
           for (lv_obj_t *o : {names[r], cpu_l[r], mem_l[r]}) one_line(o);
           lv_label_set_text(names[r], host_short(h.host).c_str());
           paint(names[r], text);
-          std::string cpu = "cpu " + latest_total(h.cpu, 3) + " " + coloured(dim, cores_label(h.cores));
+          std::string cpu = "cpu " + cpu_figure(h) + " " + coloured(dim, cores_label(h.cores));
           std::string size = gib_label(h.mem_used_bytes, h.mem_total_bytes);
-          if (!h.swap.empty()) size += (size.empty() ? "" : " · ") + std::string("swap ") + latest_pct(h.swap);
-          std::string mem = "mem " + latest_pct(h.mem[0]) + " " + coloured(dim, size);
+          std::string swapped = swap_figure(h);
+          if (!swapped.empty()) size += (size.empty() ? "" : " · ") + std::string("swap ") + swapped;
+          std::string mem = "mem " + mem_figure(h) + " " + coloured(dim, size);
           lv_label_set_text(cpu_l[r], cpu.c_str());
           lv_label_set_text(mem_l[r], mem.c_str());
           paint(cpu_l[r], text);
