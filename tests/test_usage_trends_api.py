@@ -2,7 +2,7 @@
 the shape the D1001 parses (firmware/d1001/common/d1001/fetch_trends.yaml)."""
 
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -77,7 +77,11 @@ async def test_a_week_of_spend_by_day(client: httpx.AsyncClient) -> None:
     assert data["run_rate"] is not None and data["run_rate"] > 52.0
 
 
-async def test_cards_compare_with_the_period_before(client: httpx.AsyncClient) -> None:
+async def test_cards_compare_with_the_period_before(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The data starts the day before the period compared with, so all of that period is whole.
+    monkeypatch.setattr(history, "first_day", lambda: date(2026, 11, 19))
     cards = (await _data(client, range="7d"))["cards"]
     assert set(cards) == {
         "spend",

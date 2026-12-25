@@ -1,5 +1,6 @@
 """How the page and the usage reads name a model's family and order the hosts: one rule for both."""
 
+import json
 import re
 from collections.abc import Collection
 from datetime import datetime
@@ -9,8 +10,22 @@ from app.models.enum_model import HostBand, HostSort
 from app.schemas.usage_schema import BandSeries, HostMetrics, MetricPoint
 
 OTHER_LABEL = "other"
+# A name in a display's answer is cut to this many characters, and to NAME_BYTES as the answer
+# writes it (JSON, a control character six bytes): a display holds an answer of 16 to 128 KB.
+NAME_SHOWN = 80
+NAME_BYTES = 120
 # The model of a chart point that sums the models its read did not keep apart.
 MERGED_MODEL = usage_crud.MERGED
+
+
+def shown_name(name: str, shown: int = NAME_SHOWN, written: int = NAME_BYTES) -> str:
+    """`name` as a display's answer holds it: whole, or cut and ending in "…"."""
+    size = 0
+    for i, char in enumerate(name):
+        size += len(json.dumps(char, ensure_ascii=False).encode()) - 2
+        if i >= shown or size > written:
+            return name[: i - 1] + "…"
+    return name
 
 
 def merged_label(shown: Collection[str], merged: int) -> str:

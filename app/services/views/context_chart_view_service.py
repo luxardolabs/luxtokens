@@ -114,7 +114,12 @@ def _chart(
     height: float,
     gap: timedelta,
 ) -> ContextChart:
-    series = _drawn(series)
+    drawn = _drawn(series)
+    # A session left out has no line for its dots to stand on, nor a say in the scale.
+    left_out = {a.session_id for a in series if a.points} - {
+        a.session_id for a in drawn
+    }
+    series = drawn
     peak = max((p.tokens for a in series for p in a.points), default=0)
     top = nice_ceiling(max(peak, MIN_TOP))
     lines = [
@@ -146,7 +151,7 @@ def _chart(
             after=c.after,
         )
         for c in compactions
-        if start <= c.at < stop
+        if start <= c.at < stop and c.session_id not in left_out
     ]
     return ContextChart(
         width=width,

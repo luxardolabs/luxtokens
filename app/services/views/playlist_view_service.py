@@ -37,6 +37,10 @@ KEPT_NOTE = (
     "Kept in the playlist, but not shown: this server has no InfluxDB to read hosts from "
     "(INFLUX__URL, METRIC_HOSTS)."
 )
+# Added to it when no screen of the playlist can be shown.
+STANDARD_NOTE = (
+    " Until it has one, a display with this playlist shows the standard screens."
+)
 NAME_REQUIRED = "Name: give the playlist a name"
 # What a playlist's page says after each change (?done=…).
 DONE_NOTICES = {
@@ -223,6 +227,8 @@ class PlaylistViewService:
         as rows in order (as stored, or as the admin sent them after a refused save), then the
         screens it does not show, for Add screen."""
         rows = shown_as.rows
+        if rows and all(row["note"] for row in rows):
+            rows = [{**row, "note": KEPT_NOTE + STANDARD_NOTE} for row in rows]
         shown = {row["id"] for row in rows}
         spare = [
             _row(page, "", DEFAULT_PAGE_SECONDS[page])

@@ -84,7 +84,7 @@ REQUESTS_SHOWN = 100
 VALUES_SHOWN = 18
 SESSIONS_SHOWN = 40
 SUBAGENTS_SHOWN = 100
-# The agents whose latest request the context read takes, the newest.
+# The agents whose latest request the context read takes, the main ones first.
 AGENTS_READ = 2000
 
 BREAKDOWN_TAGS: Mapping[BreakdownDimension, str] = {

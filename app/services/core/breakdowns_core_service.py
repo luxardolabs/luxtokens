@@ -383,13 +383,15 @@ def top_lines(
 class BreakdownsCoreService:
     """Holds the rollup's request counts per span of days (REQUESTS_TTL each, the REQUESTS_HELD
     latest), and builds the monthly report from them and the history. One read runs at a time; a
-    call that waited while a read failed shares its failure, so waiting calls never add a hanging
+    call that waited while a read of its span failed shares the failure, so waiting calls never add a hanging
     store's timeouts up."""
 
     def __init__(self) -> None:
         self._held: dict[tuple[date, date], tuple[datetime, list[RequestFact]]] = {}
         self._lock = asyncio.Lock()
+        # How many reads have failed, and the span the last one was for.
         self._failures = 0
+        self._failed_key: tuple[date, date] | None = None
 
     async def requests(
         self, period: Period, now: datetime | None = None
@@ -411,7 +413,7 @@ class BreakdownsCoreService:
             held = self._held.get(key)
             if held is not None and now - held[0] < REQUESTS_TTL:
                 return held[1]
-            if self._failures != failures:
+            if self._failures != failures and self._failed_key == key:
                 return None if held is None else held[1]
             start = history.day_start(first)
             if first == history.first_day():
@@ -429,6 +431,7 @@ class BreakdownsCoreService:
                 )
             except STORE_ERRORS:
                 self._failures += 1
+                self._failed_key = key
                 return None if held is None else held[1]
             facts = [
                 f if f.day >= first else f.model_copy(update={"day": first})

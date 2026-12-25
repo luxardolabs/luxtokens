@@ -421,8 +421,10 @@ def _table_rows(html: str) -> list[str]:
 
 
 async def test_the_breakdown_splits_the_range_by_repo_against_the_period_before(
-    client: httpx.AsyncClient, seeded: HistoryReader
+    client: httpx.AsyncClient, seeded: HistoryReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The data starts the day before the period compared with, so all of that period is whole.
+    monkeypatch.setattr(history, "first_day", lambda: date(2026, 11, 19))
     r = await client.get("/breakdowns", params={"range": "7d"})
     assert r.status_code == 200
     html = r.text

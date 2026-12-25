@@ -47,10 +47,12 @@ window.fetch = async (resource, options) => {
   if (url.origin !== location.origin || !url.pathname.startsWith(INSTALL_FILES)) {
     return plainFetch(resource, options);
   }
+  const notice = document.querySelector("[data-install-refused]");
   try {
-    return await plainFetch(resource, { ...options, redirect: "error" });
+    const answer = await plainFetch(resource, { ...options, redirect: "error" });
+    notice.hidden = true;
+    return answer;
   } catch {
-    const notice = document.querySelector("[data-install-refused]");
     notice.textContent = NOT_DOWNLOADED;
     notice.hidden = false;
     throw new Error(NOT_DOWNLOADED);

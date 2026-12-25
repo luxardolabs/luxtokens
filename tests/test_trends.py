@@ -225,8 +225,10 @@ def _hrefs(html: str) -> list[str]:
 
 
 async def test_the_trends_page_compares_and_charts_the_period(
-    client: httpx.AsyncClient, seeded: HistoryReader
+    client: httpx.AsyncClient, seeded: HistoryReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The data starts the day before the period compared with, so all of that period is whole.
+    monkeypatch.setattr(history, "first_day", lambda: date(2026, 11, 19))
     r = await client.get("/trends", params={"range": "7d"})
     assert r.status_code == 200
     html = r.text
@@ -254,7 +256,7 @@ async def test_the_trends_page_compares_and_charts_the_period(
     )
     # The custom range form keeps the other choices and picks between the first day and today.
     assert '<input type="hidden" name="range" value="custom">' in html
-    assert re.search(r'min="2026-11-20"\s+max="2026-12-03"', html)
+    assert re.search(r'min="2026-11-19"\s+max="2026-12-03"', html)
 
 
 async def test_filters_narrow_every_figure_and_chips_remove_them(

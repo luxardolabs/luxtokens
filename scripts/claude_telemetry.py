@@ -174,7 +174,13 @@ def write_settings(path: Path, settings: dict[str, object]) -> tuple[Path | None
 def read_token(token_file: str | None) -> str:
     """The token from `token_file`, else a no-echo prompt."""
     if token_file:
-        token = Path(token_file).read_text(encoding="utf-8").strip()
+        try:
+            token = Path(token_file).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            # Not its name: a token given in place of a file would be shown.
+            raise SystemExit(
+                f"the --token-file cannot be read ({exc.strerror}): nothing changed"
+            ) from None
     else:
         token = getpass.getpass("luxtokens OTLP token: ").strip()
     if not token or any(c.isspace() for c in token):
@@ -259,7 +265,9 @@ def cmd_check(path: Path, expected: str | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    p_set = sub.add_parser("set", help="point Claude Code at luxtokens (sudo)")
+    p_set = sub.add_parser(
+        "set", help="point Claude Code at luxtokens (sudo)", allow_abbrev=False
+    )
     p_set.add_argument(
         "--endpoint",
         required=True,
@@ -269,12 +277,19 @@ def main(argv: list[str] | None = None) -> int:
         "--token-file",
         help="file holding the token (else a no-echo prompt)",
     )
+    p_set.add_argument("--token", nargs="?", const="", help=argparse.SUPPRESS)
     p_check = sub.add_parser(
         "check", help="show and test where Claude Code sends telemetry"
     )
     p_check.add_argument("--endpoint", help="the intake the file must name")
     args = parser.parse_args(argv)
     path = managed_path()
+    if args.command == "set" and args.token is not None:
+        print(
+            "a token on the command line is kept in the shell's history: nothing changed."
+        )
+        print("Give it at the prompt, or in a file with --token-file.")
+        return 2
     if args.command == "set":
         return cmd_set(path, args.token_file, args.endpoint)
     return cmd_check(path, args.endpoint)

@@ -215,16 +215,22 @@ UNCLAIMED_KEPT = 200
 WAITING_KEPT = 64
 # A waiting display asks every 10 to 15 s: one not heard from for this long has stopped.
 STILL_ASKING = timedelta(minutes=2)
+# The displays one home may be setting up at once: an address holding fewer than this counts as
+# holding no more than one with a single display.
+HOME_DISPLAYS = 10
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 def first_to_go(waiting: list[WaitingDisplay], now: datetime) -> WaitingDisplay:
-    """Which to drop when too many wait. The address holding the most loses one of its own: one
-    that has stopped asking, the longest silent first, else its latest, so a sender who keeps many
+    """Which to drop when too many wait. The address holding the most (HOME_DISPLAYS or more; any
+    fewer count alike) loses one of its own: one that has stopped asking, the longest silent first, else its latest, so a sender who keeps many
     asking never ends one that came before them. Of several addresses holding as many, the one
     whose latest came first loses it: a sender with an address for each of its displays ends its
     own older ones before a display just switched on."""
-    per_address = Counter(w.address for w in waiting)
+    per_address = {
+        address: max(n, HOME_DISPLAYS)
+        for address, n in Counter(w.address for w in waiting).items()
+    }
     most = max(per_address.values())
     theirs = [w for w in waiting if per_address[w.address] == most]
     silent = [w for w in theirs if now - w.asked_at > STILL_ASKING]
@@ -274,8 +280,8 @@ NAME_MAX = 64
 # refused.
 NAME_FORMAT_CHARS = frozenset({"\u200d", "\ufe0f"})
 # Letters and symbols that Unicode draws as blank: the Hangul fillers, the empty braille cell and
-# the null note head.
-_BLANK_CHARS = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159")
+# the null note head, and the blank hieroglyphs.
+_BLANK_CHARS = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159\U00013441\U00013442")
 
 
 def _draws(char: str) -> bool:

@@ -11,10 +11,9 @@ newer one, and on nothing else: a count that falls as old failures leave the ran
 import json
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from app.core.config import settings
-from app.models.enum_model import AlertTone
+from app.models.enum_model import AlertTone, InsightRange
 from app.schemas.insights_schema import (
     Alert,
     ErrorLine,
@@ -38,6 +37,8 @@ ERRORS_SECTION = "errors"
 REPOS_NAMED = 3
 # The hooks one alert lists, and the failing tools that each get an alert: the most first.
 NAMED = 10
+# The hooks whose parts a mark holds one by one.
+MARKED = 100
 
 
 def _ms(at: datetime) -> int:
@@ -148,24 +149,24 @@ def _repos_most(hot: list[HookLine]) -> list[str]:
     return sorted(total, key=lambda repo: (-total[repo], repo))
 
 
-def _hook_parts(h: HookLine) -> dict[str, int | None]:
-    """A hot hook's parts of the mark: its last stall; and, when its slow run is too slow, the
-    day it last ran with that slow run in whole seconds, so a slower one is news and a faster one
-    is not."""
+def _hooks_mark(hot: list[HookLine], span: InsightRange) -> str:
+    """The hooks alert's mark, over every hot hook, the ones it only counts too: each one's last
+    stall, and its slow run in whole seconds where that is too slow, so a slower one is news and a
+    faster one is not. A slow run is `span`'s own: a month's says nothing of today's. Past MARKED
+    hooks, the last stall of the rest is one part."""
+    ranked = sorted(hot, key=lambda h: (-h.total_ms, h.hook))
     parts: dict[str, int | None] = {}
-    if h.slow_runs:
-        parts[f"{h.hook} stall"] = None if h.last_slow is None else _ms(h.last_slow)
-    if hook_slow(h) and h.p90_ms is not None:
-        day = 0
-        if h.last_run is not None:
-            zone = ZoneInfo(settings.default_timezone)
-            local = h.last_run.astimezone(zone)
-            day = _ms(local.replace(hour=0, minute=0, second=0, microsecond=0))
-        parts[f"{h.hook} slow"] = day + int(h.p90_ms // 1000)
-    return parts
+    for h in ranked[:MARKED]:
+        if h.slow_runs:
+            parts[f"{h.hook} stall"] = None if h.last_slow is None else _ms(h.last_slow)
+        if hook_slow(h) and h.p90_ms is not None:
+            parts[f"{h.hook} slow, {span.value}"] = int(h.p90_ms // 1000)
+    if (rest := _last(*(h.last_slow for h in ranked[MARKED:]))) is not None:
+        parts["others stall"] = _ms(rest)
+    return _mark(parts)
 
 
-def _hooks_alert(hot: list[HookLine]) -> Alert:
+def _hooks_alert(hot: list[HookLine], span: InsightRange) -> Alert:
     """The hooks past a threshold as one alert: the time they held the agents, the repos it was
     spent in, and each hook ranked by its time (hooks_named; the rest counted). A run past
     hook_run_s holds the agent until it ends, so a stall says so in the advice."""
@@ -195,7 +196,7 @@ def _hooks_alert(hot: list[HookLine]) -> Alert:
         section=HOOKS_SECTION,
         line=f"hooks: {spent(held)} waiting, most {top.hook}"
         + (f" ({top.repos[0].repo})" if top.repos else ""),
-        mark=_mark({k: at for h in ranked for k, at in _hook_parts(h).items()}),
+        mark=_hooks_mark(hot, span),
         items=items,
     )
 
@@ -303,13 +304,14 @@ def findings(
     errors: Iterable[ErrorLine],
     days: float = 1.0,
     *,
+    span: InsightRange = InsightRange.TODAY,
     named: int = NAMED,
 ) -> list[Alert]:
     """What is past a threshold: the slow or stalling hooks (one alert), each failing tool (the
     `named` that fail the most, the rest as one), failing MCP connections, and rate limits and
-    the other errors reported, judged over the `days` the span holds."""
+    the other errors reported, judged over the `days` that `span` holds."""
     hot = [h for h in hooks if hook_hot(h)]
-    out = [_hooks_alert(hot)] if hot else []
+    out = [_hooks_alert(hot, span)] if hot else []
     failing = [t for t in tools if failure_hot(t.runs, t.failed)]
     shown = tools_named(failing, named)
     out += [_tool_alert(t) for t in shown]

@@ -38,9 +38,11 @@ from sqlalchemy import (
     or_,
     select,
     table,
+    true,
 )
-from sqlalchemy.dialects.postgresql import JSONB, distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.selectable import LateralFromClause
 
 from app.core.otlp_types import AttributeValue
 from app.models.telemetry_model import ClaudeEvent, ClaudeMetric
@@ -385,8 +387,8 @@ def _event_tag(column: SQLColumnExpression[str | None]) -> ColumnElement[str | N
     return func.nullif(column, "", type_=String)
 
 
-# What the live views read of a request. A value of more than _REQUEST_VALUE_MAX characters is
-# no name and no number, and reads as "".
+# What the live views read of a request. A value of more than _REQUEST_VALUE_MAX characters of
+# JSON is no name and no number, and reads as "".
 _REQUEST_KEYS = (
     "query_source",
     "agent_id",
@@ -399,16 +401,32 @@ _REQUEST_KEYS = (
     "output_tokens",
     "duration_ms",
 )
-_REQUEST_VALUE_MAX = 512
+_REQUEST_VALUE_MAX = 1024
 
 
-def _request_json(attributes: _Attributes) -> ColumnElement[str]:
+def _request_record(attributes: _Attributes) -> LateralFromClause:
+    """The _REQUEST_KEYS of `attributes`, a column each, read in one pass over an object that may
+    be megabytes long."""
+    return (
+        func.jsonb_to_record(attributes)
+        .table_valued(*(column(key, JSONB) for key in _REQUEST_KEYS))
+        .render_derived(with_types=True)
+        .lateral()
+    )
+
+
+def _record_text(record: LateralFromClause, key: str) -> ColumnElement[str]:
+    """One of the record's values as text, None when absent."""
+    return record.c[key].op("#>>", return_type=String)(literal([], ARRAY(Text)))
+
+
+def _request_json(record: LateralFromClause) -> ColumnElement[str]:
     """An object of the _REQUEST_KEYS sent, as JSON text, each value of the type it was sent
     as."""
     pairs: list[ColumnElement[object]] = []
     for key in _REQUEST_KEYS:
-        too_long = func.length(_text(attributes, key)) > _REQUEST_VALUE_MAX
-        value = attributes.op("->", return_type=JSONB)(literal(key, Text))
+        value = record.c[key]
+        too_long = func.length(cast(value, Text)) > _REQUEST_VALUE_MAX
         pairs += [
             literal(key, Text),
             case((too_long, func.to_jsonb(literal("", Text))), else_=value),
@@ -421,18 +439,26 @@ async def latest_events(
 ) -> list[Row]:
     """The newest `limit` events named `name` in the range, newest first: each one's time, host,
     repo and _REQUEST_KEYS (`_value`, as JSON text)."""
-    stmt = (
+    newest = (
         select(
             ClaudeEvent.time,
-            _request_json(ClaudeEvent.attributes.expression),
-            _event_tag(ClaudeEvent.host_name),
-            _event_tag(ClaudeEvent.repository),
+            ClaudeEvent.id,
+            ClaudeEvent.attributes,
+            _event_tag(ClaudeEvent.host_name).label("host"),
+            _event_tag(ClaudeEvent.repository).label("repo"),
         )
         .where(
             ClaudeEvent.name == name, ClaudeEvent.time >= start, ClaudeEvent.time < stop
         )
         .order_by(ClaudeEvent.time.desc(), ClaudeEvent.id.desc())
         .limit(limit)
+        .subquery()
+    )
+    record = _request_record(newest.c.attributes)
+    stmt = (
+        select(newest.c.time, _request_json(record), newest.c.host, newest.c.repo)
+        .join_from(newest, record, true())
+        .order_by(newest.c.time.desc(), newest.c.id.desc())
     )
     return [
         {"_time": at, "_value": attrs, "host.name": host, "vcs.repository.name": repo}
@@ -444,16 +470,22 @@ async def agents_latest(
     db: AsyncSession, start: datetime, stop: datetime, limit: int
 ) -> list[Row]:
     """Each agent's latest api_request in the range (a session's main agent, or a subagent by its
-    source and agent_id), the newest `limit` of them, newest first: its time, session and
-    _REQUEST_KEYS (`_value`, as JSON text). A request no agent made is left out."""
-    attrs = ClaudeEvent.attributes.expression
-    source, agent = _text(attrs, "query_source"), _text(attrs, "agent_id")
+    source and agent_id), `limit` of them: every main agent before any subagent, then the newest
+    first. Each one's time, session and _REQUEST_KEYS (`_value`, as JSON text). A request no
+    agent made is left out."""
+    record = _request_record(ClaudeEvent.attributes.expression)
+    source, agent = (
+        _record_text(record, "query_source"),
+        _record_text(record, "agent_id"),
+    )
     latest = (
         select(
             ClaudeEvent.time.label("time"),
-            _request_json(attrs).label("value"),
+            _request_json(record).label("value"),
             ClaudeEvent.session_id.label("session"),
+            (source == MAIN_THREAD).label("main"),
         )
+        .join_from(ClaudeEvent, record, true())
         .ext(distinct_on(ClaudeEvent.session_id, source, agent))
         .where(
             ClaudeEvent.name == API_REQUEST,
@@ -473,7 +505,7 @@ async def agents_latest(
     )
     stmt = (
         select(latest.c.time, latest.c.value, latest.c.session)
-        .order_by(latest.c.time.desc())
+        .order_by(latest.c.main.desc(), latest.c.time.desc())
         .limit(limit)
     )
     return [

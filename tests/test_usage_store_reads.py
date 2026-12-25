@@ -289,7 +289,7 @@ async def test_contexts_are_each_agents_latest_request(
                 "query_source": "agent:x",
                 "agent_id": "a1",
                 "input_tokens": "7",
-                "model": "m" * 600,  # no name is this long
+                "model": "m" * 1100,  # no name is this long
                 "tools": ["never read"] * 100,
             },
             session="s1",
@@ -314,6 +314,7 @@ async def test_contexts_are_each_agents_latest_request(
     assert [
         (r["_time"], r["session.id"], json.loads(str(r["_value"]))) for r in rows
     ] == [
+        (_at(2), "s1", {"query_source": "repl_main_thread"}),
         (
             _at(3),
             "s1",
@@ -324,7 +325,6 @@ async def test_contexts_are_each_agents_latest_request(
                 "model": "",
             },
         ),
-        (_at(2), "s1", {"query_source": "repl_main_thread"}),
     ]
 
 

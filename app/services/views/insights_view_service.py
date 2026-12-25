@@ -175,7 +175,7 @@ def _context_note(found: Insights) -> str:
         else "each session's main agent"
     )
     if len(found.series) > LINES_SHOWN:
-        agents += f", the {LINES_SHOWN} seen last of {len(found.series):,}"
+        agents += f", {LINES_SHOWN} of {len(found.series):,}, main agents first"
     return f"{agents}; a dot is a compaction"
 
 
@@ -231,6 +231,7 @@ def view(request: Request, found: Insights) -> InsightsView:
                 found.mcp,
                 found.errors,
                 span_days(found.range),
+                span=found.range,
             ),
             lambda section: f"#{section}",
         ),

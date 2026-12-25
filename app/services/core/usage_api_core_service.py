@@ -5,7 +5,6 @@ reshapes it into raw values; the sessions read adds the active agents' context o
 hour, read as web Today reads it (InsightsCoreService.live_series).
 """
 
-import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -81,6 +80,7 @@ from app.services.core.usage_order_core_service import (
     band_points,
     merged_label,
     model_family,
+    shown_name,
     sorted_hosts,
 )
 
@@ -135,9 +135,9 @@ def strips(
             break
         kept.append(
             AgentStrip(
-                label=_name(agent.label),
+                label=shown_name(agent.label),
                 main=agent.main,
-                model=_name(agent.model)
+                model=shown_name(agent.model)
                 if agent.model and agent.model != NONE_LABEL
                 else None,
                 points=points,
@@ -157,25 +157,12 @@ async def _snapshot(
 
 # The families a display's chart gets: the largest, with any more as one (it takes 16 KB).
 SPARK_FAMILIES = 5
-# A name in an answer is cut to this many characters, and to NAME_BYTES as the answer writes it
-# (JSON, a control character six bytes): a display holds an answer of 16 to 128 KB.
-NAME_SHOWN = 80
-NAME_BYTES = 120
-# An alert's line, cut the same way.
+# An alert's line is cut as a name is (shown_name), to these.
 LINE_SHOWN = 160
 LINE_BYTES = 240
 # The failing tools an answer's alerts name, so that with the rest they are the eight lines a
 # display keeps (insights_view.h, INSIGHT_ALERTS_MAX).
 TOOLS_NAMED = 3
-
-
-def _name(name: str, shown: int = NAME_SHOWN, written: int = NAME_BYTES) -> str:
-    size = 0
-    for i, char in enumerate(name):
-        size += len(json.dumps(char, ensure_ascii=False).encode()) - 2
-        if i >= shown or size > written:
-            return name[: i - 1] + "…"
-    return name
 
 
 def _spark(points: list[SparkPoint]) -> Spark:
@@ -208,7 +195,7 @@ def _spark(points: list[SparkPoint]) -> Spark:
     return Spark(
         start=start,
         bucket_seconds=int(SPARK_BUCKET.total_seconds()),
-        models=[SparkModel(model=_name(m), usd=u) for m, u in series.items()],
+        models=[SparkModel(model=shown_name(m), usd=u) for m, u in series.items()],
     )
 
 
@@ -300,7 +287,8 @@ class UsageApiCoreService:
             tokens=snap.tokens,
             activity=snap.activity,
             share=[
-                s.model_copy(update={"source": _name(s.source)}) for s in snap.share
+                s.model_copy(update={"source": shown_name(s.source)})
+                for s in snap.share
             ],
             spark=_spark(snap.spark),
         )
@@ -327,7 +315,10 @@ class UsageApiCoreService:
             left -= len(kept)
             return [
                 SessionAgent(
-                    label=_name(a.label), model=_name(a.model), tokens=a.tokens, at=a.at
+                    label=shown_name(a.label),
+                    model=shown_name(a.model),
+                    tokens=a.tokens,
+                    at=a.at,
                 )
                 for a in kept
             ]
@@ -338,10 +329,10 @@ class UsageApiCoreService:
             context_start=None if live is None else start,
             sessions=[
                 UsageSession(
-                    session_id=_name(s.session_id),
-                    host=_name(s.host),
-                    repo=_name(s.repo),
-                    model=_name(s.model) if s.model else s.model,
+                    session_id=shown_name(s.session_id),
+                    host=shown_name(s.host),
+                    repo=shown_name(s.repo),
+                    model=shown_name(s.model) if s.model else s.model,
                     usd=s.usd,
                     last_seen=s.last_seen,
                     context_tokens=s.context_tokens,
@@ -368,7 +359,7 @@ class UsageApiCoreService:
             stale=False,
             hooks=[
                 InsightHook(
-                    name=_name(h.hook),
+                    name=shown_name(h.hook),
                     runs=h.runs,
                     total_ms=h.total_ms,
                     p50_ms=h.p50_ms,
@@ -379,7 +370,7 @@ class UsageApiCoreService:
             ],
             tools=[
                 InsightTool(
-                    name=_name(t.tool),
+                    name=shown_name(t.tool),
                     runs=t.runs,
                     failed=t.failed,
                     p50_ms=t.p50_ms,
@@ -390,7 +381,7 @@ class UsageApiCoreService:
             ],
             agent_types=[
                 InsightAgent(
-                    name=_name(s.agent_type),
+                    name=shown_name(s.agent_type),
                     runs=s.runs,
                     p50_ms=s.p50_ms,
                     p90_ms=s.p90_ms,
@@ -398,12 +389,12 @@ class UsageApiCoreService:
                 for s in found.subagents[:INSIGHT_ROWS]
             ],
             skills=[
-                InsightCount(name=_name(s.item), count=s.count)
+                InsightCount(name=shown_name(s.item), count=s.count)
                 for s in found.skills[:INSIGHT_ROWS]
             ],
             compactions=sum(k.count for k in found.compaction_kinds),
             alerts=[
-                _name(a.line, LINE_SHOWN, LINE_BYTES)
+                shown_name(a.line, LINE_SHOWN, LINE_BYTES)
                 for a in thresholds.today_findings(checks, named=TOOLS_NAMED)
             ],
         )
@@ -417,9 +408,9 @@ class UsageApiCoreService:
             requests=[
                 r.model_copy(
                     update={
-                        "host": _name(r.host),
-                        "repo": _name(r.repo),
-                        "model": _name(r.model),
+                        "host": shown_name(r.host),
+                        "repo": shown_name(r.repo),
+                        "model": shown_name(r.model),
                     }
                 )
                 for r in snap.requests[:limit]
@@ -434,7 +425,8 @@ class UsageApiCoreService:
             stale=stale,
             by=snap.breakdown_by,
             rows=[
-                r.model_copy(update={"label": _name(r.label)}) for r in snap.breakdown
+                r.model_copy(update={"label": shown_name(r.label)})
+                for r in snap.breakdown
             ],
         )
 
@@ -465,7 +457,7 @@ class UsageApiCoreService:
             if cache is None
             else [
                 CacheModel(
-                    model=_name(c.model),
+                    model=shown_name(c.model),
                     input=c.input,
                     read=c.read,
                     write_5m=c.write_5m,
@@ -478,12 +470,15 @@ class UsageApiCoreService:
             cache_total=None if cache is None else _cache_total(cache),
             latency=None
             if snap.latency is None
-            else [r.model_copy(update={"model": _name(r.model)}) for r in snap.latency],
+            else [
+                r.model_copy(update={"model": shown_name(r.model)})
+                for r in snap.latency
+            ],
             tools=None
             if snap.tools is None
             else [
                 UsageTool(
-                    tool=_name(t.tool),
+                    tool=shown_name(t.tool),
                     ran=t.ran,
                     rejected=t.rejected,
                     failed=t.failed,
@@ -496,7 +491,7 @@ class UsageApiCoreService:
             if snap.hooks is None
             else UsageHooks(runs=snap.hooks.runs, ms=snap.hooks.ms),
             code=[
-                r.model_copy(update={"repo": _name(r.repo)})
+                r.model_copy(update={"repo": shown_name(r.repo)})
                 for r in snap.code[:TODAY_ROWS]
             ],
         )

@@ -46,6 +46,7 @@ from app.services.core.trends_core_service import (
     span_label,
 )
 from app.services.core.usage_core_service import utc_now
+from app.services.core.usage_order_core_service import shown_name
 
 USD = "usd"
 COUNT = "count"
@@ -205,8 +206,16 @@ def _answer(
     caller (it runs on the clock)."""
     points, series, values = chart_parts(facts, period, choice)
     daily = choice.group is TrendGroup.DAY
+    grouped = buckets(points, values, choice.group, today)
+    # A series is found in every bar by its key: its own name, or a short one where that is long.
+    named = dict.fromkeys(
+        [*(s.key for s in series), *(k for b in grouped for k in b.values)]
+    )
+    keys = {
+        key: key if shown_name(key) == key else f"…{i}" for i, key in enumerate(named)
+    }
     bars = []
-    for bucket in buckets(points, values, choice.group, today):
+    for bucket in grouped:
         total: float | None = 0.0
         for value in bucket.values.values():
             total = add(total, value)
@@ -214,7 +223,7 @@ def _answer(
             TrendBar(
                 start=bucket.start,
                 total=_shown(total),
-                parts={k: _shown(v) for k, v in bucket.values.items()},
+                parts={keys[k]: _shown(v) for k, v in bucket.values.items()},
                 partial=bucket.partial,
             )
         )
@@ -235,7 +244,13 @@ def _answer(
         stack=choice.stack,
         unit=USD if choice.measure is TrendMeasure.USD else COUNT,
         filters={d: list(v) for d, v in filters.items()},
-        filter_values=history.filter_values(facts, period, filters, HistoryDimension),
+        # A display sends a value back as its filter, so one too long to answer whole is left out.
+        filter_values={
+            d: [v for v in found if shown_name(v) == v]
+            for d, found in history.filter_values(
+                facts, period, filters, HistoryDimension
+            ).items()
+        },
         cards=_compared(facts, period, before, filters),
         pulse=[
             TrendPulse(
@@ -249,7 +264,10 @@ def _answer(
             for label, current, earlier in pulse_periods(today)
         ],
         run_rate=None,
-        series=[TrendSeries(key=s.key, label=s.label, color=s.color) for s in series],
+        series=[
+            TrendSeries(key=keys[s.key], label=shown_name(s.label), color=s.color)
+            for s in series
+        ],
         bars=bars[-BARS_SENT:],
         avg7=[_shown(v) for v in moving_average(points, values)][-BARS_SENT:]
         if daily

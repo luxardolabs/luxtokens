@@ -193,8 +193,9 @@ def coverage(period: Period) -> Coverage:
 
 def comparable(previous: Period) -> bool:
     """Whether a period can be compared with the one before it: the data covers every day of
-    `previous`. Against fewer days, a steady spend would show as a rise."""
-    return coverage(previous) is Coverage.FULL
+    `previous`, whole. Against fewer, a steady spend would show as a rise; the data's first day
+    counts as part of one, as it starts when its first point was sent."""
+    return coverage(previous) is Coverage.FULL and previous.first > first_day()
 
 
 def hours_overdue(grid: HourGrid, now: datetime) -> bool:
@@ -554,16 +555,18 @@ _NEVER = datetime.min.replace(tzinfo=UTC)
 class HistoryCoreService:
     """Holds every settled day read so far (each read again after RECENT_TTL or SETTLED_TTL),
     and the latest read of the days that have not settled. One read runs at a time; a caller that
-    needs a span another call is reading waits for it, and shares its failure: while the store
-    hangs, each waiting caller would otherwise add a read's whole timeout to the next one's wait."""
+    needs a span another call is reading waits for it, and shares its failure where it needs one
+    of the days that failed: while the store hangs, each waiting caller would otherwise add a
+    read's whole timeout to the next one's wait."""
 
     def __init__(self) -> None:
         self._settled: dict[date, list[DayFact]] = {}
         self._settled_read_at: dict[date, datetime] = {}
         self._live: dict[date, list[DayFact]] = {}
         self._live_read_at = _NEVER
-        # How many reads have failed, and what the last one raised.
+        # How many reads have failed, the days the last one was for, and what it raised.
         self._failures = 0
+        self._failed_span = (date.max, date.min)
         self._failed_with = ""
         self._lock = asyncio.Lock()
         self._hourly: dict[object, HourGrid] = {}
@@ -643,13 +646,16 @@ class HistoryCoreService:
     async def _read_or_share(
         self, first: date, last: date, share: bool
     ) -> dict[date, list[DayFact]]:
-        """The days' facts; with `share`, the last read's failure in place of a read."""
-        if share:
+        """The days' facts; with `share`, the last read's failure in place of a read of any
+        day it was for."""
+        failed_first, failed_last = self._failed_span
+        if share and first <= failed_last and failed_first <= last:
             raise HistoryUnavailableError(self._failed_with)
         try:
             return await self._read(first, last)
         except HistoryUnavailableError as e:
             self._failures += 1
+            self._failed_span = (first, last)
             self._failed_with = str(e)
             raise
 
