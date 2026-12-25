@@ -33,7 +33,7 @@ Then set these lines, and delete every line starting with `INFLUX__` and the `ME
 
 ```sh
 REGISTRY=ghcr.io
-TAG=2026.12.26                      # the release you want
+TAG=2026.12.27                      # the release you want
 ENVIRONMENT=production
 DEFAULT_TIMEZONE=Europe/London      # yours: step 4 builds the tables in it
 ALLOWED_HOSTS=luxtokens.example.net
