@@ -18,14 +18,14 @@
   "by_public_version": [],
   "warnings": [],
   "image": {
-    "ref": "luxardolabs/luxtokens:2026.12.27",
+    "ref": "luxardolabs/luxtokens:2026.12.28",
     "inert": false,
     "inert_reason": "",
     "error": "",
     "not_released": [],
     "os": [
       {
-        "image": "luxardolabs/luxtokens:2026.12.27",
+        "image": "luxardolabs/luxtokens:2026.12.28",
         "declared": "luxardolabs/luxtokens:{version}",
         "title": "luxtokens",
         "family": "debian",
@@ -41,6 +41,6 @@
     "expired": [],
     "unjudged": []
   },
-  "commit": "e6e8614bdf72df6a4531cc7c6b4c2f1b6c1754c4",
-  "generated_at": "2026-12-25T07:32:14Z"
+  "commit": "a930b0f092ee4dbe5455c66318068735eb59b455",
+  "generated_at": "2026-12-25T15:09:52Z"
 }
