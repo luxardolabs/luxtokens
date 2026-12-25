@@ -17,7 +17,7 @@ app  = "app"
 
 # Closed-set values (ADR-001): declared so the enum rules examine them.
 [enums]
-declared = ["BreakdownDimension", "DetailView", "HostSpan", "HostBand", "HostSort", "HistoryDimension", "Coverage", "RangePreset", "TrendMeasure", "Page", "TrendGroup", "StackBy", "BreakdownSort", "OtlpEncoding", "DeviceStatus", "HardwareModel", "DevicePage", "ThemeScheme", "UpdateState", "TimeFormat", "NightMode", "InsightRange", "StoreJob", "JobRunStatus", "ResetReason", "ErrorKind", "AlertTone"]
+declared = ["BreakdownDimension", "DetailView", "HostSpan", "HostBand", "HostSort", "HistoryDimension", "Coverage", "RangePreset", "TrendMeasure", "Page", "TrendGroup", "StackBy", "BreakdownSort", "OtlpEncoding", "DeviceStatus", "HardwareModel", "DevicePage", "ThemeScheme", "UpdateState", "TimeFormat", "NightMode", "InsightRange", "StoreJob", "JobRunStatus", "ResetReason", "ErrorKind", "AlertTone", "ImageType"]
 
 # TimescaleDB hypertables -> fw.hypertable_bounds: every read of them is bounded by a time range.
 [hypertables]
