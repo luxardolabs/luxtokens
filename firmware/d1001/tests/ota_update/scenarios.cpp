@@ -214,6 +214,8 @@ int main() {
   srv_ver="V2"; many(1); srv_ver="V3"; many(2); check(slot[running].image=="V3"&&pill().empty(),"3 another build offered: taken, the footer clear",R()+", footer '"+pill()+"'");
   reset("V2"); usb_present.state=false; luxtokens_d1001_battery_voltage.state=3.4f; many(1); std::string low=pill(); usb_present.state=true; luxtokens_d1001_battery_voltage.state=4.0f; srv_ver=""; many(1);
   check(!low.empty()&&pill().empty(),"3 the low battery notice goes with its offer","'"+low+"' then '"+pill()+"'");
+  reset("V2"); api_base="http://srv.example"; many(1); std::string away=pill(); srv_ver=""; many(1);
+  check(away=="Needs action: update address"&&http_opens==0&&pill().empty(),"3 a link on another address: said, not fetched, gone with its offer","'"+away+"' then '"+pill()+"'");
   // 4
   reset("V2"); srv_cut=100000; cycle(); srv_cut=std::string::npos; int b=http_opens; srv_up=false; idle(300000); many(2); check(http_opens==b,"4 no config: no download",S(http_opens-b)+" tried, "+R()); srv_up=true; many(2); check(slot[running].image=="V2","4 server back: update taken",R());
   reset("V2"); srv_cut=100000; cycle(); srv_cut=std::string::npos; many(1); check(slot[running].image=="V2","4 control: one failure, server up",R());

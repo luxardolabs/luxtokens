@@ -24,7 +24,7 @@ CASES = [
     *(
         (code, detail)
         for code in ("register_failed", "config_fetch_failed", "settings_save_failed", "usage_fetch_failed")
-        for detail in ("HTTP 502", "HTTP 404", "connection error", "dns error", "timed out", "unreadable answer")
+        for detail in ("HTTP 502", "HTTP 404", "connection error", "dns error", "timed out", "unreadable answer", "short answer", "HTTP 200", "reads queued past the limit")
     ),
 ]
 

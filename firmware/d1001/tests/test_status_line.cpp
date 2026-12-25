@@ -44,7 +44,12 @@ int main() {
   expect(pill("ota_paused", "downloads failed, next try at 9:21 PM"), "Retrying: update at 9:21 PM", "pause pill");
   expect(pill("usage_fetch_failed", "HTTP 503"), "Retrying: usage (HTTP 503)", "a short line is its own pill");
   // The gear panel's save names its step.
-  expect(step_name("settings_save_failed"), std::string("saving settings"), "the save's step");
+  expect(line("settings_save_failed", "connection error"), "Not saved: settings (no connection)", "a failed save is not retried");
+  expect(pill("settings_save_failed", "HTTP 422"), "Not saved: settings (422)", "a refused save");
+  // Tried once a start, or never again: never "Retrying".
+  expect(needs_action("ota_radio_failed", ""), true, "the radio is written once a start");
+  expect(needs_action("ota_refused", ""), true, "a link on another address");
+  expect(line("no_server", "install").compare(0, 24, "Needs action: no server "), 0, "no server to ask");
 
   // Server and network failures retry.
   expect(needs_action("usage_fetch_failed", "HTTP 503"), false, "503 retries");

@@ -1885,6 +1885,7 @@ script:
             if (status == 304) {
               ESP_LOGI("http", "Config: 304 Not Modified");
               luxwx_status::resolve("config_fetch_failed");
+              luxwx_status::resolve("settings_save_failed");  // the panel shows what the server holds
               id(cycle_config_ok) = true;
               return;
             }
@@ -2023,6 +2024,7 @@ script:
               if (id(firmware_url).empty()) {
                 luxwx_status::resolve("ota_paused");
                 luxwx_status::resolve("firmware_download_failed");
+                luxwx_status::resolve("ota_refused");
               }
               if (id(firmware_url).empty()) luxwx_status::resolve("ota_low_battery");
               id(cycle_config_ok) = true;
@@ -2046,6 +2048,7 @@ script:
             });
             if (taken) {
               luxwx_status::resolve("config_fetch_failed");
+              luxwx_status::resolve("settings_save_failed");  // the panel shows what the server holds
             } else {
               id(log_error).execute("config_fetch_failed", "unreadable answer");
             }

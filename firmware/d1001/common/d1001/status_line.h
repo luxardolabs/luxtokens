@@ -6,9 +6,10 @@
 // page's header), and the error-history popup lists the last
 // HISTORY_MAX entries.
 //
-// A line is one of two kinds:
+// A line is one of three kinds:
 //   "Retrying: <cause>"      amber: the firmware retries on its own
 //   "Needs action: <cause>"  red: it will not recover by retrying
+//   "Not saved: <cause>"     a change made on the display, sent once: the owner makes it again
 // A step that later succeeds calls resolve(code), which clears the line
 // when it is still showing that step's error. History is kept.
 //
@@ -27,9 +28,10 @@ static const size_t HISTORY_MAX = 10;
 inline std::string step_name(const std::string &code) {
   if (code == "register_failed") return "registration";
   if (code == "config_fetch_failed") return "settings";
-  if (code == "settings_save_failed") return "saving settings";
+  if (code == "settings_save_failed") return "settings";
   if (code == "usage_fetch_failed") return "usage";
   if (code == "device_disabled") return "disabled";
+  if (code == "no_server") return "no server";
   if (code.compare(0, 4, "ota_") == 0 || code == "firmware_download_failed")
     return "update";
   return code;
@@ -51,11 +53,14 @@ inline std::string reason(const std::string &code, const std::string &detail) {
 }
 
 // True when retrying cannot fix it: the server refused the request (4xx),
-// the device must be plugged in before it updates, or the offered update was rolled back and only
-// another build is taken. A 408 (timed out) and
+// the device must be plugged in before it updates, the offered update was rolled back and only
+// another build is taken, its link is not on this display's server, the WiFi radio's firmware was not
+// written (tried once a start), or there is no server to ask. A 408 (timed out) and
 // a 429 (rate limited, docs/API.md) pass on the next cycle, so they retry.
 inline bool needs_action(const std::string &code, const std::string &detail) {
-  if (code == "ota_low_battery" || code == "ota_rolled_back" || code == "device_disabled") return true;
+  if (code == "ota_low_battery" || code == "ota_rolled_back" || code == "ota_refused" || code == "ota_radio_failed" ||
+      code == "device_disabled" || code == "no_server")
+    return true;
   int status = http_status(detail);
   if (status == 408 || status == 429) return false;
   return status >= 400 && status < 500;
@@ -67,9 +72,13 @@ inline std::string cause(const std::string &code, const std::string &detail) {
   return why.empty() ? step : step + " (" + why + ")";
 }
 
+inline std::string lead(const std::string &code, const std::string &detail) {
+  if (code == "settings_save_failed") return "Not saved: ";
+  return needs_action(code, detail) ? "Needs action: " : "Retrying: ";
+}
+
 inline std::string line(const std::string &code, const std::string &detail) {
-  return (needs_action(code, detail) ? "Needs action: " : "Retrying: ") +
-         cause(code, detail);
+  return lead(code, detail) + cause(code, detail);
 }
 
 // The line as the footer's pill shows it: at most 396 px of its font (web_top.yaml), so what matters
@@ -84,18 +93,16 @@ inline std::string pill(const std::string &code, const std::string &detail) {
   if (code == "ota_md5_mismatch") return "Retrying: update (corrupt)";
   if (code == "ota_low_battery") return "Needs action: plug in to update";
   if (code == "ota_rolled_back") return "Needs action: update failed";
-  if (code == "ota_refused") return "Retrying: update (refused)";
-  if (code == "ota_radio_failed") return "Retrying: WiFi radio update";
+  if (code == "ota_refused") return "Needs action: update address";
+  if (code == "ota_radio_failed") return "Needs action: restart for WiFi";
   if (code == "device_disabled" || code == "no_server") return line(code, detail);
   std::string why = reason(code, detail);
   if (why == "no connection" || why == "DNS lookup failed") why = "offline";
   else if (why == "unreadable answer") why = "bad answer";
-  const bool action = needs_action(code, detail);
-  if (action && http_status(why) > 0) why = why.substr(5);  // "404"
-  const std::string step = code == "register_failed"        ? "sign-up"
-                           : code == "settings_save_failed" ? "saving"
-                                                            : step_name(code);
-  return (action ? "Needs action: " : "Retrying: ") + step + (why.empty() ? "" : " (" + why + ")");
+  else if (why == "reads queued past the limit") why = "busy";
+  if (needs_action(code, detail) && http_status(why) > 0) why = why.substr(5);  // "404"
+  const std::string step = code == "register_failed" ? "sign-up" : step_name(code);
+  return lead(code, detail) + step + (why.empty() ? "" : " (" + why + ")");
 }
 
 struct State {

@@ -40,14 +40,30 @@ static void body(const char *name, const std::string &text, bool config) {
   res.status = 200;
   if (text.size() <= 8192) res.body = text;  // usage_worker.h: past the limit, the status alone
   on_answer(res);
-  std::string want = config ? "" : "Retrying: settings (unreadable answer)";
+  std::string want = config ? "" : "Retrying: settings (bad answer)";
   if (cycle_config_ok != config || luxwx_status::state().text != want) {
     std::printf("FAIL %s: taken %d, footer '%s'\n", name, cycle_config_ok, luxwx_status::state().text.c_str());
     failures++;
   }
 }
 
+// A change the panel could not save is told until the settings are read again, whatever that read says of it.
+static void unsaved() {
+  luxwx_status::state() = {};
+  luxwx_status::record("settings_save_failed", "connection error", "");
+  const std::string before = luxwx_status::state().text;
+  luxtokens_net::UsageResult res;
+  res.status = 200;
+  res.body = R"({"data":{"status":"active"}})";
+  on_answer(res);
+  if (before != "Not saved: settings (offline)" || !luxwx_status::state().text.empty()) {
+    std::printf("FAIL a failed save: '%s', after the next settings read '%s'\n", before.c_str(), luxwx_status::state().text.c_str());
+    failures++;
+  }
+}
+
 int main() {
+  unsaved();
   body("a config", R"({"data":{"status":"active"}})", true);
   body("an error page", "<html>upgrading</html>", false);
   body("no body", "", false);
