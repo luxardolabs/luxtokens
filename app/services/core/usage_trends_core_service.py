@@ -2,6 +2,7 @@
 values. It reads the history as one page view does, and computes the bars, the average and the
 calendar with the page's own rules (trends_core_service)."""
 
+import itertools
 from collections.abc import Mapping
 from datetime import date, datetime
 
@@ -193,6 +194,20 @@ BARS_SENT = 400
 CALENDAR_DAYS_SENT = 420
 
 
+def _offered(
+    found: Mapping[HistoryDimension, list[str]],
+    filters: Mapping[HistoryDimension, tuple[str, ...]],
+) -> dict[HistoryDimension, list[str]]:
+    """The filter values a display can send back: one too long to answer whole is left out, and
+    with it a dimension that then has nothing to choose between."""
+    out: dict[HistoryDimension, list[str]] = {}
+    for dimension, values in found.items():
+        whole = [v for v in values if shown_name(v) == v]
+        if len(whole) >= 2 or (whole and filters.get(dimension)):
+            out[dimension] = whole
+    return out
+
+
 def _answer(
     choice: HistoryChoice,
     today: date,
@@ -211,9 +226,8 @@ def _answer(
     named = dict.fromkeys(
         [*(s.key for s in series), *(k for b in grouped for k in b.values)]
     )
-    keys = {
-        key: key if shown_name(key) == key else f"…{i}" for i, key in enumerate(named)
-    }
+    spare = (key for n in itertools.count() if (key := f"…{n}") not in named)
+    keys = {key: key if shown_name(key) == key else next(spare) for key in named}
     bars = []
     for bucket in grouped:
         total: float | None = 0.0
@@ -244,13 +258,9 @@ def _answer(
         stack=choice.stack,
         unit=USD if choice.measure is TrendMeasure.USD else COUNT,
         filters={d: list(v) for d, v in filters.items()},
-        # A display sends a value back as its filter, so one too long to answer whole is left out.
-        filter_values={
-            d: [v for v in found if shown_name(v) == v]
-            for d, found in history.filter_values(
-                facts, period, filters, HistoryDimension
-            ).items()
-        },
+        filter_values=_offered(
+            history.filter_values(facts, period, filters, HistoryDimension), filters
+        ),
         cards=_compared(facts, period, before, filters),
         pulse=[
             TrendPulse(

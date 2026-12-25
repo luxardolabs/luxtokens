@@ -217,7 +217,7 @@ WAITING_KEPT = 64
 STILL_ASKING = timedelta(minutes=2)
 # The displays one home may be setting up at once: an address holding fewer than this counts as
 # holding no more than one with a single display.
-HOME_DISPLAYS = 10
+HOME_DISPLAYS = 3
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 

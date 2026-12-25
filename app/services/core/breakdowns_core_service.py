@@ -389,9 +389,9 @@ class BreakdownsCoreService:
     def __init__(self) -> None:
         self._held: dict[tuple[date, date], tuple[datetime, list[RequestFact]]] = {}
         self._lock = asyncio.Lock()
-        # How many reads have failed, and the span the last one was for.
+        # How many reads have failed, and the last failure of each span, by its number.
         self._failures = 0
-        self._failed_key: tuple[date, date] | None = None
+        self._failed: dict[tuple[date, date], int] = {}
 
     async def requests(
         self, period: Period, now: datetime | None = None
@@ -413,7 +413,7 @@ class BreakdownsCoreService:
             held = self._held.get(key)
             if held is not None and now - held[0] < REQUESTS_TTL:
                 return held[1]
-            if self._failures != failures and self._failed_key == key:
+            if self._failed.get(key, 0) > failures:
                 return None if held is None else held[1]
             start = history.day_start(first)
             if first == history.first_day():
@@ -431,7 +431,10 @@ class BreakdownsCoreService:
                 )
             except STORE_ERRORS:
                 self._failures += 1
-                self._failed_key = key
+                self._failed.pop(key, None)
+                self._failed[key] = self._failures
+                while len(self._failed) > REQUESTS_HELD:
+                    del self._failed[next(iter(self._failed))]
                 return None if held is None else held[1]
             facts = [
                 f if f.day >= first else f.model_copy(update={"day": first})

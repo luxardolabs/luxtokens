@@ -552,6 +552,10 @@ _VERSIONS = itertools.count(1)
 _NEVER = datetime.min.replace(tzinfo=UTC)
 
 
+# The spans whose last failure is remembered, for the calls that waited meanwhile.
+FAILED_SPANS = 64
+
+
 class HistoryCoreService:
     """Holds every settled day read so far (each read again after RECENT_TTL or SETTLED_TTL),
     and the latest read of the days that have not settled. One read runs at a time; a caller that
@@ -564,9 +568,10 @@ class HistoryCoreService:
         self._settled_read_at: dict[date, datetime] = {}
         self._live: dict[date, list[DayFact]] = {}
         self._live_read_at = _NEVER
-        # How many reads have failed, the days the last one was for, and what it raised.
+        # How many reads have failed, the last failure of each span of days read, by its number,
+        # and what the latest one raised.
         self._failures = 0
-        self._failed_span = (date.max, date.min)
+        self._failed_spans: dict[tuple[date, date], int] = {}
         self._failed_with = ""
         self._lock = asyncio.Lock()
         self._hourly: dict[object, HourGrid] = {}
@@ -584,12 +589,11 @@ class HistoryCoreService:
         held_from: list[datetime] = []
         failures = self._failures
         async with self._lock:
-            share = self._failures != failures
             due = [d for d in wanted if settled(d, now) and self._settled_due(d, now)]
             for run_first, run_last in reversed(_runs(due, CHUNK_DAYS)):
                 run = _days(run_first, run_last)
                 try:
-                    read = await self._read_or_share(run_first, run_last, share)
+                    read = await self._read_or_share(run_first, run_last, failures)
                 except HistoryUnavailableError:
                     unread = [d for d in due if d <= run_last]
                     # A day that has just settled is still held from its live read: kept with
@@ -611,7 +615,7 @@ class HistoryCoreService:
             live = [d for d in wanted if not settled(d, now)]
             if live and self._live_due(live, now):
                 try:
-                    read = await self._read_or_share(live[0], live[-1], share)
+                    read = await self._read_or_share(live[0], live[-1], failures)
                 except HistoryUnavailableError:
                     if not all(d in self._live for d in live):
                         raise
@@ -644,18 +648,23 @@ class HistoryCoreService:
         return now - self._live_read_at >= LIVE_TTL
 
     async def _read_or_share(
-        self, first: date, last: date, share: bool
+        self, first: date, last: date, since: int
     ) -> dict[date, list[DayFact]]:
-        """The days' facts; with `share`, the last read's failure in place of a read of any
-        day it was for."""
-        failed_first, failed_last = self._failed_span
-        if share and first <= failed_last and failed_first <= last:
+        """The days' facts; or, in place of a read, the failure of one that failed after the
+        `since`-th and was for any of them."""
+        if any(
+            number > since and first <= failed_last and failed_first <= last
+            for (failed_first, failed_last), number in self._failed_spans.items()
+        ):
             raise HistoryUnavailableError(self._failed_with)
         try:
             return await self._read(first, last)
         except HistoryUnavailableError as e:
             self._failures += 1
-            self._failed_span = (first, last)
+            self._failed_spans.pop((first, last), None)
+            self._failed_spans[(first, last)] = self._failures
+            while len(self._failed_spans) > FAILED_SPANS:
+                del self._failed_spans[next(iter(self._failed_spans))]
             self._failed_with = str(e)
             raise
 
