@@ -161,7 +161,8 @@ async def test_the_guard_sees_a_dropped_chunk(
     assert await _refused(db) is None
     await db.execute(
         text(
-            "SELECT drop_chunks('claude_event', older_than => now() - INTERVAL '30 days')"
+            "SELECT drop_chunks('claude_event',"
+            " older_than => CAST('2026-11-01T00:00Z' AS timestamptz))"
         )
     )
     # The October chunk was dropped, as the retention job drops it.
