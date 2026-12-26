@@ -14,7 +14,7 @@ then:
           if (!res.ok()) {
             requests_read().stale = true;
             luxtokens_ui::read_times().fail("requests");
-            id(log_error).execute("usage_fetch_failed", res.failure);
+            id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("requests", res.failure, res));
             return;
           }
           const std::string &body = res.body;
@@ -26,7 +26,7 @@ then:
           if (!parsed) {
             requests_read().stale = true;
             luxtokens_ui::read_times().fail("requests");
-            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+            id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("requests", "unreadable answer", res));
             return;
           }
           RequestsRead &read = requests_read();

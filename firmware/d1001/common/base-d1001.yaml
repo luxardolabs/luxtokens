@@ -1868,7 +1868,7 @@ script:
           // On the usage task (usage_worker.h): the answer is handled here, on the loop, when it is in.
           luxtokens_net::usage_request("GET", url, api_key, "", 8192, [](const luxtokens_net::UsageResult &res) {
             if (!res.ok()) {
-              id(log_error).execute("config_fetch_failed", res.failure);
+              id(log_error).execute("config_fetch_failed", luxtokens_net::read_failure("settings", res.failure, res));
               ESP_LOGE("http", "Config: no answer (%s)", res.failure.c_str());
               return;
             }

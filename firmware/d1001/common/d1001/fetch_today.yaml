@@ -12,7 +12,7 @@ then:
           if (!res.ok()) {
             today_read().stale = true;
             luxtokens_ui::read_times().fail("today");
-            id(log_error).execute("usage_fetch_failed", res.failure);
+            id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("today", res.failure, res));
             return;
           }
           const std::string &body = res.body;
@@ -24,7 +24,7 @@ then:
           if (!parsed) {
             today_read().stale = true;
             luxtokens_ui::read_times().fail("today");
-            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+            id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("today", "unreadable answer", res));
             return;
           }
           today_read() = std::move(fresh);

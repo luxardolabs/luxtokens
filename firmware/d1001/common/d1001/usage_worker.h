@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <string>
@@ -23,8 +24,17 @@ struct UsageResult {
   int status = 0;
   std::string body;
   std::string failure;
+  uint32_t took_ms = 0;  // from the request's start to its answer's end, or to its failure
+  const char *connection = "no connection";  // usage_client.h connection; as here when none was tried
   bool ok() const { return failure.empty(); }
 };
+
+// A failed read as it is reported (log_error's detail): why, which read, how long it took and what
+// connection it went over, "connection error [month, 312 ms, new connection]". The screen says the
+// why alone (status_line.h said_why).
+inline std::string read_failure(const std::string &read, const std::string &why, const UsageResult &res) {
+  return why + " [" + read + ", " + std::to_string(res.took_ms) + " ms, " + res.connection + "]";
+}
 
 using UsageDone = std::function<void(const UsageResult &)>;
 
@@ -199,7 +209,10 @@ class UsageWorker {
 
   static UsageResult read(const UsageRequest &req) {
     UsageResult res;
+    const int64_t began = esp_timer_get_time();
     auto response = usage_client().request(req.method, req.url, req.key, req.body);
+    res.took_ms = (uint32_t) ((esp_timer_get_time() - began) / 1000);
+    res.connection = usage_client().connection;
     if (response == nullptr) {
       res.failure = luxwx_net::failure_detail(req.url);
       return res;
@@ -220,6 +233,7 @@ class UsageWorker {
       pos += (size_t) n;
     }
     response->end();
+    res.took_ms = (uint32_t) ((esp_timer_get_time() - began) / 1000);
     res.failure = req.only_200 ? usage_refusal(res.status, len, req.max_len, pos) : usage_shortfall(len, req.max_len, pos);
     if (!res.failure.empty()) res.body.clear();
     return res;

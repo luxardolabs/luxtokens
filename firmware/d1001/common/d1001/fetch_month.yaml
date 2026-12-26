@@ -7,17 +7,17 @@ then:
   - lambda: |-
       using namespace luxtokens_ui;
       std::string url = id(api_base) + "/api/v1/usage/trends?" + MONTH_QUERY;
-      auto failed = [](const std::string &why) {
+      auto failed = [](const luxtokens_net::UsageResult &res, const std::string &why) {
         month_read().stale = true;
         luxtokens_ui::read_times().fail("month");
-        id(log_error).execute("usage_fetch_failed", why);
+        id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("month", why, res));
       };
       // Thirty days of bars, each part named, with a year's calendar, is under 128 KB.
       luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 131072, [=](const luxtokens_net::UsageResult &res) {
         [&]() {
           using namespace luxtokens_ui;
           if (!res.ok()) {
-            failed(res.failure);
+            failed(res, res.failure);
             return;
           }
           const std::string &body = res.body;
@@ -27,7 +27,7 @@ then:
             return parse_month(env, fresh);
           });
           if (!parsed) {
-            failed("unreadable answer");
+            failed(res, "unreadable answer");
             return;
           }
           fresh.read_once = true;

@@ -57,6 +57,15 @@ int main() {
   expect(line("usage_fetch_failed", "connection error"), "Retrying: usage (no connection)",
          "connection line");
 
+  // What a failed read adds for the server stays off the screen, its pill, its history and its kind.
+  record("usage_fetch_failed", "connection error [month, 312 ms, held, then new connection]", "Dec 26 9:21 PM");
+  expect(state().text, "Retrying: usage (offline)", "a reported read's pill");
+  expect(state().history.front(), "Dec 26 9:21 PM  Retrying: usage (no connection)", "a reported read's history");
+  record("usage_fetch_failed", "HTTP 404 [trends, 40 ms, held connection]", "");
+  expect(state().text, "Needs action: usage (404)", "a refused read's pill");
+  expect(state().action, true, "a refused read needs action");
+  expect(said_why("moved to [Desk 2]"), "moved to [Desk 2]", "another message's brackets are its own");
+
   if (failures) {
     std::printf("test_status_line: %d failure(s)\n", failures);
     return 1;

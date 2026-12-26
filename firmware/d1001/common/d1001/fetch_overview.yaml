@@ -12,7 +12,7 @@ then:
           if (!res.ok()) {
             id(usage_stale) = true;
             luxtokens_ui::read_times().fail("overview");
-            id(log_error).execute("usage_fetch_failed", res.failure);
+            id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("overview", res.failure, res));
             return;
           }
           const std::string &body = res.body;
@@ -43,7 +43,7 @@ then:
           } else {
             id(usage_stale) = true;
             luxtokens_ui::read_times().fail("overview");
-            id(log_error).execute("usage_fetch_failed", "unreadable answer");
+            id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("overview", "unreadable answer", res));
           }
         }();
         if (id(active_screen) == 12) id(paint_header).execute();

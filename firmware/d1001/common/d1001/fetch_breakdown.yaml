@@ -12,16 +12,16 @@ then:
       using namespace luxtokens_ui;
       std::string by = breakdown_dim(dimension);
       std::string url = id(api_base) + "/api/v1/usage/breakdown?by=" + by;
-      auto failed = [=](const std::string &why) {
+      auto failed = [=](const luxtokens_net::UsageResult &res, const std::string &why) {
         read_times().fail(split_source(by));
         breakdown_failed(by);
-        id(log_error).execute("usage_fetch_failed", why);
+        id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure(split_source(by), why, res));
       };
       luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 32768, [=](const luxtokens_net::UsageResult &res) {
         [&]() {
           using namespace luxtokens_ui;
           if (!res.ok()) {
-            failed(res.failure);
+            failed(res, res.failure);
             return;
           }
           const std::string &body = res.body;
@@ -32,11 +32,11 @@ then:
             return parse_breakdown(env, fresh, answered_by);
           });
           if (!parsed) {
-            failed("unreadable answer");
+            failed(res, "unreadable answer");
             return;
           }
           if (!answered_by.empty() && answered_by != by) {
-            failed("answer for another split");
+            failed(res, "answer for another split");
             return;
           }
           breakdown_answered(by, fresh);

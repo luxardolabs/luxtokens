@@ -10,18 +10,18 @@ then:
       using namespace luxtokens_ui;
       std::string asked = host_span(hosts_read().asked_span);
       std::string url = id(api_base) + "/api/v1/usage/hosts?span=" + asked;
-      auto failed = [](const std::string &why) {
+      auto failed = [](const luxtokens_net::UsageResult &res, const std::string &why) {
         hosts_read().stale = true;
         hosts_read().loading = false;
         luxtokens_ui::read_times().fail("hosts");
-        id(log_error).execute("usage_fetch_failed", why);
+        id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("hosts", why, res));
       };
       // HOSTS_MAX hosts of six 6 h bands at 5-minute buckets are about 40 KB.
       luxtokens_net::usage_fetch(url, luxwx_nvs::read_string("api_key"), 131072, [=](const luxtokens_net::UsageResult &res) {
         [&]() {
           using namespace luxtokens_ui;
           if (!res.ok()) {
-            failed(res.failure);
+            failed(res, res.failure);
             return;
           }
           const std::string &body = res.body;
@@ -31,7 +31,7 @@ then:
             return parse_hosts(env, fresh);
           });
           if (!parsed) {
-            failed("unreadable answer");
+            failed(res, "unreadable answer");
             return;
           }
           HostsRead &read = hosts_read();

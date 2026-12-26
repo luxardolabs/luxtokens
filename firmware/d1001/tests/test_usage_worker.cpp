@@ -46,6 +46,13 @@ int main() {
   bad.failure = "dns error";
   EXPECT(!bad.ok(), "a result with a failure is none");
 
+  // A failure as it is reported: why, which read, how long, over what connection.
+  bad.took_ms = 312;
+  bad.connection = "new connection";
+  EXPECT(read_failure("month", bad.failure, bad) == "dns error [month, 312 ms, new connection]", "a failed read's report");
+  EXPECT(read_failure("month", "reads queued past the limit", UsageResult{}) ==
+             "reads queued past the limit [month, 0 ms, no connection]", "a read never made");
+
   // The queue: in order; a URL already waiting takes the newest callback, in its place.
   {
     UsageQueue q;

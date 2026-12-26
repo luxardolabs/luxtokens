@@ -61,7 +61,7 @@ static int serve(std::function<void(int)> each) {
 static int64_t ms() { return esp_timer_get_time() / 1000; }
 
 // A second read on a connection the server ended in `how` after the first, and the time it took.
-static bool second_read(const std::string &how, int64_t *took) {
+static bool second_read(const std::string &how, int64_t *took, std::string *over) {
   static std::atomic<int> connections;
   connections = 0;
   int port = serve([how](int c) {
@@ -87,20 +87,25 @@ static bool second_read(const std::string &how, int64_t *took) {
   std::string url = "http://127.0.0.1:" + std::to_string(port) + "/a";
   uint8_t b[8];
   auto one = client.request("GET", url, "k", "");
+  expect(std::string(client.connection) == "new connection", "the first read is over a new connection");
   one->read(b, 2);
   one->end();
   nap(200);
   int64_t t = ms();
   auto two = client.request("GET", url, "k", "");
   *took = ms() - t;
+  *over = client.connection;
   return two != nullptr && two->status_code == 200;
 }
 
 int main() {
   int64_t took = 0;
-  expect(second_read("closes", &took), "a held connection the server closed is reopened");
-  expect(second_read("resets", &took), "a held connection the server reset is reopened");
-  expect(!second_read("stalls", &took), "a held connection that stalls fails");
+  std::string over;
+  expect(second_read("closes", &took, &over), "a held connection the server closed is reopened");
+  expect(over == "held, then new connection", "... and says both: " + over);
+  expect(second_read("resets", &took, &over), "a held connection the server reset is reopened");
+  expect(!second_read("stalls", &took, &over), "a held connection that stalls fails");
+  expect(over == "held connection", "... and says it was held: " + over);
   expect(took < 2500, "... after one timeout, not two (" + std::to_string(took) + " ms)");
 
   int port = serve([](int c) {
@@ -141,6 +146,25 @@ int main() {
   run("/drip", false);
   run("/headers", false);
   run("/slow", true);
+
+  // A failed read says how long it took and over what connection, whether no connection answered, the
+  // answer stopped part way or nothing listens at all.
+  {
+    auto failed = [&](const std::string &url) {
+      UsageResult got;
+      bool done = false;
+      usage_fetch(url, "k", 4096, [&](const UsageResult &r) { got = r, done = true; });
+      for (int64_t t = ms(); !done && ms() - t < 6000;) usage_deliver(), nap(2);
+      return got;
+    };
+    UsageResult held = failed(base + "/stall");
+    expect(held.failure == "short answer" && std::string(held.connection) == "held connection" && held.took_ms >= 950 && held.took_ms < 3000,
+           "a stalled answer: " + read_failure("month", held.failure, held));
+    int gone = serve([](int) {});  // takes the connection and closes it unanswered
+    UsageResult fresh = failed("http://127.0.0.1:" + std::to_string(gone) + "/a");
+    expect(fresh.failure == "connection error" && std::string(fresh.connection) == "new connection" && fresh.took_ms < 900,
+           "a connection closed unanswered: " + read_failure("month", fresh.failure, fresh));
+  }
 
   // A server that is down behind its proxy: each 502 brings its page with its headers. A usage read
   // refuses it unread, a settings read takes it; neither reaches the answers after it, and the first

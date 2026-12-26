@@ -37,6 +37,14 @@ inline std::string step_name(const std::string &code) {
   return code;
 }
 
+// A detail's why, without what a failed read adds for the server (usage_worker.h read_failure):
+// "connection error [month, 312 ms, new connection]" is "connection error" on the screen.
+inline std::string said_why(const std::string &detail) {
+  static const std::string END = " connection]";
+  if (detail.size() < END.size() || detail.compare(detail.size() - END.size(), END.size(), END) != 0) return detail;
+  return detail.substr(0, detail.rfind(" ["));
+}
+
 // The HTTP status in a detail of the form "HTTP <n>", else 0.
 inline int http_status(const std::string &detail) {
   if (detail.compare(0, 5, "HTTP ") != 0) return 0;
@@ -120,8 +128,9 @@ inline State &state() {
 
 // Record an error. `when` is the local time it happened ("" when the clock
 // is not set yet).
-inline void record(const std::string &code, const std::string &detail,
+inline void record(const std::string &code, const std::string &reported,
                    const std::string &when) {
+  const std::string detail = said_why(reported);
   State &s = state();
   s.code = code;
   s.text = pill(code, detail);

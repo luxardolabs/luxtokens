@@ -50,6 +50,9 @@ class UsageResponse {
 class UsageClient {
  public:
   int timeout_ms = USAGE_TIMEOUT_MS;  // set before the first request
+  // What the last request went over, for its failure's report (usage_worker.h read_failure): a new
+  // connection, the one held open, or the held one and then a new one. The usage task's alone.
+  const char *connection = "no connection";
 
   // `method` (GET, POST or PATCH) `url` with the display's key (none when empty) and a JSON `body`
   // (none when empty), written after the headers: the response once its headers are in, or nullptr
@@ -58,6 +61,7 @@ class UsageClient {
                                          const std::string &body) {
     std::string origin = origin_of(url);
     if (client_ != nullptr && origin != origin_) drop();
+    connection = "no connection";
     if (client_ == nullptr && !open_client(url)) return nullptr;
     origin_ = origin;
     esp_http_client_set_url(client_, url.c_str());
@@ -78,6 +82,7 @@ class UsageClient {
     // again, so a read waits one timeout at most.
     for (int attempt = 0; attempt < 2; attempt++) {
       bool reused = connected_;
+      connection = attempt > 0 ? "held, then new connection" : reused ? "held connection" : "new connection";
       const int64_t began = esp_timer_get_time();
       publish(-1);
       // The client keeps the body bytes that came with an answer's headers until they are read, past

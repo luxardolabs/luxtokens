@@ -10,11 +10,11 @@ then:
       using namespace luxtokens_ui;
       std::string query = trends_query(trends_read());
       std::string url = id(api_base) + "/api/v1/usage/trends?" + query;
-      auto failed = [](const std::string &why) {
+      auto failed = [](const luxtokens_net::UsageResult &res, const std::string &why) {
         trends_read().stale = true;
         trends_read().loading = false;
         luxtokens_ui::read_times().fail("trends");
-        id(log_error).execute("usage_fetch_failed", why);
+        id(log_error).execute("usage_fetch_failed", luxtokens_net::read_failure("trends", why, res));
       };
       // Two years of daily bars in the server's most series, each part named, with the calendar, are
       // under 256 KB (tests/test_answers.cpp).
@@ -22,7 +22,7 @@ then:
         [&]() {
           using namespace luxtokens_ui;
           if (!res.ok()) {
-            failed(res.failure);
+            failed(res, res.failure);
             return;
           }
           const std::string &body = res.body;
@@ -32,7 +32,7 @@ then:
             return parse_trends(env, fresh);
           });
           if (!parsed) {
-            failed("unreadable answer");
+            failed(res, "unreadable answer");
             return;
           }
           TrendsRead &read = trends_read();
