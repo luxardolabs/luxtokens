@@ -1,4 +1,4 @@
-"""The device API, fourth audit: the waiting list against one machine with many addresses and
+"""The device API: the waiting list against one machine with many addresses and
 against a MAC registered before its display, a claim whose code moves as it is looked up, and what
 one display's key makes the store keep. Each case has its control."""
 

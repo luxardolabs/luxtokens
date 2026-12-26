@@ -200,6 +200,12 @@ Q_HOURLY_COST = StoreRead("hourly cost", _hourly_cost, history=True)
 HOURLY_REACH_DAYS = 90
 HOURLY_TTL = timedelta(minutes=5)
 HOURLY_HELD = 32
+# Why there is no hour grid, as the Trends page and the trends read say it.
+HOURS_UNREAD = "The hours could not be read from the usage database just now."
+HOURS_FOLDED = (
+    "The hours cannot show this filter: a day in the range had too many names to keep apart, "
+    f"and some it may choose are counted together as {REST_LABEL}."
+)
 
 # A token row's `type`, and the measure it adds to.
 TOKEN_FIELDS: Mapping[str, str] = {
@@ -262,6 +268,13 @@ def hours_overdue(grid: HourGrid, now: datetime) -> bool:
     """Whether the hour grid is due to be read again: one served when it is, is an earlier
     read's, because the new one failed."""
     return now - grid.read_at >= HOURLY_TTL
+
+
+def hours_reach(period: Period, now: datetime) -> Period:
+    """The days of `period` the hour grid reads: its last HOURLY_REACH_DAYS with data."""
+    last = min(period.last, today(now))
+    first = max(period.first, first_day(), last - timedelta(days=HOURLY_REACH_DAYS - 1))
+    return Period(first=first, last=last)
 
 
 def _days(first: date, last: date) -> list[date]:
@@ -431,6 +444,30 @@ def matching(facts: Iterable[DayFact], filters: Filters) -> list[DayFact]:
     """The facts whose tags match every filter (a filter is a set of accepted values)."""
     match = _matcher(filters)
     return [f for f in facts if all(f.tags[i] in ok for i, ok in match)]
+
+
+def hours_folded(facts: HistoryFacts, reach: Period, filters: Filters) -> bool:
+    """Whether spend the filters may choose is counted under REST_LABEL on a crowded day of
+    `reach`. The hour grid is read by the points' own names, so it would then not add up to the
+    facts' totals: a chosen REST_LABEL matches no point, and a chosen name the day does not keep
+    is found by the grid alone."""
+    chosen = _matcher(filters)
+    for day, names in facts.names.items():
+        if not reach.first <= day <= reach.last:
+            continue
+        # The filters that choose a value the day does not keep apart.
+        loose = {i for i, ok in chosen if REST_LABEL in ok or not ok <= names[i]}
+        if loose and any(
+            fact.measures.usd != 0
+            and any(fact.tags[i] == REST_LABEL for i in loose)
+            and all(
+                fact.tags[i] in ok or (i in loose and fact.tags[i] == REST_LABEL)
+                for i, ok in chosen
+            )
+            for fact in facts.days.get(day, [])
+        ):
+            return True
+    return False
 
 
 def _in_period(facts: HistoryFacts, period: Period) -> list[DayFact]:
@@ -623,9 +660,10 @@ def rollup_start(first: date) -> datetime:
 
 
 def keep_params(names: Names) -> dict[str, object]:
-    """A crowded day's kept values as a read's parameters."""
+    """A crowded day's kept values as a read's parameters. NONE_LABEL is one of them: a missing
+    tag stays missing without it, and a tag can hold that very text."""
     return {
-        f"{KEEP}{d.value}": TagIs(TAGS[d], tuple(sorted(kept - {NONE_LABEL})))
+        f"{KEEP}{d.value}": TagIs(TAGS[d], tuple(sorted(kept)))
         for d, kept in zip(_DIMENSIONS, names, strict=True)
     }
 
@@ -711,8 +749,9 @@ class DayNames:
 class HistoryCoreService:
     """Holds the latest read of every day read so far: a settled one is read again after
     RECENT_TTL or SETTLED_TTL, one that has not settled after LIVE_TTL. One read runs at a time; a
-    caller that needs a span another call is reading waits for it, and shares its failure where it
-    needs one of the days that failed. A call whose read failed starts no other: while the store
+    caller none of whose days is due is answered from what is held, whatever is being read; one
+    that needs a span another call is reading waits for it, and shares its failure where it needs
+    one of the days that failed. A call whose read failed starts no other: while the store
     hangs, each would otherwise add a read's whole timeout to the wait."""
 
     def __init__(self) -> None:
@@ -741,6 +780,10 @@ class HistoryCoreService:
         first = max(period.first, first_day())
         last = min(period.last, today(now))
         wanted = _days(first, last) if first <= last else []
+        # No read to wait for. A read puts its days in place with no await between them, so what
+        # is held is whole at any moment another call runs.
+        if not any(self._due(d, now) for d in wanted):
+            return self._as_held(wanted, now, [])
         held_from: list[datetime] = []
         failures = self._failures
         async with self._lock:
@@ -768,14 +811,19 @@ class HistoryCoreService:
                     self._read_at[day] = now
                     self._names.pop(day, None)
                 self._names.update(names)
-            days = {d: self._held[d] for d in wanted}
-            kept = {d: self._names[d] for d in wanted if d in self._names}
+            return self._as_held(wanted, now, held_from)
+
+    def _as_held(
+        self, wanted: list[date], now: datetime, held_from: list[datetime]
+    ) -> HistoryFacts:
+        """The wanted days as they are held; `held_from` is when those that could not be read
+        again were read."""
         return HistoryFacts(
-            days=days,
+            days={d: self._held[d] for d in wanted},
             read_at=min(held_from, default=now),
             stale=bool(held_from),
             version=self._version,
-            names=kept,
+            names={d: self._names[d] for d in wanted if d in self._names},
         )
 
     def _due(self, day: date, now: datetime) -> bool:
@@ -869,6 +917,20 @@ class HistoryCoreService:
         )
         return facts, [d for d, found in facts.items() if len(found) > DAY_FACTS_MAX]
 
+    async def hours_beside(
+        self, facts: HistoryFacts, period: Period, filters: Filters, now: datetime
+    ) -> tuple[HourGrid | None, str]:
+        """The hour grid to show beside `facts` (which cover the period), and "": or None and
+        why there is none (HOURS_UNREAD, HOURS_FOLDED)."""
+        reach = hours_reach(period, now)
+        # Off the event loop: a crowded range is hundreds of thousands of facts.
+        if await asyncio.to_thread(hours_folded, facts, reach, filters):
+            return None, HOURS_FOLDED
+        try:
+            return await self.hourly(period, filters, now, read=not facts.stale), ""
+        except HistoryUnavailableError:
+            return None, HOURS_UNREAD
+
     async def hourly(
         self,
         period: Period,
@@ -884,11 +946,8 @@ class HistoryCoreService:
         has just failed), the held grid however old (its read_at says when);
         HistoryUnavailableError when none is held."""
         now = now or utc_now()
-        last = min(period.last, today(now))
-        first = max(
-            period.first, first_day(), last - timedelta(days=HOURLY_REACH_DAYS - 1)
-        )
-        reach = Period(first=first, last=last)
+        reach = hours_reach(period, now)
+        first, last = reach.first, reach.last
         key = (
             first,
             last,

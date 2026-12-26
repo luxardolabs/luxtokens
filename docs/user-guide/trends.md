@@ -19,7 +19,7 @@ A menu offers the 12 biggest spenders of each kind.
 
 Two lines at the top compare **this week** with the same days of last week, and **this month** with the same days of last month, or with all of it on the month's last day.
 
-The cards under them cover your range, each against the period just before it. If your data does not cover all of that earlier period, there is nothing to compare, and the page says from which day the data starts. **Month on pace for** carries this month's spend so far to the month's end; if your data starts within the month, from that day.
+The cards under them cover your range, each against the period before: as many days just before your range. **This month** compares with the same days of last month, and **last month** with the whole month before it ([more](../reference/figures.md#days-weeks-and-months)). If your data does not cover all of that earlier period, there is nothing to compare, and the page says from which day the data starts. **Month on pace for** carries this month's spend so far to the month's end; if your data starts within the month, from that day.
 
 ## The chart
 
@@ -45,7 +45,7 @@ Choosing **tokens** adds the figures that show how well caching works for you:
 
 ## When
 
-Spend by hour of the week, so you can see when you work. It covers at most the last 90 days of your range.
+Spend by hour of the week, so you can see when you work. It covers at most the last 90 days of your range. It cannot show a filter on **(all others)**, the names a very full day counts together ([more](../reference/figures.md#days-weeks-and-months)), and says so.
 
 ## By day
 

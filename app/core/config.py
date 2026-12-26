@@ -117,7 +117,8 @@ class DatabaseSettings(BaseModel):
         value = url.get_secret_value()
         if value.count("@") > 1:
             raise ValueError(
-                "DATABASE__URL holds more than one @: write an @ in the password as %40"
+                "DATABASE__URL holds more than one @: only the one before the host is "
+                "written as @, any other (user name, password, options) as %40"
             )
         try:
             make_url(value)

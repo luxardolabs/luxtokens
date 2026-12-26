@@ -129,7 +129,14 @@ def _daily_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
 
 
 def _hook_repos_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
-    return usage_crud.hook_repo_sums(db, p.time("start"), p.time("stop"), max_ms=MAX_MS)
+    return usage_crud.hook_repo_sums(
+        db,
+        p.time("start"),
+        p.time("stop"),
+        settings.default_timezone,
+        max_ms=MAX_MS,
+        p90_ms=p.integer("p90_ms"),
+    )
 
 
 def _timings_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
@@ -139,7 +146,6 @@ def _timings_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
         p.time("stop"),
         max_ms=MAX_MS,
         slow_ms=p.integer("slow_ms"),
-        p90_ms=p.integer("p90_ms"),
         max_count=MAX_COUNT,
     )
 
@@ -207,8 +213,8 @@ def timings(rows: list[Row]) -> Timings:
 
 
 def _limits() -> dict[str, int]:
-    """The run times, in ms, past which event_timings says when the last run was: a stall
-    (settings.thresholds.hook_run_s) and a slow run (hook_p90_s)."""
+    """The run times, in ms, past which a run is counted: a stall
+    (settings.thresholds.hook_run_s, event_timings) and a slow run (hook_p90_s, a hook's days)."""
     limits = settings.thresholds
     return {
         "slow_ms": round(limits.hook_run_s * 1000),
@@ -310,24 +316,45 @@ def _item(row: Row) -> str:
 
 
 def hook_repos(rows: list[Row]) -> dict[str, list[RepoTime]]:
-    """Per hook, the repos its time was spent in (Q_HOOK_REPOS' rows), the most first; a repo
-    whose runs took no time is left out."""
-    out: dict[str, list[RepoTime]] = {}
+    """Per hook, the repos its time was spent in (Q_HOOK_REPOS' rows, their days together), the
+    most first; a repo whose runs took no time is left out."""
+    spent: dict[str, dict[str, float]] = {}
     for r in rows:
         ms = _figure(r, "duration_ms_sum")
         if ms > 0:
-            out.setdefault(_item(r), []).append(
-                RepoTime(repo=_text(r, "repo"), total_ms=ms)
-            )
-    for spent in out.values():
-        spent.sort(key=lambda t: (-t.total_ms, t.repo))
+            repos = spent.setdefault(_item(r), {})
+            repo = _text(r, "repo")
+            repos[repo] = repos.get(repo, 0.0) + ms
+    return {
+        hook: sorted(
+            (RepoTime(repo=repo, total_ms=ms) for repo, ms in repos.items()),
+            key=lambda t: (-t.total_ms, t.repo),
+        )
+        for hook, repos in spent.items()
+    }
+
+
+def hook_slow_days(rows: list[Row]) -> dict[str, datetime]:
+    """Per hook, the midnight of the last day (Q_HOOK_REPOS' rows, their repos together) more than
+    1 in 10 of whose timed runs took over the slow p90 threshold: a day of a few slow runs among
+    many is none."""
+    days: dict[tuple[str, datetime], tuple[int, int]] = {}
+    for r in rows:
+        day = _time_or_none(r, "_time")
+        if day is not None:
+            n, past = days.get((_item(r), day), (0, 0))
+            days[(_item(r), day)] = n + _count(r, "n"), past + _count(r, "past")
+    out: dict[str, datetime] = {}
+    for (hook, day), (n, past) in days.items():
+        if 10 * past > n:
+            out[hook] = max(day, out.get(hook, day))
     return out
 
 
 def hooks(timed: Timings, repo_rows: list[Row]) -> list[HookLine]:
-    """Each hook event's figures, with the repos its time was spent in (`repo_rows`,
-    Q_HOOK_REPOS'), the most time first."""
-    repos = hook_repos(repo_rows)
+    """Each hook event's figures, with the repos its time was spent in and its last slow day
+    (`repo_rows`, Q_HOOK_REPOS'), the most time first."""
+    repos, slow_days = hook_repos(repo_rows), hook_slow_days(repo_rows)
     lines = [
         HookLine(
             hook=hook,
@@ -340,7 +367,7 @@ def hooks(timed: Timings, repo_rows: list[Row]) -> list[HookLine]:
             slow_runs=_count(r, "slow"),
             last_run=_time_or_none(r, "last"),
             last_slow=_time_or_none(r, "last_slow"),
-            last_past_p90=_time_or_none(r, "last_past_p90"),
+            slow_day=slow_days.get(hook),
             blocked=_count(r, "blocked"),
             errors=_count(r, "failures"),
             repos=repos.get(hook, []),
@@ -498,8 +525,8 @@ async def _measured(span: InsightRange, start: datetime, now: datetime) -> _Meas
         and (not is_today or today(held.read_at) == today(now))
     ):
         return held
-    bounds = {"start": start, "stop": now}
-    timed = timings(await store.query(Q_TIMINGS, {**bounds, **_limits()}))
+    bounds = {"start": start, "stop": now, **_limits()}
+    timed = timings(await store.query(Q_TIMINGS, bounds))
     found = _Measured(now, timed, await store.query(Q_HOOK_REPOS, bounds))
     _measured_held[span] = found
     return found
@@ -532,10 +559,10 @@ class InsightsCoreService:
         """Today's (the display zone's day) checks, one read shared by every caller at most every
         TODAY_TTL. While the store cannot be read, the day's last good ones (`checks_kept` tells
         them by their `read_at`); None when there are none."""
-        bounds = {"start": day_start(today(now)), "stop": now}
+        bounds = {"start": day_start(today(now)), "stop": now, **_limits()}
 
         async def read() -> TodayChecks:
-            timed = timings(await store.query(TODAY_TIMINGS, {**bounds, **_limits()}))
+            timed = timings(await store.query(TODAY_TIMINGS, bounds))
             error_rows = await store.query(TODAY_ERRORS, bounds)
             repo_rows = await store.query(TODAY_HOOK_REPOS, bounds)
             return TodayChecks(

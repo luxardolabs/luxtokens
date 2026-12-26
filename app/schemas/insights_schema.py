@@ -53,9 +53,9 @@ class RepoTime(BaseModel):
 class HookLine(BaseModel):
     """One hook event (PreToolUse, PostToolUse, …): how often it ran, the scripts it ran, the
     time they took (in all; a typical run, p50, and a slow one, p90; the slowest; how many ran
-    past the slow-run threshold), when the last run, the last slow one and the last past the slow
-    p90 threshold happened (None when there was none), how often they blocked or erred, and the
-    repos its time was spent in, the most first."""
+    past the slow-run threshold), when the last run and the last slow one happened, the midnight
+    of the last day whose own slow run was past the p90 threshold (None when there was none), how
+    often they blocked or erred, and the repos its time was spent in, the most first."""
 
     hook: str
     runs: int
@@ -67,7 +67,7 @@ class HookLine(BaseModel):
     slow_runs: int
     last_run: datetime | None
     last_slow: datetime | None
-    last_past_p90: datetime | None = None
+    slow_day: datetime | None = None
     blocked: int
     errors: int
     repos: list[RepoTime] = Field(default_factory=list)

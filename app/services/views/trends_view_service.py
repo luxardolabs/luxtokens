@@ -458,9 +458,10 @@ def _options(
     return ranges, measures, groups, stacks
 
 
-def _hours_note(grid: HourGrid | None) -> str:
+def _hours_note(grid: HourGrid | None, no_hours: str) -> str:
+    """What the hour map shows, or why there is none (`no_hours`)."""
     if grid is None:
-        return "The hours could not be read from the usage database just now."
+        return no_hours
     reach = f", last {HOURLY_REACH_DAYS} days" if grid.clipped else ""
     city = settings.default_timezone.rsplit("/", 1)[-1].replace("_", " ")
     return f"Spend by hour of the week, {city} time{reach}."
@@ -659,15 +660,12 @@ class TrendsViewService:
             facts = await history.history_core_service.facts(span, now)
         except HistoryUnavailableError as e:
             return TrendsUnavailable(reason=str(e))
-        try:
-            grid: HourGrid | None = await history.history_core_service.hourly(
-                period, filters, now, read=not facts.stale
-            )
-        except HistoryUnavailableError:
-            grid = None
+        grid, no_hours = await history.history_core_service.hours_beside(
+            facts, period, filters, now
+        )
         # Off the event loop: half a year of days takes seconds to add up.
         return await asyncio.to_thread(
-            _view, request, choice, period, previous, facts, grid, now
+            _view, request, choice, period, previous, facts, grid, no_hours, now
         )
 
 
@@ -678,6 +676,7 @@ def _view(
     previous: Period,
     facts: HistoryFacts,
     grid: HourGrid | None,
+    no_hours: str,
     now: datetime,
 ) -> TrendsView:
     """The page for `choice` from what was read."""
@@ -731,7 +730,7 @@ def _view(
         calendar_title=f"{MEASURE_LABELS[choice.measure]} by day",
         calendar=_calendar(request, choice, points),
         hours=ChartViewService.hour_grid(hour_values, USD),
-        hours_note=_hours_note(grid),
+        hours_note=_hours_note(grid, no_hours),
         hours_held_at=_hours_held_at(grid, now),
         tokens=(
             _tokens_view(

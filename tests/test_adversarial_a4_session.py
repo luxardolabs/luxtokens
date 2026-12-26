@@ -1,4 +1,4 @@
-"""Attacks on how the app wires the emitted session layer (the fourth audit, slice
+"""Attacks on how the app wires the emitted session layer (slice
 web/routers/session_router). Each test asserts the safe or documented behaviour, so a failure is a
 break; the tests named test_control_* pass."""
 
@@ -315,4 +315,4 @@ def test_a_long_line_is_masked_in_linear_time(unit: str) -> None:
     """The access log is written on the event loop, whatever a client asked for."""
     began = real_time.perf_counter()
     masked(unit * (64_000 // len(unit)))
-    assert real_time.perf_counter() - began < 5
+    assert real_time.perf_counter() - began < 0.25

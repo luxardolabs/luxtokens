@@ -806,6 +806,11 @@ class AdminViewService:
                 k: typed.get(k, "" if k in CHECKBOXES else values[k]) for k in values
             }
             drawn = {k: typed[k] for k in drawn if k in typed}
+        playlists = await self._playlist_options()
+        if values["playlist_id"] not in {p["value"] for p in playlists}:
+            # Deleted since the page was drawn: the picker shows, and keeps, the stored one.
+            kept = str(stored.playlist_id) if stored.playlist_id else ""
+            values["playlist_id"] = drawn[f"{DRAWN}playlist_id"] = kept
         return {
             **self._links(request),
             **self._device_urls(request, detail.id),
@@ -814,7 +819,7 @@ class AdminViewService:
             "subtitle": _subtitle(stored.name, detail.hardware_model.value),
             "values": values,
             "drawn": drawn,
-            "playlist_options": await self._playlist_options(),
+            "playlist_options": playlists,
             "playlists_url": str(request.app.url_path_for("admin.playlists")),
             "pack_options": [{"value": p, "label": p.title()} for p in theme_packs()],
             "scheme_options": [
@@ -884,7 +889,8 @@ class AdminViewService:
                 ),
                 theme=Theme(
                     pack=form.get("theme_pack", ""),
-                    scheme=ThemeScheme(form.get("theme_scheme", "")),
+                    # Not carried, the stored one is kept (_unchanged).
+                    scheme=ThemeScheme(form.get("theme_scheme", ThemeScheme.DARK)),
                 ),
                 auto_update=bool(form.get("auto_update")),
                 time_format=TimeFormat(

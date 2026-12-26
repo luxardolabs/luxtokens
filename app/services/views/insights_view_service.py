@@ -195,9 +195,20 @@ def _with_named[LineT](rows: list[LineT], named: list[LineT]) -> list[LineT]:
 
 
 def _errors_named(errors: list[ErrorLine], alerts: list[Alert]) -> list[ErrorLine]:
-    """The last error each alert about errors counts: the one its time is of."""
+    """The last error each alert about errors counts, the one its time is of: one of the rate
+    limits and one of the others at most, however many share that instant."""
     lasts = {a.last for a in alerts if a.section == thresholds.ERRORS_SECTION}
-    return [e for e in errors if e.last in lasts]
+    limited = [e for e in errors if e.http_status == thresholds.RATE_LIMITED]
+    others = [e for e in errors if e.http_status != thresholds.RATE_LIMITED]
+    newest = [max(kind, key=lambda e: e.last) for kind in (limited, others) if kind]
+    return [e for e in newest if e.last in lasts]
+
+
+def _mcp_named(tries: list[Tally]) -> list[Tally]:
+    """The kind of connection that failed most, when the MCP alert says to look for it."""
+    if not thresholds.mcp_hot(tries):
+        return []
+    return [max(tries, key=lambda t: t.failures)]
 
 
 def view(request: Request, found: Insights) -> InsightsView:
@@ -238,7 +249,10 @@ def view(request: Request, found: Insights) -> InsightsView:
         subagents=found.subagents[:SHOWN],
         compaction_kinds=_relabel(found.compaction_kinds[:SHOWN], trigger_label),
         permissions=_relabel(found.permissions[:SHOWN], decision_label),
-        mcp=_relabel(found.mcp[:SHOWN], lambda t: TRANSPORT_LABELS.get(t, _words(t))),
+        mcp=_relabel(
+            _with_named(found.mcp, _mcp_named(found.mcp)),
+            lambda t: TRANSPORT_LABELS.get(t, _words(t)),
+        ),
         skills=found.skills[:SHOWN],
         commands=found.commands[:SHOWN],
         errors=[

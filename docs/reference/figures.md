@@ -19,11 +19,13 @@ On a subscription, it is what the same usage would have cost through the API, no
 
 ## Days, weeks and months
 
-A day runs from midnight to midnight in `DEFAULT_TIMEZONE`. Weeks start on Monday. "The period before" is the same length just before, except that a month is compared with the month before it, and a part month with the same days of the month before (all of it on the month's last day). Which rule applies depends on the range you chose, not on the day: the last 7 days are always compared with the 7 before them. Dates you pick yourself are compared as a month when they are one, or start on its first day.
+A day runs from midnight to midnight in `DEFAULT_TIMEZONE`. Weeks start on Monday. "The period before" is the same length just before, except that a month is compared with the month before it, and a part month with the same days of the month before (all of it on the month's last day). Which rule applies depends on the range you chose, not on the day: the last 7 days are always compared with the 7 before them. Dates you pick yourself are compared as a month when they are one, or start on its first day; a single day is always compared with the day before it.
 
 A change in percent is left out when the earlier figure is zero or below, as what caching saved can be.
 
-A day with more than 5,000 combinations of repo, host, model and the other labels keeps the 1,000 most telling names of each kind, or fewer, and counts the others together as **(all others)**. Its totals stay exact.
+A day with more than 5,000 combinations of repo, host, model and the other labels keeps the 1,000 most telling names of each kind, or fewer, and counts the others together as **(all others)**. Its totals stay exact. The hours on Trends are not kept by those names, so they cannot show a filter that chooses **(all others)**, or a name that may be counted in it, and say so.
+
+Requests are counted by whole day; everything else up to the moment you look. So when a machine's clock runs fast, its newest requests can show a few minutes before the spend they belong to.
 
 ## Tokens
 

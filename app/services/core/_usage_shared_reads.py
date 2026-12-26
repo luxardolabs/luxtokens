@@ -87,11 +87,12 @@ class Kept[V](NamedTuple):
 
 
 class _Entry[V]:
-    """What a KeptRead holds for one key: its last good answer, its last read, and when that one
-    failed (loop time; None: it did not)."""
+    """What a KeptRead holds for one key: its last good answer, when that came in, its last read,
+    and when that one failed (loop times; `failed_at` None: it did not)."""
 
     def __init__(self) -> None:
         self.good: Kept[V] | None = None
+        self.good_at = 0.0
         self.task: asyncio.Task[None] | None = None
         self.failed_at: float | None = None
 
@@ -116,10 +117,15 @@ class KeptRead[K, V]:
             entry = _Entry()
             self._entries = {key: entry}
         good = entry.good
-        # A clock that stepped back (a negative age) counts as past its time.
-        if good is not None and timedelta(0) <= now - good.read_at < self._ttl:
-            return good
         loop = asyncio.get_running_loop()
+        if good is not None:
+            age = now - good.read_at
+            # An answer newer than `now` (another caller asked as of a later instant, or the clock
+            # stepped back) is served for `ttl` of real time.
+            if age < timedelta(0):
+                age = timedelta(seconds=loop.time() - entry.good_at)
+            if age < self._ttl:
+                return good
         task = entry.task
         if task is None or task.done() or task.get_loop() is not loop:
             failed_at = entry.failed_at
@@ -148,6 +154,7 @@ class KeptRead[K, V]:
             entry.failed_at = asyncio.get_running_loop().time()
             raise
         entry.good, entry.failed_at = Kept(now, value), None
+        entry.good_at = asyncio.get_running_loop().time()
 
     def _ended(self, task: asyncio.Task[None]) -> None:
         self._running.discard(task)

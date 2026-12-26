@@ -116,7 +116,7 @@ def test_a_start_that_fails_never_prints_the_database_password(
         pytest.param("u:p%40w@db:5432/n", None, id="control-encoded"),
         pytest.param("u:Qz7#kW?v9x@db:5432/n", None, id="hash-and-question"),
         pytest.param(
-            "u:Qz7@kWv9x@db:5432/n", "write an @ in the password as %40", id="at"
+            "u:Qz7@kWv9x@db:5432/n", "any other (user name, password, options) as %40", id="at"
         ),
         pytest.param("u:Qz7kWv9x@db:port/n", "is not a database URL", id="port"),
     ],

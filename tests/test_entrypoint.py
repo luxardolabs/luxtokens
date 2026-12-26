@@ -24,6 +24,8 @@ def test_main_sets_up_logging_then_runs_uvicorn_without_its_log_config(
         "service": "luxtokens",
         "version": entry.settings.build_version,
         "environment": entry.settings.environment,
+        # The setup token's line, a WARNING, is written at any LOG_LEVEL.
+        "levels": {"app.services.core.admin_bootstrap_core_service": "WARNING"},
         "redact": scrub,  # every line's email addresses masked
     }
     # The app object: one process, so uvicorn runs the app this module built (logging v16).

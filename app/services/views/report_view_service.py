@@ -11,7 +11,7 @@ from starlette.requests import Request
 from app.models.enum_model import Coverage, HistoryDimension, RangePreset
 from app.schemas.breakdowns_schema import ReportFigures
 from app.schemas.breakdowns_view_schema import ReportLine, ReportTop, ReportView
-from app.schemas.history_schema import HistoryChoice, Measures
+from app.schemas.history_schema import HistoryChoice, Measures, Period
 from app.schemas.trends_schema import (
     COUNT,
     PERCENT,
@@ -72,6 +72,18 @@ def _days_choice(first: date, last: date, **filters: tuple[str, ...]) -> History
         last=last,
         filters={HistoryDimension(d): v for d, v in filters.items()},
     )
+
+
+def _month_choice(
+    period: Period, today: date, **filters: tuple[str, ...]
+) -> HistoryChoice:
+    """The report's month on another history page. The month `today` is in is that page's "this
+    month", which is compared as the report compares it from its first day on; days picked by
+    hand would set the 1st alone against the day before."""
+    choice = _days_choice(period.first, period.last, **filters)
+    if period.first == today.replace(day=1):
+        return choice._replace(range=RangePreset.MTD, first=None, last=None)
+    return choice
 
 
 def _per_session(m: Measures) -> float | None:
@@ -144,8 +156,7 @@ def _share(usd: float | None, whole: float | None) -> float | None:
     return None if usd is None or not whole else usd / whole * 100
 
 
-def _tops(request: Request, r: ReportFigures) -> list[ReportTop]:
-    p = r.period
+def _tops(request: Request, r: ReportFigures, today: date) -> list[ReportTop]:
     return [
         ReportTop(
             title=TOP_TITLES[dimension],
@@ -155,8 +166,8 @@ def _tops(request: Request, r: ReportFigures) -> list[ReportTop]:
                     url=(
                         trends.page_url(
                             request,
-                            _days_choice(
-                                p.first, p.last, **{dimension.value: (line.value,)}
+                            _month_choice(
+                                r.period, today, **{dimension.value: (line.value,)}
                             ),
                         )
                         if history.filterable(line.value)
@@ -258,13 +269,9 @@ class ReportViewService:
             calendar=None,
             breakdowns_url=breakdowns_view.page_url(
                 request,
-                breakdowns_view.BreakdownChoice(
-                    history=_days_choice(period.first, period.last)
-                ),
+                breakdowns_view.BreakdownChoice(history=_month_choice(period, today)),
             ),
-            trends_url=trends.page_url(
-                request, _days_choice(period.first, period.last)
-            ),
+            trends_url=trends.page_url(request, _month_choice(period, today)),
             read_at=None,
             stale=False,
         )
@@ -282,7 +289,7 @@ class ReportViewService:
                 "before_data": False,
                 "compare_label": _compare_label(r),
                 "stats": _cards(r),
-                "tops": _tops(request, r),
+                "tops": _tops(request, r, today),
                 "busiest": _busiest(request, r),
                 "calendar": _calendar(request, r),
                 "read_at": r.read_at,

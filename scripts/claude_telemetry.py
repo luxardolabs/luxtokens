@@ -151,7 +151,7 @@ def dropin_settings(path: Path) -> list[tuple[Path, dict[str, object]]]:
         files = sorted(
             f
             for f in folder.iterdir()
-            if f.suffix == ".json" and not f.name.startswith(".")
+            if f.suffix == ".json" and not f.name.startswith(".") and f.is_file()
         )
     except FileNotFoundError:
         return []
@@ -220,6 +220,10 @@ def read_token(token_file: str | None) -> str:
     if token_file:
         try:
             token = Path(token_file).read_text(encoding="utf-8").strip()
+        except UnicodeDecodeError:  # its text quotes the file
+            raise SystemExit(
+                "the --token-file is not plain text (UTF-8): nothing changed"
+            ) from None
         except OSError as exc:
             # Not its name: a token given in place of a file would be shown.
             raise SystemExit(
@@ -259,6 +263,10 @@ def cmd_set(path: Path, token_file: str | None, endpoint: str) -> int:
     # Read before the token is asked for: a file it cannot use stops it here.
     held = read_settings(path)
     for dropin, settings in dropin_settings(path):
+        if not isinstance(settings.get("env") or {}, dict):
+            print(f"{dropin}: its env is not an object. Fix it by hand first")
+            print("Nothing changed")
+            return 1
         if keys := telemetry_keys(settings):
             print(f"{dropin} sets {', '.join(keys)}")
             print(

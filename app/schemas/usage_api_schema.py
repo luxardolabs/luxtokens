@@ -382,4 +382,6 @@ class UsageTrends(UsageRead):
     avg7: list[float | None]
     line_label: str
     hour_week: HourWeek | None
+    # Why `hour_week` is null (history_core_service.hours_beside); empty when it is not.
+    hour_week_note: str = ""
     calendar: TrendCalendar

@@ -9,6 +9,8 @@
 // (localStorage), like the host toggles, so it survives Today's 30 s panel swap and a reload.
 // Re-applied after each htmx swap; delegated from the document because htmx replaces the panel.
 const SNOOZE_KEY = "luxtokens.snoozed-alerts";
+// A mark's part that is a hook's slow run in seconds over one range ("Stop slow, today").
+const SECONDS_PART = / slow, \w+$/;
 
 function numbersOf(value) {
   const found = {};
@@ -111,7 +113,8 @@ document.addEventListener("click", (event) => {
     if (row) {
       const kept = snoozed[row.dataset.alertKey] || {};
       for (const [part, at] of Object.entries(markOf(row))) {
-        kept[part] = Math.max(at, kept[part] || 0);
+        // How slow it is now, or the latest time: a slower run than this one is news again.
+        kept[part] = SECONDS_PART.test(part) ? at : Math.max(at, kept[part] || 0);
       }
       snoozed[row.dataset.alertKey] = kept;
       writeSnoozed(snoozed);

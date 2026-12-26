@@ -13,7 +13,7 @@ that spells one; anything else (a word, a bool, an object) is absent, and the re
 default for it.
 """
 
-# file-size: one domain, the usage reads of the telemetry store; every cluster (sums, latest, timings, the rollup's days, a crowded day's names) is a read of the same two hypertables and their rollup for the usage pages, with no entity, lifecycle or actor of its own — 1567
+# file-size: one domain, the usage reads of the telemetry store; every cluster (sums, latest, timings, the rollup's days, a crowded day's names) is a read of the same two hypertables and their rollup for the usage pages, with no entity, lifecycle or actor of its own — 1586
 
 import math
 import re
@@ -780,15 +780,13 @@ async def event_timings(
     *,
     max_ms: float,
     slow_ms: float,
-    p90_ms: float,
     max_count: float,
 ) -> list[Row]:
     """Per timed or counted event (TIMED_EVENTS, COUNTED_EVENTS) and item ("" when absent), over
     the raw events of the range: how many (`n`), how many failed (`failures`, _FAILURES) and when
     the last failure happened, whether or not they took a time. Of those that reported a time:
-    its sum, p50, p90 and largest (ms), how many took over `slow_ms`, and when the last run, the
-    last over `slow_ms` and the last over `p90_ms` happened; for api_request also the time to
-    first token's p50 and p90. For a hook, the scripts it ran and how many blocked; for a
+    its sum, p50, p90 and largest (ms), how many took over `slow_ms`, and when the last run and the
+    last over `slow_ms` happened; for api_request also the time to first token's p50 and p90. For a hook, the scripts it ran and how many blocked; for a
     subagent, the mean of its runs' tokens, over the runs that reported them. A time outside
     [0, max_ms] or a count outside [0, max_count] is left out."""
     attrs = ClaudeEvent.attributes.expression
@@ -851,7 +849,6 @@ async def event_timings(
             *_percentiles(first_ok),
             func.max(inner.c.time).filter(sane),
             func.max(inner.c.time).filter(and_(sane, inner.c.took > _upto(slow_ms))),
-            func.max(inner.c.time).filter(and_(sane, inner.c.took > _upto(p90_ms))),
             func.max(inner.c.failed_at),
             func.sum(_within(inner.c.scripts, max_count)),
             func.sum(_within(inner.c.blocked, max_count)),
@@ -875,7 +872,6 @@ async def event_timings(
             "first_p90": _float(f90),
             "last": last,
             "last_slow": last_slow,
-            "last_past_p90": last_past_p90,
             "last_failed": last_failed,
             "hooks_run": _float(scripts),
             "blocked": _float(blocked),
@@ -895,7 +891,6 @@ async def event_timings(
             f90,
             last,
             last_slow,
-            last_past_p90,
             last_failed,
             scripts,
             blocked,
@@ -1315,11 +1310,19 @@ async def event_day_sums(
 
 
 async def hook_repo_sums(
-    db: AsyncSession, start: datetime, stop: datetime, *, max_ms: float
+    db: AsyncSession,
+    start: datetime,
+    stop: datetime,
+    zone: str,
+    *,
+    max_ms: float,
+    p90_ms: float,
 ) -> list[Row]:
-    """Per hook (`item`; "" when absent) and repo (`repo`; None when absent), the hook's runs in
-    the raw events of the range: their time summed (`duration_ms_sum`; a time outside [0, max_ms]
-    left out, as event_timings leaves it): which repos a hook's time is spent in."""
+    """Per hook (`item`; "" when absent), repo (`repo`; None when absent) and day of `zone`
+    (`_time`, its midnight), the hook's runs in the raw events of the range that reported a time
+    (one outside [0, max_ms] left out, as event_timings leaves it): how many (`n`), their time
+    summed (`duration_ms_sum`), and how many took over `p90_ms` (`past`). Which repos a hook's
+    time is spent in, and on which days it was slow."""
     attrs = ClaudeEvent.attributes.expression
     name_key, ms_key = TIMED_EVENTS[HOOK_DONE]
     inner = (
@@ -1327,6 +1330,9 @@ async def hook_repo_sums(
             _item(_text(attrs, name_key)),
             _event_tag(ClaudeEvent.repository).label("repo"),
             _number(attrs, ms_key).label("took"),
+            func.date_trunc(
+                "day", ClaudeEvent.time, zone, type_=DateTime(timezone=True)
+            ).label("day"),
         )
         .where(
             ClaudeEvent.name == HOOK_DONE,
@@ -1337,12 +1343,25 @@ async def hook_repo_sums(
         .offset(0)
         .subquery()
     )
+    took = _within(inner.c.took, max_ms)
     stmt = select(
-        inner.c.item, inner.c.repo, func.sum(_within(inner.c.took, max_ms))
-    ).group_by(inner.c.item, inner.c.repo)
+        inner.c.item,
+        inner.c.repo,
+        inner.c.day,
+        func.count(took),
+        func.sum(took),
+        func.count().filter(took > _upto(p90_ms)),
+    ).group_by(inner.c.item, inner.c.repo, inner.c.day)
     return [
-        {"item": item, "repo": repo, "duration_ms_sum": _float(ms)}
-        for item, repo, ms in (await db.execute(stmt)).all()
+        {
+            "item": item,
+            "repo": repo,
+            "_time": day,
+            "n": n,
+            "duration_ms_sum": _float(ms),
+            "past": past,
+        }
+        for item, repo, day, n, ms, past in (await db.execute(stmt)).all()
     ]
 
 

@@ -58,7 +58,7 @@ A new display, or one reflashed with a factory image (see below), shows a six-ch
 
 The device list then names it, and the display switches to the usage screens within 15 seconds (it asks every 15 seconds while it shows its code). "No display is showing that code" means a typo or a code that expired: a code lasts 24 hours after the display last asked for it.
 
-A display that was already claimed and registers again (after a factory flash) keeps its row: its new key waits until you claim the new code, and its name and pages stay as they were.
+A display that was already claimed and registers again (after a factory flash) keeps its row: its new key waits until you claim the new code, its pages stay as they were, and so does its name unless you change or clear it when you claim.
 
 ### Installing a display over USB (page)
 

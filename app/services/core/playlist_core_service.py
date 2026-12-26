@@ -27,7 +27,9 @@ class PlaylistInUseError(Exception):
     """A playlist a display shows is not deleted: the display would have nothing to show."""
 
 
-# What a page draws as nothing (Unicode's Default_Ignorable_Code_Point: joiners, variation
+# The joiner: between two symbols it makes them one emoji (👩‍💻); elsewhere it draws nothing.
+_JOINER = "\u200d"
+# What a page draws as nothing (Unicode's Default_Ignorable_Code_Point but the joiner: variation
 # selectors, bidi controls, tags), as ranges; and the letters and symbols it draws as a blank.
 _IGNORED = (
     (0x00AD, 0x00AD),
@@ -35,7 +37,8 @@ _IGNORED = (
     (0x061C, 0x061C),
     (0x17B4, 0x17B5),
     (0x180B, 0x180F),
-    (0x200B, 0x200F),
+    (0x200B, 0x200C),
+    (0x200E, 0x200F),
     (0x202A, 0x202E),
     (0x2060, 0x206F),
     (0xFE00, 0xFE0F),
@@ -51,10 +54,25 @@ _DRAWN: dict[int, str | None] = {
 }
 
 
+def _is_symbol(char: str) -> bool:
+    """Whether the character is a symbol an emoji sequence joins, or a skin tone ending one."""
+    return unicodedata.category(char) == "So" or "\U0001f3fb" <= char <= "\U0001f3ff"
+
+
 def _as_drawn(name: str) -> str:
     """A name as a page shows it, for telling two apart: without what draws nothing, each run of
     blanks one space (HTML collapses them), an accented letter one way however it is spelled."""
-    return " ".join(unicodedata.normalize("NFC", name.translate(_DRAWN)).split())
+    shown = name.translate(_DRAWN)
+    shown = "".join(
+        c
+        for i, c in enumerate(shown)
+        if c != _JOINER
+        or (
+            0 < i < len(shown) - 1
+            and all(map(_is_symbol, (shown[i - 1], shown[i + 1])))
+        )
+    )
+    return " ".join(unicodedata.normalize("NFC", shown).split())
 
 
 def _checked_name(name: str) -> str:
@@ -74,7 +92,7 @@ def _checked_name(name: str) -> str:
 
 
 def _taken(name: str) -> ValueError:
-    return ValueError(f"a playlist is already named {name!r}")
+    return ValueError(f"a playlist is already named '{name}'")
 
 
 def _store(playlist: DevicePlaylist, wanted: PlaylistSettings, name: str) -> None:
@@ -105,7 +123,7 @@ class PlaylistCoreService:
         for held in await playlist_crud.names(self.db):
             if held != name and _as_drawn(held) == drawn:
                 raise ValueError(
-                    f"a playlist is already named {held!r}, which reads the same"
+                    f"a playlist is already named '{held}', which reads the same"
                 )
 
     async def list_playlists(self) -> list[PlaylistSummary]:

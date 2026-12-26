@@ -3410,6 +3410,11 @@
               }
             ]
           },
+          "hour_week_note": {
+            "default": "",
+            "title": "Hour Week Note",
+            "type": "string"
+          },
           "line_label": {
             "title": "Line Label",
             "type": "string"
@@ -3793,6 +3798,36 @@
       }
     },
     "/admin/devices/claim/verify": {
+      "get": {
+        "description": "The check form's address opened as a page (where signing in leads back to, when the session\nended before the form was sent): the claim page, with no code. Above the page with the code in\nits path, which would read \"verify\" as one.",
+        "operationId": "admin_devices_claim_verify_page_admin_devices_claim_verify_get",
+        "responses": {
+          "303": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Admin.Devices.Claim Verify Page"
+      },
       "post": {
         "description": "Step 2: the display holding the code, and its name, to confirm. Each check of a code\ncounts against one limit shared with the claim.",
         "operationId": "admin_devices_claim_verify_admin_devices_claim_verify_post",
@@ -4381,8 +4416,6 @@
             "name": "version",
             "required": true,
             "schema": {
-              "maxLength": 50,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
               "title": "Version",
               "type": "string"
             }
@@ -4434,8 +4467,6 @@
             "name": "version",
             "required": true,
             "schema": {
-              "maxLength": 50,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
               "title": "Version",
               "type": "string"
             }

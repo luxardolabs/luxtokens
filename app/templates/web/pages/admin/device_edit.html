@@ -8,7 +8,6 @@
 {% from "macros/themes.html" import theme_picker %}
 {% from "macros/ui.html" import page_header %}
 {% block title %}Edit {{ title }}{% endblock %}
-{% block scripts %}<script src="/static/js/fresh-on-return.js?v={{ static_version }}" defer></script>{% endblock %}
 {% block content %}
 <div class="page gap-4">
 
@@ -18,7 +17,9 @@
 
 {% for e in errors %}<p role="alert" class="notice warn">{{ e }}</p>{% endfor %}
 
-<form method="post" action="{{ save_url }}" class="flex flex-col gap-4">
+{# autocomplete="off": gone back to, the page is fetched again, and a browser would put what was
+   typed before into its fields, beside hidden ones that say what is stored now. #}
+<form method="post" action="{{ save_url }}" class="flex flex-col gap-4" autocomplete="off">
     {# What the page shows of each setting: a save writes only those changed here, so it undoes
        nothing another tab or the display saved since. #}
     {% for name, value in drawn.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">

@@ -1,4 +1,4 @@
-"""Attacks on how this app wires the first-admin setup (fourth audit): what the documented settings
+"""Attacks on how this app wires the first-admin setup: what the documented settings
 do to the one-time token's line, what is reachable with no account, a race for the first account, a
 database emptied under a running app, and what the docs promise about INITIAL_ADMIN_*."""
 

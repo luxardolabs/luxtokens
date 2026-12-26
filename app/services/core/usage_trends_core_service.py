@@ -34,7 +34,6 @@ from app.schemas.usage_api_schema import (
 from app.services.core import history_core_service as history
 from app.services.core import token_figures_core_service as token_figures
 from app.services.core._usage_shared_reads import SharedRead
-from app.services.core.history_core_service import HistoryUnavailableError
 from app.services.core.trends_core_service import (
     AVERAGE_DAYS,
     add,
@@ -145,12 +144,9 @@ class UsageTrendsCoreService:
         filters = dict(choice.filters)
         month = Period(first=today.replace(day=1), last=today)
         facts = await history.history_core_service.facts(span, now)
-        try:
-            grid = await history.history_core_service.hourly(
-                period, filters, now, read=not facts.stale
-            )
-        except HistoryUnavailableError:
-            grid = None
+        grid, no_hours = await history.history_core_service.hours_beside(
+            facts, period, filters, now
+        )
         key = (
             choice.range,
             choice.first,
@@ -162,7 +158,7 @@ class UsageTrendsCoreService:
             today,
             facts.version,
             facts.stale,
-            None if grid is None else grid.read_at,
+            no_hours if grid is None else grid.read_at,
         )
         held = _HELD.get(key) if facts.version else None
         if held is None:
@@ -183,6 +179,7 @@ class UsageTrendsCoreService:
         old_hours = grid is not None and history.hours_overdue(grid, now)
         return answer.model_copy(
             update={
+                "hour_week_note": no_hours,
                 "stale": facts.stale or old_hours,
                 "read_at": (
                     min(facts.read_at, grid.read_at)

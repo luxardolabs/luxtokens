@@ -150,23 +150,6 @@ async def test_a_form_without_what_it_was_drawn_with_writes_every_field(
     assert (await _drawn(admin, device_id))[f"drawn_{field}"] == OTHER_VALUES[field]
 
 
-async def test_the_edit_page_gone_back_to_is_read_again(
-    admin: httpx.AsyncClient, db: AsyncSession
-) -> None:
-    """80 is changed to 55 and saved; the page the browser kept still holds "drawn at 80", so 80
-    put back on it would read as unchanged. The page reloads when it is shown from that cache."""
-    device_id, _ = await display(admin, db)
-    page = (await admin.get(f"/admin/devices/{device_id}/edit")).text
-    src = re.search(r'src="(/static/js/fresh-on-return\.js)', page)
-    assert src
-    script = (await admin.get(src.group(1))).text
-    assert re.search(
-        r'addEventListener\("pageshow",.*event\.persisted\).*location\.reload\(\)',
-        script,
-        re.S,
-    )
-
-
 # ---- names a page draws alike ----------------------------------------------------------------
 
 

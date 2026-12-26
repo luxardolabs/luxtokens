@@ -7,7 +7,7 @@ converted to UTC instants, and never start before DATA_FLOOR: points before it a
 untagged test data.
 """
 
-# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own; what the day read keeps when a query fails, and when it is made again, follow from the base read beside it, and readiness is a question about the same board — 1883
+# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own; what the day read keeps when a query fails (each query's rows with their own read time), and when it is made again, follow from the base read beside it, and readiness is a question about the same board: how long its cycle may take after its last read, a viewer's return or midnight — 1896
 
 import asyncio
 import contextlib
@@ -59,7 +59,7 @@ from app.schemas.usage_schema import (
     ToolRow,
     UsageSnapshot,
 )
-from app.services.core._usage_shared_reads import SharedRead
+from app.services.core._usage_shared_reads import Kept, SharedRead
 from app.services.core.usage_order_core_service import merged_label
 from app.services.core.usage_store_core_service import (
     STORE_ERRORS,
@@ -307,7 +307,7 @@ Q_HOST_NOW = (
 # itself InfluxDB (its /ping sends X-Influxdb-Version; the host charts read it) and the last
 # cycle read the base and the
 # REPO / 6 h view, however long ago while nobody views it (an idle page reads nothing, and stays
-# ready); viewed in the last VIEWED_WITHIN_S, the board must be current too. Today's
+# ready); viewed in the last VIEWED_WITHIN_S, the board must be read in time too (_in_time). Today's
 # event figures (cache, latency, tools, hooks) are not part of it: they degrade on their own.
 READY_BREAKDOWN = BreakdownDimension.REPO
 BOARD_MAX_S = 120.0
@@ -482,8 +482,9 @@ class UsageCoreService:
         self._ended: asyncio.Condition | None = None
         self._closed = False
         self._readiness: SharedRead[str, bool] = SharedRead(READY_TTL_S)
-        # When a viewer last asked (loop time).
+        # When a viewer last asked, and last came back after a quiet spell (loop times).
         self._viewed: float | None = None
+        self._back_at = -math.inf
 
     async def snapshot(
         self,
@@ -821,6 +822,7 @@ class UsageCoreService:
         self._viewed = now
         if not quiet:
             return None
+        self._back_at = now
         target = self._begun + 1
         self._wake_loop()
         return target
@@ -840,8 +842,9 @@ class UsageCoreService:
     async def reachable(self) -> bool:
         """Whether the page serves live figures: what answers is InfluxDB, and the loop's last
         cycle read the base and the REPO / 6 h view (however long ago when nobody views it: an
-        idle page reads nothing; viewed lately, the board is current too). One answer is shared by every probe for READY_TTL_S. A probe is
-        answered from the board, so it stays inside the healthcheck's 2 s."""
+        idle page reads nothing; viewed lately, the board is read in time too: _in_time). One
+        answer is shared by every probe for READY_TTL_S. A probe is answered from the board, so
+        it stays inside the healthcheck's 2 s."""
         try:
             return await self._readiness.get("ready", self._probe)
         except _READ_ERRORS:
@@ -882,8 +885,15 @@ class UsageCoreService:
             is_influx is True
             and not self._board_stale
             and (READY_BREAKDOWN, HostSpan.H6) not in board.stale_views
-            and (self._is_current(board) or not self._viewed_lately())
+            and (not self._viewed_lately() or self._in_time(board))
         )
+
+    def _in_time(self, board: Board) -> bool:
+        """Under BOARD_MAX_S since the latest of the board's read, the viewer's return and
+        midnight: the cycle a return or a new day starts has that long to end."""
+        now = asyncio.get_running_loop().time()
+        midnight = now - (utc_now() - _chicago_today()).total_seconds()
+        return 0 <= now - max(board.began, self._back_at, midnight) < BOARD_MAX_S
 
     def _viewed_lately(self) -> bool:
         """A viewer asked in the last VIEWED_WITHIN_S, so the loop keeps the board warm."""
@@ -894,16 +904,18 @@ class UsageCoreService:
     async def _day_rows(self, day_start: datetime, now: datetime) -> DayRows:
         """Today's event rows (each query's None: unavailable), shared by every caller. Under
         DAY_TTL old, the last read is served. Older, a new read starts (or the one in flight is
-        joined) and the last read is still served meanwhile, its rows up to twice DAY_TTL old; a
-        caller waits only when nothing that recent is held for today, and then at most DAY_WAIT_S
-        (UNREAD after it, the read running on). A caller that goes away (a closed page) never
-        cancels the shared read, and a caller whose shared read was cancelled by someone else (a new day, shutdown) is not
-        cancelled with it: it gets what is held for its day, or UNREAD."""
+        joined) and the last read is still served meanwhile. No query's rows are served once
+        twice DAY_TTL old: a caller waits when any are, or when nothing is held for today, and
+        then at most DAY_WAIT_S (what is recent after it, the read running on). A caller that
+        goes away (a closed page) never cancels the shared read, and a caller whose shared read
+        was cancelled by someone else (a new day, shutdown) is not cancelled with it: it gets what
+        is recent for its day."""
         held = self._day
         today = held is not None and held.day_start == day_start
+        recent = UNREAD if held is None or not today else _recent(held.rows, now)
         # A clock stepped back (a negative age) counts as expired, never as fresh.
         if held is not None and today and timedelta(0) <= now - held.read_at < DAY_TTL:
-            return held.rows
+            return recent
         current = self._day_read
         running = (
             current is not None
@@ -919,20 +931,19 @@ class UsageCoreService:
                 current[1].cancel()
             task = asyncio.create_task(self._read_day(day_start, now))
             self._day_read = (day_start, task)
-        if held is not None and today:
-            age = now - (held.rows.read_at or held.read_at)
-            if abs(age) < 2 * DAY_TTL:
-                return held.rows
+        young = held is not None and abs(now - held.read_at) < 2 * DAY_TTL
+        if held is not None and today and young and recent == held.rows:
+            return recent
         try:
             async with asyncio.timeout(DAY_WAIT_S):
                 return await asyncio.shield(task)
         except TimeoutError:
-            return UNREAD  # the shared read runs on; a later refresh shows its figures
+            return recent  # the shared read runs on; a later refresh shows its figures
         except asyncio.CancelledError:
             me = asyncio.current_task()
             if me is not None and me.cancelling():
                 raise  # this caller itself is being cancelled
-            return UNREAD  # nothing recent is held for today (that case returned above)
+            return recent
 
     def open(self) -> None:
         """Start the shared reads (app startup; a lifespan that runs again reads again)."""
@@ -984,27 +995,31 @@ class UsageCoreService:
         gate = asyncio.Semaphore(DAY_PARALLEL)
         slices = day_slices(day_start, now)
         params = {"long_prompt": LONG_PROMPT}
+        held = self._day
+        same_day = held is not None and held.day_start == day_start
+        last = _recent(held.rows, now) if held is not None and same_day else UNREAD
         reads = [
-            asyncio.create_task(_read_slices(query, name, slices, params, gate))
-            for query, name in (
-                (Q_CACHE, "cache"),
-                (Q_TOOLS, "tools"),
-                (Q_HOOKS, "hooks"),
+            asyncio.create_task(
+                _read_slices(query, name, slices, params, gate, now, kept)
+            )
+            for query, name, kept in (
+                (Q_CACHE, "cache", last.requests),
+                (Q_TOOLS, "tools", last.tools),
+                (Q_HOOKS, "hooks", last.hooks),
             )
         ]
         try:
-            requests, tools, hooks = await asyncio.gather(*reads)
+            parts = await asyncio.gather(*reads)
         finally:
             # Stopped (close(), a new day), it ends only once each query has.
             for t in reads:
                 t.cancel()
             await asyncio.gather(*reads, return_exceptions=True)
-        rows = DayRows(requests=requests, tools=tools, hooks=hooks, read_at=now)
-        failed = requests is None or tools is None or hooks is None
+        rows = DayRows(*parts)
         held = self._day
-        if failed and held is not None and held.day_start == day_start:
-            rows = _with_last_good(rows, held.rows, now)
         if held is None or held.day_start <= day_start:
+            # A query that failed answers what was kept for it, or None for none.
+            failed = any(part is kept for part, kept in zip(rows, last, strict=True))
             self._day = DayFigures(
                 day_start=day_start, read_at=now, rows=rows, failed=failed
             )
@@ -1059,7 +1074,8 @@ class UsageCoreService:
             self._day = held._replace(read_at=now - DAY_TTL)
             return rows, await self._day_rows(today, now)
         if (
-            held.rows.requests == []
+            held.rows.requests is not None
+            and not held.rows.requests.value
             and self._day_reread != today
             and any(_when(r) >= today for r in rows[REQUESTS_AT])
         ):
@@ -1143,15 +1159,16 @@ class UsageCoreService:
         ) = rows
         cache = latency = None
         if day.requests is not None:
-            cache = [r for r in day.requests if r.get("result") != LATENCY_YIELD]
-            latency = [r for r in day.requests if r.get("result") == LATENCY_YIELD]
-        hooks = None if day.hooks is None else _hooks(day.hooks)
+            events = day.requests.value
+            cache = [r for r in events if r.get("result") != LATENCY_YIELD]
+            latency = [r for r in events if r.get("result") == LATENCY_YIELD]
+        hooks = None if day.hooks is None else _hooks(day.hooks.value)
         active = _active_sessions(
             session_cost,
             session_seen,
             _contexts(contexts, now - ACTIVE_WINDOW),
             hooks,
-            day.read_at,
+            None if day.hooks is None else day.hooks.read_at,
         )
         return UsageSnapshot(
             read_at=now,
@@ -1174,7 +1191,7 @@ class UsageCoreService:
             tokens=_tokens(tokens),
             cache=None if cache is None else _cache(cache),
             latency=None if latency is None else _latency(latency),
-            tools=None if day.tools is None else _tools(day.tools),
+            tools=None if day.tools is None else _tools(day.tools.value),
             hooks=hooks,
             activity=_activity(activity),
             code=_code(activity),
@@ -1275,16 +1292,19 @@ async def _read_slices(
     slices: list[tuple[datetime, datetime]],
     params: Mapping[str, object],
     gate: asyncio.Semaphore,
-) -> list[Row] | None:
-    """Every slice's rows of one query, or None (unavailable, logged) when any slice fails. Each
-    slice is its own task, so the first failure (which already decides "unavailable") stops the
-    rest instead of waiting for every remaining slice's query."""
+    now: datetime,
+    kept: Kept[list[Row]] | None,
+) -> Kept[list[Row]] | None:
+    """Every slice's rows of one query, read at `now`; when any slice fails (logged), `kept`
+    itself: what the query last read, None with nothing recent. Each slice is its own task, so
+    the first failure (which already decides that) stops the rest instead of waiting for every
+    remaining slice's query."""
     stopped = False
 
     async def read(start: datetime, stop: datetime) -> list[Row]:
         nonlocal stopped
         async with gate:
-            if stopped:  # a slice already failed: the answer is "unavailable"
+            if stopped:  # a slice already failed: the answer is `kept`
                 return []
             try:
                 return await store.query(
@@ -1307,17 +1327,18 @@ async def _read_slices(
         None,
     )
     if failed is None:
-        return [r for t in reads for r in t.result()]
+        return Kept(now, [r for t in reads for r in t.result()])
     expected = isinstance(failed, _READ_ERRORS)
     logger.log(
         logging.WARNING if expected else logging.ERROR,
-        "%s query failed (%s); its sections show unavailable",
+        "%s query failed (%s); its sections show %s",
         name,
         type(failed).__name__,
+        "unavailable" if kept is None else "what it last read",
         extra={"query": name, "error_type": type(failed).__name__},
         exc_info=None if expected else failed,
     )
-    return None
+    return kept
 
 
 def day_slices(day_start: datetime, now: datetime) -> list[tuple[datetime, datetime]]:
@@ -1333,30 +1354,22 @@ def day_slices(day_start: datetime, now: datetime) -> list[tuple[datetime, datet
 
 
 class DayRows(NamedTuple):
-    """One read of today's event rows, per query; None for a query that could not be read.
-    `read_at` is when the oldest of them were read (None: nothing was)."""
+    """Today's event rows, per query, each with when it was read; None for one with nothing
+    recent. `requests` is Q_CACHE's, its "cache" and "latency" yields together."""
 
-    requests: list[Row] | None  # Q_CACHE: its "cache" and "latency" yields together
-    tools: list[Row] | None
-    hooks: list[Row] | None
-    read_at: datetime | None = None
+    requests: Kept[list[Row]] | None
+    tools: Kept[list[Row]] | None
+    hooks: Kept[list[Row]] | None
 
 
 UNREAD = DayRows(requests=None, tools=None, hooks=None)
 
 
-def _with_last_good(rows: DayRows, last: DayRows, now: datetime) -> DayRows:
-    """`rows`, each query that failed holding what it had in `last`, unless those rows are
-    twice DAY_TTL old at `now`."""
-    if last.read_at is None or not timedelta(0) <= now - last.read_at < 2 * DAY_TTL:
-        return rows
-    kept = DayRows(
-        requests=last.requests if rows.requests is None else rows.requests,
-        tools=last.tools if rows.tools is None else rows.tools,
-        hooks=last.hooks if rows.hooks is None else rows.hooks,
-        read_at=last.read_at,
+def _recent(rows: DayRows, now: datetime) -> DayRows:
+    """`rows` without each query's that are twice DAY_TTL old at `now`."""
+    return DayRows(
+        *(None if r is None or abs(now - r.read_at) >= 2 * DAY_TTL else r for r in rows)
     )
-    return rows if kept[:3] == rows[:3] else kept
 
 
 class Board(NamedTuple):
@@ -1382,7 +1395,7 @@ def _raised_at(e: BaseException) -> tuple[str, str, int]:
     )
 
 
-def _chicago_today() -> date:
+def _chicago_today() -> datetime:
     return windows_for(utc_now(), ZoneInfo(settings.default_timezone)).today
 
 

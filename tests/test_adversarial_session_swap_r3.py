@@ -237,11 +237,10 @@ async def test_a_path_code_is_escaped(client: httpx.AsyncClient, path: str) -> N
 async def test_a_code_longer_than_the_form_takes_is_cut_to_it(
     client: httpx.AsyncClient,
 ) -> None:
-    answer = await client.get("/admin/devices/claim/" + "A" * 64)
-    assert answer.status_code == 200
-    assert 'value="AAAAAA"' in answer.text
-    too_long = await client.get("/admin/devices/claim/" + "A" * 65)
-    assert too_long.status_code == 422
+    for length in (64, 65, 500):
+        answer = await client.get("/admin/devices/claim/" + "A" * length)
+        assert answer.status_code == 200, length
+        assert 'value="AAAAAA"' in answer.text
 
 
 async def test_the_claim_page_signed_out_goes_to_sign_in() -> None:

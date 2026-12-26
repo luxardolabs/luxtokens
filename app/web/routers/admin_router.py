@@ -1,10 +1,11 @@
 """The admin's pages, behind the sign-in (the session gate, and `Depends(signed_in)` on this
 router in app/main.py)."""
 
+import re
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException, Path, Request, status
+from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BeforeValidator
 
@@ -24,7 +25,7 @@ DEVICE_EDIT_PAGE = "pages/admin/device_edit.html"
 PLAYLISTS_PAGE = "pages/admin/playlists.html"
 PLAYLIST_PAGE = "pages/admin/playlist.html"
 # A build string as the firmware folder names it (firmware_core_service.VERSION_PATTERN).
-Version = Annotated[str, Path(max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")]
+_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,49}")
 
 
 def _named_id(value: str) -> uuid.UUID:
@@ -35,8 +36,25 @@ def _named_id(value: str) -> uuid.UUID:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
 
 
-# A display's or a playlist's id in a page's address.
+def _named_model(value: str) -> HardwareModel:
+    """The model an install file's address names; an unknown one is not found."""
+    try:
+        return HardwareModel(value)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
+
+
+def _named_version(value: str) -> str:
+    """The build an install file's address names; what no build is called is not found."""
+    if _VERSION.fullmatch(value) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return value
+
+
+# A display's or a playlist's id in a page's address, and a build in an install file's.
 PageId = Annotated[uuid.UUID, BeforeValidator(_named_id)]
+Model = Annotated[HardwareModel, BeforeValidator(_named_model)]
+Version = Annotated[str, BeforeValidator(_named_version)]
 
 
 # route-smoke: covered — the suite requests the full path (/admin/).
@@ -84,6 +102,22 @@ async def claim_page(
     """Step 1: the code. A display's QR code opens this with ``?code=``."""
     context = service.claim_context(request, code)
     return templates.TemplateResponse(request, CLAIM_PAGE, context)
+
+
+# route-smoke: covered — the suite requests the full path (/admin/devices/claim/verify).
+@router.get(
+    "/devices/claim/verify",
+    name="admin.devices.claim_verify_page",
+    response_class=RedirectResponse,
+    status_code=303,
+)
+async def claim_verify_page(request: Request) -> RedirectResponse:
+    """The check form's address opened as a page (where signing in leads back to, when the session
+    ended before the form was sent): the claim page, with no code. Above the page with the code in
+    its path, which would read "verify" as one."""
+    return RedirectResponse(
+        url=str(request.app.url_path_for("admin.devices.claim")), status_code=303
+    )
 
 
 # route-smoke: covered — the suite requests the full path (/admin/devices/claim/ABC123).
@@ -162,7 +196,7 @@ async def install_page(request: Request, service: AdminView) -> HTMLResponse:
     response_class=Response,
 )
 async def install_manifest(
-    request: Request, service: AdminView, model: HardwareModel, version: Version
+    request: Request, service: AdminView, model: Model, version: Version
 ) -> Response:
     """The ESP Web Tools manifest, a file in that tool's format beside the two it names: the
     factory image at 0x0 and this server's config block at 0xC20000."""
@@ -177,7 +211,7 @@ async def install_manifest(
     response_class=Response,
 )
 async def install_factory(
-    service: AdminView, model: HardwareModel, version: Version
+    service: AdminView, model: Model, version: Version
 ) -> Response:
     """The factory image the installer's manifest names."""
     image = service.install_factory(model, version)

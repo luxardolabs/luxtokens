@@ -1,4 +1,4 @@
-"""Attacks on the usage reads and the OTLP intake, the fourth audit: each answer's figures against
+"""Attacks on the usage reads and the OTLP intake: each answer's figures against
 sums taken from the rows themselves, the names it shows, odd exports, and the keys it refuses."""
 
 import gzip
