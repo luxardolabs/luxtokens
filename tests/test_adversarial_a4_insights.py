@@ -17,18 +17,17 @@ import pytest_asyncio
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import (
     ExportLogsServiceRequest,
 )
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.otlp_types import AttributeValue
 from app.crud import usage_crud
 from app.crud.usage_crud import Row
-from app.models.enum_model import InsightRange, OtlpEncoding
+from app.models.enum_model import InsightRange
 from app.models.telemetry_model import ClaudeEvent
 from app.schemas.insights_schema import Alert, Insights
 from app.services.core import insights_core_service as insights
 from app.services.core import thresholds_core_service as thresholds
-from app.services.core._otlp_decode import bound_times, decode_logs, series_key
 from app.services.core.history_core_service import day_start, today
 from app.services.core.usage_store_core_service import StoreRead
 from app.services.views import insights_view_service as page_view
@@ -451,11 +450,11 @@ async def test_a_subagents_tokens_are_the_mean_of_those_that_said(
     assert line.avg_tokens == 80_000
 
 
-def _log(name: str, tool: str, **attrs: Value) -> bytes:
-    """One log export of one event, four seconds ago."""
+def _log(name: str, tool: str, at: int | None = None, **attrs: Value) -> bytes:
+    """One log export of one event, `at` in ns, or four seconds ago."""
     request = ExportLogsServiceRequest()
     record = request.resource_logs.add().scope_logs.add().log_records.add()
-    record.time_unix_nano = _nanos(4)
+    record.time_unix_nano = _nanos(4) if at is None else at
     named = {"event.name": name, "tool_name": tool, "hook_name": tool, **attrs}
     record.attributes.extend(_kv(k, v) for k, v in named.items())
     return request.SerializeToString()
@@ -501,31 +500,45 @@ async def test_a_time_is_the_same_in_every_figure_or_in_none(
     assert (day["n"], day["duration_ms_sum"]) == (1, kept)
 
 
-@pytest.mark.parametrize("sent", [1234.1234567, 999_999_999_999.0])
-def test_a_bounded_time_keeps_the_series_key_of_what_was_sent(sent: float) -> None:
-    """The key is of the export as sent, so a retry of one stored whole is the same row."""
-    [record] = decode_logs(
-        _log("tool_result", "Bash", duration_ms=sent), OtlpEncoding.PROTOBUF
-    ).records
-    as_sent = {
-        "event.name": "tool_result",
-        "tool_name": "Bash",
-        "hook_name": "Bash",
-        "duration_ms": sent,
-    }
-    assert record.series_key == series_key("tool_result", None, as_sent)
-    assert record.attributes.get("duration_ms") != sent
+async def _stored(db: AsyncSession) -> list[dict[str, AttributeValue]]:
+    """Each stored event's attributes."""
+    return list(await db.scalars(select(ClaudeEvent.attributes)))
 
 
-def test_a_time_that_is_no_number_is_kept_as_sent() -> None:
-    odd: dict[str, AttributeValue] = {
+@pytest.mark.parametrize(
+    ("sent", "near", "kept"),
+    [
+        (1234.1234567, 1234.1234569, 1234.123457),
+        (999_999_999_999.0, 999_999_999_998.0, None),
+    ],
+    ids=["rounded", "left-out"],
+)
+async def test_an_event_is_known_by_its_time_as_sent(
+    client: httpx.AsyncClient,
+    db: AsyncSession,
+    sent: float,
+    near: float,
+    kept: float | None,
+) -> None:
+    """Two events of one instant whose times are stored alike are two; one sent again is one."""
+    at = _nanos(4)
+    for ms in (sent, near, sent):
+        await _export(client, "logs", _log("tool_result", "Bash", at, duration_ms=ms))
+    assert [a.get("duration_ms") for a in await _stored(db)] == [kept, kept]
+
+
+async def test_a_time_that_is_no_number_is_kept_as_sent(
+    client: httpx.AsyncClient, db: AsyncSession
+) -> None:
+    odd: dict[str, Value] = {
         "duration_ms": "soon",
         "total_duration_ms": True,
         "ttft_ms": "NaN",
         "input_tokens": 1.123456789,
     }
-    assert bound_times(odd) == odd
-    assert bound_times({"ttft_ms": 0.12345678}) == {"ttft_ms": 0.123457}
+    await _export(client, "logs", _log("api_request", "Bash", **odd))
+    [stored] = await _stored(db)
+    assert {k: stored.get(k) for k in odd} == odd
 
 
 @pytest.mark.parametrize("ms", [10**9, 999_999_999_999], ids=["control", "past-max"])

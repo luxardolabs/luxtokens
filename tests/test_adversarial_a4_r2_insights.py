@@ -17,17 +17,19 @@ import pytest_asyncio
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import (
     ExportLogsServiceRequest,
 )
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
 
 from app.core.otlp_types import AttributeValue
+from app.main import app
 from app.models.enum_model import ErrorKind, InsightRange, OtlpEncoding
 from app.models.telemetry_model import ClaudeEvent
 from app.schemas.insights_schema import ErrorLine, HookLine, Insights
 from app.services.core import insights_core_service as insights
 from app.services.core import thresholds_core_service as thresholds
-from app.services.core._otlp_decode import bound_times, decode_logs
 from app.services.core.history_core_service import day_start, today
+from app.services.core.otlp_ingest_core_service import OtlpIngestCoreService
 from app.services.views import insights_view_service as page_view
 from tests.conftest import signed_in_client
 from tests.store_rows import event, insert
@@ -98,10 +100,11 @@ async def test_the_errors_table_is_bounded(
     assert rows <= page_view.SHOWN + 2, rows
 
 
-def test_one_export_may_hold_that_many_errors() -> None:
+async def test_one_export_may_hold_that_many_errors(db: AsyncSession) -> None:
     body = _errors_export(45_000, one_instant=True)
     assert len(body) <= 4 * 1024 * 1024, len(body)
-    assert len(decode_logs(body, OtlpEncoding.PROTOBUF).records) == 45_000
+    await OtlpIngestCoreService(db).export_logs(body, OtlpEncoding.PROTOBUF)
+    assert await db.scalar(select(func.count()).select_from(ClaudeEvent)) == 45_000
 
 
 def _errors_of(n: int, *, one_instant: bool) -> list[ErrorLine]:
@@ -117,18 +120,42 @@ def _errors_of(n: int, *, one_instant: bool) -> list[ErrorLine]:
     ]
 
 
+def _nothing_but(errors: list[ErrorLine]) -> Insights:
+    """A day's insights that hold these errors alone."""
+    return Insights(
+        range=InsightRange.DAY,
+        start=NOON - timedelta(days=1),
+        stop=NOON,
+        days_from=day_start(DAY - timedelta(days=1)),
+        series=[],
+        compactions=[],
+        compactions_in_all=0,
+        hooks=[],
+        tools=[],
+        latency=[],
+        subagents=[],
+        compaction_kinds=[],
+        permissions=[],
+        mcp=[],
+        skills=[],
+        commands=[],
+        errors=errors,
+    )
+
+
 @pytest.mark.parametrize(
     "one_instant", [False, True], ids=["control-a-ms-apart", "one-instant"]
 )
 def test_picking_the_errors_rows_does_not_hold_the_loop(one_instant: bool) -> None:
-    """The step the page runs on the event loop, at 2,000, 4,000 and 8,000 errors."""
+    """The page's view, built on the event loop, at 2,000, 4,000 and 8,000 errors."""
+    request = Request({"type": "http", "app": app, "path": "/insights", "headers": []})
     took = []
     for n in (2_000, 4_000, 8_000):
-        found = _errors_of(n, one_instant=one_instant)
-        alerts = thresholds.findings([], [], [], found)
+        found = _nothing_but(_errors_of(n, one_instant=one_instant))
         began = time.monotonic()
-        page_view._with_named(found, page_view._errors_named(found, alerts))
+        shown = page_view.view(request, found)
         took.append(round(time.monotonic() - began, 3))
+        assert len(shown.errors) <= page_view.SHOWN + 2
     assert took[-1] < 2.0, took
 
 
@@ -320,6 +347,46 @@ def _close(got: float | None, want: float | Decimal | None) -> bool:
     return got == pytest.approx(float(want), rel=1e-9, abs=1e-5)
 
 
+def _any_value(value: AttributeValue) -> dict[str, object]:
+    """An attribute's value as OTLP's JSON writes it."""
+    match value:
+        case bool():
+            return {"boolValue": value}
+        case int():
+            return {"intValue": str(value)}
+        case float():
+            return {"doubleValue": value}
+        case str():
+            return {"stringValue": value}
+        case list():
+            return {"arrayValue": {"values": [_any_value(v) for v in value]}}
+        case dict():
+            return {"kvlistValue": {"values": _key_values(value)}}
+
+
+def _key_values(attrs: dict[str, AttributeValue]) -> list[dict[str, object]]:
+    return [{"key": k, "value": _any_value(v)} for k, v in attrs.items()]
+
+
+def _logs_json(
+    rows: list[tuple[datetime, str, dict[str, AttributeValue]]],
+) -> dict[str, object]:
+    """One export of these events, as OTLP's JSON writes it."""
+    tags: dict[str, AttributeValue] = {
+        "session.id": "s1",
+        "host.name": "host10",
+        "vcs.repository.name": "luxtokens",
+    }
+    records = [
+        {
+            "timeUnixNano": str(int(at.timestamp() * 1_000_000) * 1000),
+            "attributes": _key_values({"event.name": name, **tags, **attrs}),
+        }
+        for at, name, attrs in rows
+    ]
+    return {"resourceLogs": [{"scopeLogs": [{"logRecords": records}]}]}
+
+
 @pytest.mark.parametrize("bounded", [False, True], ids=["stored-before", "bounded"])
 @pytest.mark.parametrize("span", list(InsightRange), ids=lambda s: s.name.lower())
 async def test_every_kind_of_row_is_the_events_own(
@@ -332,8 +399,14 @@ async def test_every_kind_of_row_is_the_events_own(
         for n in range(400):
             at = NOON - (NOON - start) * (rng.random() * 1.2)
             sent = _attrs(rng, name, n)
-            rows.append((at, name, bound_times(sent) if bounded else sent))
-    await insert(db, *(_ev(name, at, **attrs) for at, name, attrs in rows))
+            rows.append((at, name, sent))
+    if bounded:
+        body = json.dumps(_logs_json(rows)).encode()
+        await OtlpIngestCoreService(db).export_logs(body, OtlpEncoding.JSON)
+        stored = select(ClaudeEvent.time, ClaudeEvent.name, ClaudeEvent.attributes)
+        rows = [(at, name, attrs) for at, name, attrs in await db.execute(stored)]
+    else:
+        await insert(db, *(_ev(name, at, **attrs) for at, name, attrs in rows))
     found: Insights = await read(span, NOON)
     shown = await insights.InsightsCoreService.figures(span, NOON)
     for name, (item_key, ms_key) in KINDS.items():
@@ -361,7 +434,9 @@ async def test_every_kind_of_row_is_the_events_own(
                     for t, m in times:
                         days.setdefault(day_start(today(t)), []).append(m > 3_000)
                     slow_days = [
-                        d for d, over in days.items() if 10 * sum(over) > len(over)
+                        d
+                        for d, over in days.items()
+                        if any(over) and 10 * sum(over) >= len(over)
                     ]
                     assert (h.slow_runs, h.last_slow) == (
                         len(slow),

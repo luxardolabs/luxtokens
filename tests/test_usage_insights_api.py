@@ -8,6 +8,7 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.routers import usage_router
 from app.core.otlp_types import AttributeValue
 from app.main import app
 from app.models.enum_model import DevicePage
@@ -15,11 +16,13 @@ from app.models.telemetry_model import ClaudeEvent
 from app.schemas.usage_api_schema import INSIGHT_ROWS
 from app.services.core import insights_core_service as insights
 from app.services.core.device_core_service import DEFAULT_PAGE_SECONDS
+from app.services.core.history_core_service import day_start, today
 from app.services.core.insights_core_service import InsightsUnavailableError
 from tests.conftest import claimed_device_key
 from tests.store_rows import event, insert
 
-NOW = datetime.now(UTC).replace(microsecond=0)
+# Noon two days ago in the display's zone: what an alert counts as today never meets a midnight.
+NOW = day_start(today(datetime.now(UTC)) - timedelta(days=2)) + timedelta(hours=12)
 ROUTE = "/api/v1/usage/insights"
 
 
@@ -35,8 +38,11 @@ def _ev(name: str, minutes_ago: float, **attrs: AttributeValue) -> ClaudeEvent:
 
 
 @pytest.fixture
-async def client(db: AsyncSession) -> AsyncIterator[httpx.AsyncClient]:
-    """A claimed display's key; the figures are read from the test's database."""
+async def client(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[httpx.AsyncClient]:
+    """A claimed display's key, asking at NOW; the figures are read from the test's database."""
+    monkeypatch.setattr(usage_router, "utc_now", lambda: NOW)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as c:
         c.headers["Authorization"] = f"Bearer {await claimed_device_key(c, db)}"

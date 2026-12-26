@@ -15,12 +15,14 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.insights_schema import TodayChecks
-from app.services.core import _usage_shared_reads as shared
+from app.models.enum_model import BreakdownDimension, HostSpan
+from app.schemas.usage_schema import Kept, UsageSnapshot
 from app.services.core import insights_core_service as insights
-from app.services.core._usage_shared_reads import Kept, KeptRead
+from app.services.core import kept_read_core_service as kept_read
 from app.services.core.insights_core_service import InsightsCoreService
+from app.services.core.kept_read_core_service import KeptReadCoreService
 from app.services.core.usage_api_core_service import UsageApiCoreService
+from app.services.core.usage_core_service import usage_core_service
 from app.services.core.usage_store_core_service import StoreRead
 from tests.conftest import FakeReader, signed_in_client, store_down
 from tests.test_adversarial_web_routers_admin_router_panel import (
@@ -132,14 +134,18 @@ async def test_a_failed_context_read_says_so(
     assert ('class="context-chart' in panel) is not failing
 
 
-def _age[K, V](kept: KeptRead[K, V], by: timedelta) -> None:
-    """What `kept` holds, as if it was read `by` ago."""
-    for entry in kept._entries.values():
-        assert entry.good is not None
-        read_at, value = entry.good
-        if isinstance(value, TodayChecks):
-            value.read_at = read_at - by
-        entry.good = Kept(read_at - by, value)
+def _two_minutes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The panels from here on are of two minutes later: what is held is past its time."""
+    whole = usage_core_service.snapshot
+
+    async def later(
+        breakdown_by: BreakdownDimension, *, span: HostSpan
+    ) -> tuple[UsageSnapshot, bool]:
+        snap, stale = await whole(breakdown_by, span=span)
+        read_at = snap.read_at + timedelta(minutes=2)
+        return snap.model_copy(update={"read_at": read_at}), stale
+
+    monkeypatch.setattr(usage_core_service, "snapshot", later)
 
 
 async def test_a_failed_read_keeps_the_last_good_figures_and_says_of_when(
@@ -148,8 +154,7 @@ async def test_a_failed_read_keeps_the_last_good_figures_and_says_of_when(
     await _busy_day(client)
     first = (await client.get("/")).text
     assert "as of" not in first and "unavailable right now" not in first
-    _age(insights._today_checks, timedelta(minutes=2))
-    _age(insights._live_rows, timedelta(minutes=2))
+    _two_minutes_on(monkeypatch)
     store = Reads((insights.TODAY_CONTEXT_SERIES, insights.TODAY_TIMINGS))
     monkeypatch.setattr(insights, "store", store)
     panel = (await client.get("/panel", headers=HTMX)).text
@@ -163,7 +168,7 @@ async def test_no_alert_on_checks_that_are_kept_is_said_too(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert "needs a look" not in (await client.get("/")).text
-    _age(insights._today_checks, timedelta(minutes=2))
+    _two_minutes_on(monkeypatch)
     monkeypatch.setattr(insights, "store", Reads((insights.TODAY_TIMINGS,)))
     panel = (await client.get("/panel", headers=HTMX)).text
     assert "nothing was past a limit then" in panel
@@ -223,7 +228,7 @@ async def test_a_failure_is_held_a_moment_then_read_again(
     for _ in range(3):
         assert await InsightsCoreService.today(NOON) is None
     assert len(down.failed) == 1
-    monkeypatch.setattr(shared, "KEPT_RETRY_S", 0.0)
+    monkeypatch.setattr(kept_read, "KEPT_RETRY_S", 0.0)
     monkeypatch.setattr(insights, "store", Empty())
     checks = await InsightsCoreService.today(NOON)
     assert checks is not None and checks.read_at == NOON
@@ -232,8 +237,8 @@ async def test_a_failure_is_held_a_moment_then_read_again(
 async def test_a_slow_read_runs_on_past_its_callers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(shared, "KEPT_WAIT_S", 0.01)
-    kept: KeptRead[str, int] = KeptRead(timedelta(minutes=1))
+    monkeypatch.setattr(kept_read, "KEPT_WAIT_S", 0.01)
+    kept: KeptReadCoreService[str, int] = KeptReadCoreService(timedelta(minutes=1))
     answered = asyncio.Event()
 
     async def read() -> int:
@@ -247,7 +252,7 @@ async def test_a_slow_read_runs_on_past_its_callers(
 
 
 async def test_stopping_the_shared_reads_leaves_none_running() -> None:
-    kept: KeptRead[str, int] = KeptRead(timedelta(minutes=1))
+    kept: KeptReadCoreService[str, int] = KeptReadCoreService(timedelta(minutes=1))
     begun = asyncio.Event()
 
     async def never() -> int:

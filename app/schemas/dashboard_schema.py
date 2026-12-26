@@ -17,11 +17,13 @@ from app.schemas.usage_schema import (
 
 
 class ShareBar(BaseModel):
-    """One segment of the main/subagent bar."""
+    """One segment of the main/subagent bar. `color` is its colour index: its place for the first
+    four, 5 for every one after them."""
 
     source: str
     usd: float | None
     percent: float | None  # None: the total it is a share of is unknown; shown as –
+    color: int
 
 
 class BreakdownBar(BaseModel):

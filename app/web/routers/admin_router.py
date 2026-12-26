@@ -1,7 +1,6 @@
 """The admin's pages, behind the sign-in (the session gate, and `Depends(signed_in)` on this
 router in app/main.py)."""
 
-import re
 import uuid
 from typing import Annotated
 
@@ -10,10 +9,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BeforeValidator
 
 from app.core.rate_limit import CLAIM_RATE_LIMIT, limiter
+from app.core.safe_redirect import safe_redirect_target
 from app.models.enum_model import HardwareModel
 from app.schemas.admin_schema import ClaimDone, DeviceDone
 from app.services.views.database_view_service import DatabaseViewService
 from app.services.views.layout_view_service import dev_pages_shown
+from app.services.views.page_address_view_service import PageAddressViewService
 from app.web.deps import AdminView, DbSession, PlaylistView
 from app.web.templates import templates
 
@@ -24,37 +25,10 @@ DEVICE_PAGE = "pages/admin/device.html"
 DEVICE_EDIT_PAGE = "pages/admin/device_edit.html"
 PLAYLISTS_PAGE = "pages/admin/playlists.html"
 PLAYLIST_PAGE = "pages/admin/playlist.html"
-# A build string as the firmware folder names it (firmware_core_service.VERSION_PATTERN).
-_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,49}")
-
-
-def _named_id(value: str) -> uuid.UUID:
-    """The id an address names; one that is no id names nothing: not found, as an unknown one."""
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
-
-
-def _named_model(value: str) -> HardwareModel:
-    """The model an install file's address names; an unknown one is not found."""
-    try:
-        return HardwareModel(value)
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
-
-
-def _named_version(value: str) -> str:
-    """The build an install file's address names; what no build is called is not found."""
-    if _VERSION.fullmatch(value) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    return value
-
-
 # A display's or a playlist's id in a page's address, and a build in an install file's.
-PageId = Annotated[uuid.UUID, BeforeValidator(_named_id)]
-Model = Annotated[HardwareModel, BeforeValidator(_named_model)]
-Version = Annotated[str, BeforeValidator(_named_version)]
+PageId = Annotated[uuid.UUID, BeforeValidator(PageAddressViewService.named_id)]
+Model = Annotated[HardwareModel, BeforeValidator(PageAddressViewService.named_model)]
+Version = Annotated[str, BeforeValidator(PageAddressViewService.named_version)]
 
 
 # route-smoke: covered — the suite requests the full path (/admin/).
@@ -175,7 +149,7 @@ async def claim(
     """Claim the display, then back to the device list naming it."""
     outcome = await service.claim(request, claim_code, name, bool(prefilled))
     if isinstance(outcome, ClaimDone):
-        return RedirectResponse(url=outcome.location, status_code=303)
+        return RedirectResponse(safe_redirect_target(outcome.location), status_code=303)
     return templates.TemplateResponse(
         request, CLAIM_PAGE, outcome.context, status_code=outcome.status_code
     )

@@ -12,6 +12,7 @@ context per window (the range over SERIES_POINTS); over a week or a month only t
 main agents are read, subagents too over a day.
 """
 
+import asyncio
 from collections.abc import Awaitable, Collection
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
@@ -39,9 +40,9 @@ from app.schemas.insights_schema import (
     TodayChecks,
     ToolUse,
 )
-from app.schemas.usage_schema import NONE_LABEL
-from app.services.core._usage_shared_reads import Kept, KeptRead
+from app.schemas.usage_schema import NONE_LABEL, Kept
 from app.services.core.history_core_service import day_start, today
+from app.services.core.kept_read_core_service import KeptReadCoreService
 from app.services.core.usage_store_core_service import (
     STORE_ERRORS,
     Params,
@@ -133,6 +134,7 @@ def _hook_repos_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
         db,
         p.time("start"),
         p.time("stop"),
+        p.time("days_from"),
         settings.default_timezone,
         max_ms=MAX_MS,
         p90_ms=p.integer("p90_ms"),
@@ -335,8 +337,8 @@ def hook_repos(rows: list[Row]) -> dict[str, list[RepoTime]]:
 
 
 def hook_slow_days(rows: list[Row]) -> dict[str, datetime]:
-    """Per hook, the midnight of the last day (Q_HOOK_REPOS' rows, their repos together) more than
-    1 in 10 of whose timed runs took over the slow p90 threshold: a day of a few slow runs among
+    """Per hook, the midnight of the last day (Q_HOOK_REPOS' rows, their repos together) 1 in 10
+    or more of whose timed runs took over the slow p90 threshold: a day of a few slow runs among
     many is none."""
     days: dict[tuple[str, datetime], tuple[int, int]] = {}
     for r in rows:
@@ -346,7 +348,7 @@ def hook_slow_days(rows: list[Row]) -> dict[str, datetime]:
             days[(_item(r), day)] = n + _count(r, "n"), past + _count(r, "past")
     out: dict[str, datetime] = {}
     for (hook, day), (n, past) in days.items():
-        if 10 * past > n:
+        if past and 10 * past >= n:
             out[hook] = max(day, out.get(hook, day))
     return out
 
@@ -460,23 +462,26 @@ def _http_status(value: object) -> int | None:
 
 
 def errors(rows: list[Row]) -> list[ErrorLine]:
-    """The errors Claude Code reported, the most first; an email address in a message masked."""
+    """The errors Claude Code reported, the most first; an email address in a message masked, and
+    the errors that then say the same, one."""
     kinds = {k.value for k in ErrorKind}
-    out = []
+    said: dict[tuple[ErrorKind, int | None, str], tuple[int, datetime]] = {}
     for r in rows:
         name, last = r.get("name"), r.get("_time")
         if name not in kinds or not isinstance(last, datetime):
             continue
         message = r.get("message")
-        out.append(
-            ErrorLine(
-                kind=ErrorKind(str(name)),
-                http_status=_http_status(r.get("status")),
-                message=masked(message) if isinstance(message, str) else "",
-                count=_count(r, "n"),
-                last=last,
-            )
+        key = (
+            ErrorKind(str(name)),
+            _http_status(r.get("status")),
+            masked(message) if isinstance(message, str) else "",
         )
+        count, latest = said.get(key, (0, last))
+        said[key] = count + _count(r, "n"), max(latest, last)
+    out = [
+        ErrorLine(kind=kind, http_status=status, message=text, count=n, last=last)
+        for (kind, status, text), (n, last) in said.items()
+    ]
     return sorted(out, key=lambda e: (-e.count, e.kind.value, e.message))
 
 
@@ -490,10 +495,10 @@ def tool_times(
 
 # Today's checks are read at most this often, however many pages refresh.
 TODAY_TTL = timedelta(minutes=1)
-_today_checks: KeptRead[date, TodayChecks] = KeptRead(TODAY_TTL)
+_today_checks: KeptReadCoreService[date, TodayChecks] = KeptReadCoreService(TODAY_TTL)
 # The context chart's one read, of every session: as often as the board is read.
 LIVE_TTL = timedelta(seconds=15)
-_live_rows: KeptRead[str, list[AgentSeries]] = KeptRead(LIVE_TTL)
+_live_rows: KeptReadCoreService[str, list[AgentSeries]] = KeptReadCoreService(LIVE_TTL)
 # A range's figures from the raw events are read at most this often: over 30 days the read takes
 # seconds. Today's are read as often as Today's own checks, so the page an alert links to counts
 # what the alert counted.
@@ -506,7 +511,7 @@ class _Measured(NamedTuple):
 
     read_at: datetime
     timed: Timings
-    hook_repos: list[Row]
+    hooks: list[HookLine]
 
 
 _measured_held: dict[InsightRange, _Measured] = {}
@@ -527,7 +532,11 @@ async def _measured(span: InsightRange, start: datetime, now: datetime) -> _Meas
         return held
     bounds = {"start": start, "stop": now, **_limits()}
     timed = timings(await store.query(Q_TIMINGS, bounds))
-    found = _Measured(now, timed, await store.query(Q_HOOK_REPOS, bounds))
+    repo_rows = await store.query(
+        Q_HOOK_REPOS, {**bounds, "days_from": day_start(today(start))}
+    )
+    # Off the event loop: a row per hook, repo and day of the range.
+    found = _Measured(now, timed, await asyncio.to_thread(hooks, timed, repo_rows))
     _measured_held[span] = found
     return found
 
@@ -564,7 +573,9 @@ class InsightsCoreService:
         async def read() -> TodayChecks:
             timed = timings(await store.query(TODAY_TIMINGS, bounds))
             error_rows = await store.query(TODAY_ERRORS, bounds)
-            repo_rows = await store.query(TODAY_HOOK_REPOS, bounds)
+            repo_rows = await store.query(
+                TODAY_HOOK_REPOS, {**bounds, "days_from": bounds["start"]}
+            )
             return TodayChecks(
                 read_at=now,
                 hooks=hooks(timed, repo_rows),
@@ -636,7 +647,7 @@ class InsightsCoreService:
             raise InsightsUnavailableError(type(e).__name__) from e
         timed = found.timed
         return InsightFigures(
-            hooks=hooks(timed, found.hook_repos),
+            hooks=found.hooks,
             tools=tools(timed),
             subagents=subagents(timed),
             skills=counted(timed, SKILL),
@@ -681,7 +692,7 @@ class InsightsCoreService:
             compactions_in_all=max(
                 (_count(r, "of") for r in compaction_rows), default=0
             ),
-            hooks=hooks(timed, found.hook_repos),
+            hooks=found.hooks,
             tools=tools(timed),
             latency=latency(timed),
             subagents=subagents(timed),

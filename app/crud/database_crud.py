@@ -253,7 +253,7 @@ async def raw_rows_per_day(
 async def has_rollup(db: AsyncSession) -> bool:
     """Whether the events' daily rollup is there."""
     found = await db.execute(
-        text("SELECT to_regclass(CAST(:view AS text)) IS NOT NULL"), {"view": ROLLUP}
+        select(func.to_regclass(literal(ROLLUP, String)).is_not(None))
     )
     return bool(found.scalar_one())
 

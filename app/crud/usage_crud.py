@@ -13,7 +13,7 @@ that spells one; anything else (a word, a bool, an object) is absent, and the re
 default for it.
 """
 
-# file-size: one domain, the usage reads of the telemetry store; every cluster (sums, latest, timings, the rollup's days, a crowded day's names) is a read of the same two hypertables and their rollup for the usage pages, with no entity, lifecycle or actor of its own — 1586
+# file-size: one domain, the usage reads of the telemetry store; every cluster (sums, latest, timings, the rollup's days, a crowded day's names) is a read of the same two hypertables and their rollup for the usage pages, with no entity, lifecycle or actor of its own — 1589
 
 import math
 import re
@@ -37,7 +37,6 @@ from sqlalchemy import (
     false,
     func,
     literal,
-    literal_column,
     or_,
     select,
     table,
@@ -1313,6 +1312,7 @@ async def hook_repo_sums(
     db: AsyncSession,
     start: datetime,
     stop: datetime,
+    days_from: datetime,
     zone: str,
     *,
     max_ms: float,
@@ -1322,7 +1322,9 @@ async def hook_repo_sums(
     (`_time`, its midnight), the hook's runs in the raw events of the range that reported a time
     (one outside [0, max_ms] left out, as event_timings leaves it): how many (`n`), their time
     summed (`duration_ms_sum`), and how many took over `p90_ms` (`past`). Which repos a hook's
-    time is spent in, and on which days it was slow."""
+    time is spent in, and on which days it was slow: the range's first day is counted whole, from
+    its midnight `days_from` (its time summed only from `start`), so it is judged as it was while
+    the range held all of it."""
     attrs = ClaudeEvent.attributes.expression
     name_key, ms_key = TIMED_EVENTS[HOOK_DONE]
     inner = (
@@ -1333,10 +1335,11 @@ async def hook_repo_sums(
             func.date_trunc(
                 "day", ClaudeEvent.time, zone, type_=DateTime(timezone=True)
             ).label("day"),
+            (ClaudeEvent.time >= start).label("inside"),
         )
         .where(
             ClaudeEvent.name == HOOK_DONE,
-            ClaudeEvent.time >= start,
+            ClaudeEvent.time >= days_from,
             ClaudeEvent.time < stop,
         )
         # A step of its own, as event_timings' is.
@@ -1349,7 +1352,7 @@ async def hook_repo_sums(
         inner.c.repo,
         inner.c.day,
         func.count(took),
-        func.sum(took),
+        func.sum(took).filter(inner.c.inside),
         func.count().filter(took > _upto(p90_ms)),
     ).group_by(inner.c.item, inner.c.repo, inner.c.day)
     return [
@@ -1441,7 +1444,7 @@ async def day_names(
             ClaudeMetric.time >= start,
             ClaudeMetric.time < stop,
         )
-        .group_by(*(literal_column(str(n + 1)) for n in range(len(tags) + 1)))
+        .group_by(*(f"t{i}" for i in range(len(tags))), "figure")
     )
     requests = (
         select(
@@ -1450,7 +1453,7 @@ async def day_names(
             cast(func.sum(c.n), Double).label("total"),
         )
         .where(_requests_of(requests_from, stop))
-        .group_by(*(literal_column(str(n + 1)) for n in range(len(tags) + 1)))
+        .group_by(*(f"t{i}" for i in range(len(tags))), "figure")
     )
     cells = union_all(metrics, requests).cte("cells")
     # Each combination once per tag: (value, the tag's place in `tags` from 1).

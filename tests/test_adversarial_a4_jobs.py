@@ -52,7 +52,6 @@ def store(monkeypatch: pytest.MonkeyPatch) -> HistoryReader:
     monkeypatch.setattr(bd, "store", fake)
     monkeypatch.setattr(h, "history_core_service", h.HistoryCoreService())
     monkeypatch.setattr(bd, "breakdowns_core_service", bd.BreakdownsCoreService())
-    monkeypatch.setattr(api_trends, "_HELD", {})
     return fake
 
 

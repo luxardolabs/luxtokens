@@ -461,6 +461,7 @@ def playlist_settings(playlist: DevicePlaylist | None) -> PlaylistSettings:
     )
 
 
+PLAYLIST_GONE = "that playlist is not there any more"
 # What an admin sets on a display (its edit page), by its column. The display's own gear panel
 # writes the brightness and the theme too (PanelSettings).
 SETTINGS_FIELDS = (
@@ -858,8 +859,12 @@ class DeviceCoreService:
         carried a crash, now stored. A pending key's report is answered and not stored: until an
         admin claims it, it is not the device's, and the display keeps its crash. Past
         REPORTS_PER_CYCLE in the last CONFIG_SECONDS a report's readings are kept on the device and
-        the report itself is not stored: False, so its crash is sent again later."""
-        device = await self._row(caller.id)
+        the report itself is not stored: False, so its crash is sent again later. The device's row
+        stays locked from here to the insert, so two reports at once are counted one after the
+        other."""
+        device = await device_crud.get_for_update(self.db, caller.id)
+        if device is None:
+            raise DeviceKeyError
         now = _now()
         if caller.pending or device.status is DeviceStatus.UNCLAIMED:
             # Not claimed: answered and not stored. A registration needs only a MAC, so what
@@ -1161,7 +1166,7 @@ class DeviceCoreService:
             and wanted.playlist_id is not None
             and await playlist_crud.get_for_share(self.db, wanted.playlist_id) is None
         ):
-            raise ValueError("that playlist is not there any more")
+            raise ValueError(PLAYLIST_GONE)
         device = await device_crud.get_for_update(self.db, device_id)
         if device is None:
             return False

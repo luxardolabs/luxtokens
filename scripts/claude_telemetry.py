@@ -34,6 +34,7 @@ import http.client
 import json
 import os
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -143,6 +144,15 @@ def read_settings(path: Path) -> dict[str, object]:
     return data
 
 
+def is_file(path: Path) -> bool:
+    """Whether `path` leads to a file. One this user may not look at raises PermissionError:
+    Path.is_file answers False for it on some Pythons, and a check would then skip it unsaid."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except FileNotFoundError:
+        return False
+
+
 def dropin_settings(path: Path) -> list[tuple[Path, dict[str, object]]]:
     """The managed settings Claude Code merges over `path`, in the order it does: each
     `managed-settings.d/*.json` beside it by name, hidden ones left out."""
@@ -151,7 +161,7 @@ def dropin_settings(path: Path) -> list[tuple[Path, dict[str, object]]]:
         files = sorted(
             f
             for f in folder.iterdir()
-            if f.suffix == ".json" and not f.name.startswith(".") and f.is_file()
+            if f.suffix == ".json" and not f.name.startswith(".") and is_file(f)
         )
     except FileNotFoundError:
         return []

@@ -27,12 +27,13 @@ async def readiness() -> HealthStatus:
     """The app can serve now: its database answers (the emitted db-wait's bounded ping), and the
     page can serve live figures (shared by every probe for 5 s). Both are asked at once, each
     within 1.5 s, so the answer comes inside the healthcheck's 2 s."""
-    ready, status = await asyncio.gather(
-        database_ready(async_session_maker), HealthViewService.ready()
-    )
+    live = asyncio.create_task(HealthViewService.ready())
+    ready = await database_ready(async_session_maker)
     if not ready.ok:
+        live.cancel()
         logger.warning("readiness: %s", ready.reason)
         raise HTTPException(status_code=503, detail=ready.detail)
+    status = await live
     if status is None:
         raise HTTPException(status_code=503, detail="Live figures unavailable")
     return status

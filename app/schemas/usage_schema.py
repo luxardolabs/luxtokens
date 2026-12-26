@@ -2,12 +2,20 @@
 InfluxDB), as typed DTOs."""
 
 from datetime import datetime
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
 from app.models.enum_model import BreakdownDimension, HostBand, HostSpan
 
 NONE_LABEL = "(none)"
+
+
+class Kept[V](NamedTuple):
+    """An answer and the instant it was read at."""
+
+    read_at: datetime
+    value: V
 
 
 class SpendWindows(BaseModel):

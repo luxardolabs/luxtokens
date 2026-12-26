@@ -7,7 +7,7 @@ converted to UTC instants, and never start before DATA_FLOOR: points before it a
 untagged test data.
 """
 
-# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own; what the day read keeps when a query fails (each query's rows with their own read time), and when it is made again, follow from the base read beside it, and readiness is a question about the same board: how long its cycle may take after its last read, a viewer's return or midnight — 1896
+# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own; what the day read keeps when a query fails (each query's rows with their own read time), and when it is made again, follow from the base read beside it, and readiness is a question about the same board: how long its cycle may take after its last read, a viewer's return or midnight — 1897
 
 import asyncio
 import contextlib
@@ -46,6 +46,7 @@ from app.schemas.usage_schema import (
     CacheRow,
     HookTotals,
     HostMetrics,
+    Kept,
     LatencyRow,
     MetricPoint,
     RepoCode,
@@ -59,7 +60,7 @@ from app.schemas.usage_schema import (
     ToolRow,
     UsageSnapshot,
 )
-from app.services.core._usage_shared_reads import Kept, SharedRead
+from app.services.core._usage_shared_reads import SharedRead
 from app.services.core.usage_order_core_service import merged_label
 from app.services.core.usage_store_core_service import (
     STORE_ERRORS,

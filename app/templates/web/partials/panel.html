@@ -74,9 +74,9 @@
   {% call section("main vs subagent", "today", move="share") %}
     {% if panel.share %}
     <div class="share">
-      {% for s in panel.share %}<span class="seg seg-{{ [loop.index, 5] | min }}" style="--w: {{ s.percent or 0 }}%" title="{{ s.source }} {{ s.usd | usd }}"></span>{% endfor %}
+      {% for s in panel.share %}<span class="seg seg-{{ s.color }}" style="--w: {{ s.percent or 0 }}%" title="{{ s.source }} {{ s.usd | usd }}"></span>{% endfor %}
     </div>
-    <p class="legend">{% for s in panel.share %}<span class="key seg-{{ [loop.index, 5] | min }}">{{ s.source }} {{ s.percent | pct0 }}</span>{% endfor %}</p>
+    <p class="legend">{% for s in panel.share %}<span class="key seg-{{ s.color }}">{{ s.source }} {{ s.percent | pct0 }}</span>{% endfor %}</p>
     {% else %}{{ empty("no spend yet today") }}{% endif %}
   {% endcall %}
 

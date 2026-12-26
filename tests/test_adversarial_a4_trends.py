@@ -402,7 +402,6 @@ async def test_the_figures_are_added_up_off_the_event_loop(
     """A crowded range takes seconds to add up, meanwhile the app answers. Ten displays that ask
     for one view at once share the adding up."""
     await insert(db, cost(chicago(2026, 12, 2), 3.0, repo="luxpm", model=OPUS))
-    monkeypatch.setattr(api_trends, "_HELD", {})
     ran_on = []
     whole = history.filter_values
 

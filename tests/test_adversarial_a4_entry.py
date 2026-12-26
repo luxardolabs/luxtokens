@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from app.core.config import settings
-from app.crud import telemetry_crud
 from tests.test_event_daily_zone import _materialized
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -226,7 +225,7 @@ async def test_the_chain_down_and_up_again_keeps_every_row_and_day(
     zone: str, db: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     helpers = await asyncio.to_thread(_child_module, tmp_path)
-    raw = await telemetry_crud._driver(db)
+    raw = (await (await db.connection()).get_raw_connection()).driver_connection
     monkeypatch.setattr(settings, "default_timezone", zone)
 
     async def alembic(direction: str, revision: str) -> None:

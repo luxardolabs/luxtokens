@@ -19,12 +19,13 @@ from app.db.database import async_session_maker
 from app.models.enum_model import BreakdownDimension
 from app.schemas.usage_schema import UsageSnapshot
 from app.services.core import (
-    _usage_shared_reads,
     insights_core_service,
+    kept_read_core_service,
     usage_store_core_service,
 )
 from app.services.core import usage_core_service as core
 from app.services.core.usage_store_core_service import StoreRead
+from app.services.core.usage_trends_core_service import UsageTrendsCoreService
 from tests import WORKER_DATABASE_URL
 
 NOW = datetime(2026, 11, 20, 22, 0, tzinfo=UTC)
@@ -216,8 +217,14 @@ def _no_insights_reads_held(monkeypatch: pytest.MonkeyPatch) -> None:
     """Today's checks and each range's percentiles are held between reads: each test reads its
     own, and waits for it however slow the machine (one left running would use the test's one
     connection beside its own statements)."""
-    monkeypatch.setattr(_usage_shared_reads, "KEPT_WAIT_S", 60.0)
+    monkeypatch.setattr(kept_read_core_service, "KEPT_WAIT_S", 60.0)
     insights_core_service.InsightsCoreService.forget()
+
+
+@pytest.fixture(autouse=True)
+def _no_trends_answers_held() -> None:
+    """The trends read keeps its answers by the history's state, which each test starts anew."""
+    UsageTrendsCoreService.forget()
 
 
 # ── The real database (luxlint --emit-config conftest, adapted) ─────────────────────────────────────
@@ -459,6 +466,7 @@ EXPECT_3XX: frozenset[str] = frozenset(
     {
         # "/logout",       # redirects to login by design; the POST path asserts the cookie is cleared
         # "/",             # permanent redirect to /dashboard
+        "/admin/devices/claim/verify",  # the check form's address asked for as a page: to the claim page
         "/report",  # this month's report is /report/YYYY-MM, the route the suite renders
     }
 )

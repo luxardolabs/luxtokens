@@ -129,6 +129,11 @@ _WORKED: SharedRead[tuple[object, ...], tuple[UsageTrends, float | None]] = Shar
 
 class UsageTrendsCoreService:
     @staticmethod
+    def forget() -> None:
+        """Drop the answers held: the next caller's is computed."""
+        _HELD.clear()
+
+    @staticmethod
     async def trends(choice: HistoryChoice, now: datetime | None = None) -> UsageTrends:
         """The Trends page's figures for `choice`; HistoryUnavailableError when the history
         cannot be read."""

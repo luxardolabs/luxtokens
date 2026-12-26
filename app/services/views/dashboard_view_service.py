@@ -41,6 +41,7 @@ from app.schemas.usage_schema import (
     BandSeries,
     CacheRow,
     HostMetrics,
+    Kept,
     LatencyRow,
     MetricPoint,
     RequestRow,
@@ -49,7 +50,6 @@ from app.schemas.usage_schema import (
     UsageSnapshot,
 )
 from app.services.core import thresholds_core_service as thresholds
-from app.services.core._usage_shared_reads import Kept
 from app.services.core.insights_core_service import (
     GAP_WINDOWS,
     LIVE_EVERY,
@@ -622,8 +622,15 @@ def _view(
         spend=snap.spend,
         spark=spend_chart(snap.spark, snap.rate_hour),
         share=[
-            ShareBar(source=source_label(s.source), usd=s.usd, percent=p)
-            for s, p in zip(snap.share, share_pct, strict=True)
+            ShareBar(
+                source=source_label(s.source),
+                usd=s.usd,
+                percent=p,
+                color=min(place, DONUT_RANKED + 1),
+            )
+            for place, (s, p) in enumerate(
+                zip(snap.share, share_pct, strict=True), start=1
+            )
         ],
         breakdown_options=[
             ToggleOption(

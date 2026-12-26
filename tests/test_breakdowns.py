@@ -533,8 +533,8 @@ async def test_this_month_s_report_and_the_redirect_to_it(
     assert ">$52.00<" in html and "nothing to compare" in html
     hrefs = _hrefs(html)
     assert "/report/2026-11" in hrefs and "/report/2027-01" not in hrefs
-    assert "/trends?range=mtd&repo=luxpm" in hrefs
-    assert "/trends?range=mtd" in hrefs and "/breakdowns?range=mtd" in hrefs
+    assert "/trends?range=custom&from=2026-12-01&to=2026-12-03&repo=luxpm" in hrefs
+    assert "/breakdowns?range=custom&from=2026-12-01&to=2026-12-03" in hrefs
     for title in ("top repos", "top models", "top hosts", "busiest days"):
         assert title in html
     # The busiest day is Dec 1 ($42 of $52), opening it on Trends.

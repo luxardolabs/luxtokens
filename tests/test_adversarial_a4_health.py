@@ -5,19 +5,21 @@ import asyncio
 import re
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Self
 
 import httpx
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.clients.influx_client import Row
 from app.core.config import settings
 from app.db import db_wait
+from app.db.database import async_session_maker
 from app.main import app
 from app.services.core import usage_core_service as core
 from app.services.core.usage_store_core_service import StoreRead
+from app.web.routers import health_router
 from tests.conftest import FakeReader, board_windows, serve_reads, signed_in_client
 
 svc = core.usage_core_service
@@ -146,6 +148,15 @@ async def test_an_idle_server_learns_that_influxdb_answers_no_query(
     )
 
 
+def _ping_through(monkeypatch: pytest.MonkeyPatch, session: type[AsyncSession]) -> None:
+    """The probes ping the test's database through sessions of this class."""
+    monkeypatch.setattr(
+        health_router,
+        "async_session_maker",
+        async_sessionmaker(class_=session, **async_session_maker.kw),
+    )
+
+
 # --- 4: how long one probe can take ----------------------------------------------------------
 
 
@@ -156,13 +167,12 @@ async def test_a_probe_at_startup_answers_inside_the_healthchecks_2_s(
     monkeypatch: pytest.MonkeyPatch,
     db_s: float,
 ) -> None:
-    real = db_wait._ping
+    class Slow(AsyncSession):
+        async def __aenter__(self) -> Self:
+            await asyncio.sleep(db_s)
+            return await super().__aenter__()
 
-    async def slow_ping(sessions: Any, phase: list[str] | None = None) -> None:
-        await asyncio.sleep(db_s)
-        await real(sessions, phase)
-
-    monkeypatch.setattr(db_wait, "_ping", slow_ping)
+    _ping_through(monkeypatch, Slow)
     paced.store_s = 5.0
     loop = asyncio.get_running_loop()
     began = loop.time()
@@ -198,19 +208,19 @@ async def test_a_strangers_flood_holds_one_connection_and_one_influx_ping(
     paced: Paced, stranger: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(svc, "_readiness", core.SharedRead(core.READY_TTL_S))
-    real = db_wait._ping
-    count = {"now": 0, "most": 0, "all": 0}
+    count = {"now": 0, "most": 0}
 
-    async def counted(sessions: Any, phase: list[str] | None = None) -> None:
-        count["all"] += 1
-        count["now"] += 1
-        count["most"] = max(count["most"], count["now"])
-        try:
-            await real(sessions, phase)
-        finally:
+    class Counted(AsyncSession):
+        async def __aenter__(self) -> Self:
+            count["now"] += 1
+            count["most"] = max(count["most"], count["now"])
+            return await super().__aenter__()
+
+        async def __aexit__(self, *raised: object) -> None:
             count["now"] -= 1
+            await super().__aexit__(*raised)
 
-    monkeypatch.setattr(db_wait, "_ping", counted)
+    _ping_through(monkeypatch, Counted)
     await _first_cycle()
     begun = svc._begun
     for _ in range(5):
@@ -271,10 +281,11 @@ async def test_a_stranger_learns_the_build_and_nothing_else(
 async def test_live_asks_neither_the_store_nor_influxdb(
     paced: Paced, stranger: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def never(*_: object) -> None:
-        raise AssertionError("/health/live asked the database")
+    class Never(AsyncSession):
+        async def __aenter__(self) -> Self:
+            raise AssertionError("/health/live asked the database")
 
-    monkeypatch.setattr(db_wait, "_ping", never)
+    _ping_through(monkeypatch, Never)
     paced.ping_s = paced.store_s = 60.0
     async with asyncio.timeout(1.0):
         assert (await stranger.get("/health/live")).status_code == 200

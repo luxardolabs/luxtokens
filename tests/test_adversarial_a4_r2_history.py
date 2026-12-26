@@ -62,7 +62,6 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
         monkeypatch.setattr(module, "utc_now", lambda: held.now)
     monkeypatch.setattr(history, "history_core_service", history.HistoryCoreService())
     monkeypatch.setattr(bd, "breakdowns_core_service", bd.BreakdownsCoreService())
-    monkeypatch.setattr(api_trends, "_HELD", {})
     return held
 
 
@@ -219,9 +218,12 @@ async def test_the_reports_link_compares_as_the_report_does(
     client: httpx.AsyncClient, clock: Clock, page: str, day: int
 ) -> None:
     clock.now = chicago(2027, 4, day, 14)
-    report = await _get(client, "/report/2027-04")
-    assert f'href="/{page}?range=mtd"' in report
-    html = await _get(client, f"/{page}", range="mtd")
+    report = unescape(await _get(client, "/report/2027-04"))
+    link = f"/{page}?range=mtd"
+    if day > 1:
+        link = f"/{page}?range=custom&from=2027-04-01&to=2027-04-{day:02}"
+    assert f'href="{link}"' in report
+    html = await _get(client, link)
     said = _compare(report).split(" ·")[0]
     assert said.startswith("vs Mar 1")
     assert _compare(html).split(" ·")[0] == said

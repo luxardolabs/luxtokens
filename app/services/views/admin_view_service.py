@@ -34,6 +34,7 @@ from app.services.core.device_core_service import (
     CLAIM_CODE_LENGTH,
     CONFIG_SECONDS,
     NAME_MAX,
+    PLAYLIST_GONE,
     SETTINGS_FIELDS,
     STANDARD_SCREENS_NAME,
     DeviceCoreService,
@@ -808,7 +809,10 @@ class AdminViewService:
             drawn = {k: typed[k] for k in drawn if k in typed}
         playlists = await self._playlist_options()
         if values["playlist_id"] not in {p["value"] for p in playlists}:
-            # Deleted since the page was drawn: the picker shows, and keeps, the stored one.
+            # Deleted since the page was drawn: the picker shows, and keeps, the stored one. A
+            # choice the admin made of it is said, beside what else the save was refused for.
+            if values["playlist_id"] != drawn.get(f"{DRAWN}playlist_id"):
+                errors = list(dict.fromkeys([*(errors or []), PLAYLIST_GONE]))
             kept = str(stored.playlist_id) if stored.playlist_id else ""
             values["playlist_id"] = drawn[f"{DRAWN}playlist_id"] = kept
         return {

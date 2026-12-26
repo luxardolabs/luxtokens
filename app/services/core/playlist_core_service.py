@@ -55,8 +55,12 @@ _DRAWN: dict[int, str | None] = {
 
 
 def _is_symbol(char: str) -> bool:
-    """Whether the character is a symbol an emoji sequence joins, or a skin tone ending one."""
-    return unicodedata.category(char) == "So" or "\U0001f3fb" <= char <= "\U0001f3ff"
+    """Whether the character is a symbol an emoji sequence joins (the arrow ↔ is a mathematical
+    one), or a skin tone ending one."""
+    return (
+        unicodedata.category(char) in ("So", "Sm")
+        or "\U0001f3fb" <= char <= "\U0001f3ff"
+    )
 
 
 def _as_drawn(name: str) -> str:

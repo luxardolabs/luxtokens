@@ -15,10 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.influx_client import Row
 from app.models.enum_model import BreakdownDimension
+from app.schemas.usage_schema import Kept
 from app.services.core import insights_core_service as insights
 from app.services.core import usage_core_service as core
-from app.services.core._usage_shared_reads import Kept, KeptRead
 from app.services.core.insights_core_service import InsightsCoreService
+from app.services.core.kept_read_core_service import KeptReadCoreService
 from app.services.core.usage_store_core_service import StoreRead
 from tests.conftest import (
     FakeReader,
@@ -249,7 +250,7 @@ async def test_a_display_and_a_page_share_the_checks_read(
 
 
 async def test_control_a_cancelled_caller_neither_stops_nor_swallows() -> None:
-    kept: KeptRead[str, int] = KeptRead(timedelta(minutes=1))
+    kept: KeptReadCoreService[str, int] = KeptReadCoreService(timedelta(minutes=1))
     go = asyncio.Event()
     begun = 0
 
@@ -271,7 +272,7 @@ async def test_control_a_cancelled_caller_neither_stops_nor_swallows() -> None:
 
 async def test_an_answer_newer_than_the_caller_is_read_again_after_its_time() -> None:
     """A clock 20 minutes fast that stepped back does not freeze what was read before the step."""
-    kept: KeptRead[str, int] = KeptRead(timedelta(seconds=0.2))
+    kept: KeptReadCoreService[str, int] = KeptReadCoreService(timedelta(seconds=0.2))
     reads = iter((1, 2))
 
     async def read() -> int:
@@ -285,7 +286,7 @@ async def test_an_answer_newer_than_the_caller_is_read_again_after_its_time() ->
 
 
 async def test_control_a_new_day_starts_with_nothing_and_holds_one_entry() -> None:
-    kept: KeptRead[str, int] = KeptRead(timedelta(minutes=1))
+    kept: KeptReadCoreService[str, int] = KeptReadCoreService(timedelta(minutes=1))
     go = asyncio.Event()
 
     async def old() -> int:

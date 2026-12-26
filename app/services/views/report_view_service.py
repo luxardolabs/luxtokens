@@ -77,11 +77,11 @@ def _days_choice(first: date, last: date, **filters: tuple[str, ...]) -> History
 def _month_choice(
     period: Period, today: date, **filters: tuple[str, ...]
 ) -> HistoryChoice:
-    """The report's month on another history page. The month `today` is in is that page's "this
-    month", which is compared as the report compares it from its first day on; days picked by
-    hand would set the 1st alone against the day before."""
+    """The report's month on another history page, as the days it covers, which that page compares
+    as a month. On the 1st it is that page's "this month": one day picked by hand is compared with
+    the day before."""
     choice = _days_choice(period.first, period.last, **filters)
-    if period.first == today.replace(day=1):
+    if period.first == period.last == today:
         return choice._replace(range=RangePreset.MTD, first=None, last=None)
     return choice
 

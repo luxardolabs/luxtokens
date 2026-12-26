@@ -23,6 +23,7 @@ from app.core.trusted_host import AllowedHostsMiddleware
 from app.db.database import async_session_maker, dispose_engine, get_db_context
 from app.db.db_wait import wait_for_database
 from app.schemas.envelope_schema import ERROR_RESPONSES
+from app.services.core.admin_bootstrap_core_service import AdminBootstrapCoreService
 from app.services.core.database_core_service import DatabaseCoreService
 from app.services.core.first_day_core_service import first_day_core_service
 from app.services.core.insights_core_service import InsightsCoreService
@@ -44,7 +45,7 @@ from app.web.session_gate import SessionGateMiddleware, signed_in
 from app.web.templates import templates
 
 # The line that carries the one-time setup token is a WARNING: written at any LOG_LEVEL.
-LOG_LEVELS = {"app.services.core.admin_bootstrap_core_service": "WARNING"}
+LOG_LEVELS = {AdminBootstrapCoreService.__module__: "WARNING"}
 
 configure_logging(
     service="luxtokens",
