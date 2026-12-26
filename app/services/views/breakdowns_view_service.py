@@ -5,15 +5,16 @@ Every choice lives in the URL: Trends' `range`, `from`, `to` and filter paramete
 dimension, repo by default), `then` (a second one to split each value by) and `sort` (the column).
 A row's name drills in: its value becomes a filter and the page splits by the next dimension."""
 
+import asyncio
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import NamedTuple
 from urllib.parse import urlencode
 
 from starlette.requests import Request
 
 from app.models.enum_model import BreakdownSort, HistoryDimension
-from app.schemas.breakdowns_schema import BreakdownRow, RequestFact
+from app.schemas.breakdowns_schema import BreakdownRow, RequestCounts
 from app.schemas.breakdowns_view_schema import (
     BreakdownsView,
     BreakdownViewRow,
@@ -25,7 +26,12 @@ from app.schemas.trends_schema import COUNT, LinkOption, StatCard, TrendsUnavail
 from app.services.core import breakdowns_core_service as breakdowns
 from app.services.core import history_core_service as history
 from app.services.core.history_core_service import HistoryUnavailableError
-from app.services.core.trends_core_service import clean_filters, resolve, span_label
+from app.services.core.trends_core_service import (
+    clean_filters,
+    earlier_period,
+    resolve,
+    span_label,
+)
 from app.services.core.usage_core_service import utc_now
 from app.services.views import trends_view_service as trends
 from app.services.views.chart_view_service import ChartViewService
@@ -219,7 +225,7 @@ def _share(rows: list[BreakdownRow]) -> list[ShareRow]:
 
 
 def _requests_card(
-    requests: list[RequestFact] | None,
+    requests: RequestCounts | None,
     choice: BreakdownChoice,
     period: Period,
     previous: Period,
@@ -231,14 +237,14 @@ def _requests_card(
         return None
     now = sum(
         breakdowns.request_counts(
-            requests, period, filters, HistoryDimension.HOST, None
+            requests.facts, period, filters, HistoryDimension.HOST, None
         ).values()
     )
     compared = history.comparable(previous)
     before = (
         sum(
             breakdowns.request_counts(
-                requests, previous, filters, HistoryDimension.HOST, None
+                requests.facts, previous, filters, HistoryDimension.HOST, None
             ).values()
         )
         if compared
@@ -254,10 +260,76 @@ def _requests_card(
     )
 
 
-def _requests_note(requests: list[RequestFact] | None) -> str:
+def _requests_note(requests: RequestCounts | None) -> str:
     if requests is None:
         return "Requests could not be read from the usage database just now."
     return ""
+
+
+def _view(
+    request: Request,
+    choice: BreakdownChoice,
+    today: date,
+    period: Period,
+    previous: Period,
+    facts: HistoryFacts,
+    requests: RequestCounts | None,
+) -> BreakdownsView:
+    """The page over `period` against `previous`, from the figures read."""
+    facts, requests = breakdowns.same_names(facts, requests)
+    filters = dict(choice.history.filters)
+    totals = history.totals(facts, period, filters)
+    previous_totals: Measures | None = (
+        history.totals(facts, previous, filters)
+        if history.comparable(previous)
+        else None
+    )
+    rows = breakdowns.rows(
+        facts,
+        period,
+        previous,
+        filters,
+        choice.by,
+        choice.then,
+        None if requests is None else requests.facts,
+    )
+    link = _link(request, choice)
+    by_options, then_options = _options(request, choice)
+    cards = trends.stats(totals, previous_totals)
+    requests_card = _requests_card(requests, choice, period, previous)
+    if requests_card is not None:
+        cards.insert(3, requests_card)
+    pair = "" if choice.then is None else f", then {choice.then.value}"
+    return BreakdownsView(
+        period_label=span_label(period),
+        compare_label=trends.compare_label(previous),
+        coverage_note=trends.coverage_note(history.coverage(period)),
+        range_options=trends.range_options(link, choice.history),
+        custom=trends.custom_range(
+            request.url_for("web.breakdowns").path,
+            choice.history,
+            period,
+            today,
+            [p for p in query(choice) if p[0] in {"by", "then", "sort"}],
+        ),
+        chips=trends.chips(link, choice.history),
+        clear_url=page_url(
+            request, choice._replace(history=choice.history._replace(filters={}))
+        ),
+        repo_filter=trends.repo_filter(link, choice.history, facts, period),
+        filter_groups=trends.filter_groups(link, choice.history, facts, period),
+        filters_open=any(d in filters for d in trends.MENU_DIMENSIONS),
+        stats=cards,
+        by_options=by_options,
+        then_options=then_options,
+        title=f"by {choice.by.value}{pair}",
+        heads=_heads(request, choice),
+        rows=_rows(request, choice, facts, period, rows),
+        share=_share(rows),
+        requests_note=_requests_note(requests),
+        read_at=breakdowns.oldest_read(facts, requests),
+        stale=breakdowns.any_stale(facts, requests),
+    )
 
 
 class BreakdownsViewService:
@@ -274,55 +346,16 @@ class BreakdownsViewService:
         now = now or utc_now()
         today = history.today(now)
         period = resolve(choice.history, today)
-        previous = history.previous_period(period)
+        previous = earlier_period(choice.history, period)
         span = Period(first=previous.first, last=period.last)
-        filters = dict(choice.history.filters)
         try:
             facts = await history.history_core_service.facts(span, now)
         except HistoryUnavailableError as e:
             return TrendsUnavailable(reason=str(e))
-        requests = await breakdowns.breakdowns_core_service.requests(span, now)
-        totals = history.totals(facts, period, filters)
-        previous_totals: Measures | None = (
-            history.totals(facts, previous, filters)
-            if history.comparable(previous)
-            else None
+        requests = await breakdowns.breakdowns_core_service.requests(
+            span, now, read=not facts.stale
         )
-        rows = breakdowns.rows(facts, period, filters, choice.by, choice.then, requests)
-        link = _link(request, choice)
-        by_options, then_options = _options(request, choice)
-        cards = trends.stats(totals, previous_totals)
-        requests_card = _requests_card(requests, choice, period, previous)
-        if requests_card is not None:
-            cards.insert(3, requests_card)
-        pair = "" if choice.then is None else f", then {choice.then.value}"
-        return BreakdownsView(
-            period_label=span_label(period),
-            compare_label=trends.compare_label(previous),
-            coverage_note=trends.coverage_note(history.coverage(period)),
-            range_options=trends.range_options(link, choice.history),
-            custom=trends.custom_range(
-                request.url_for("web.breakdowns").path,
-                choice.history,
-                period,
-                today,
-                [p for p in query(choice) if p[0] in {"by", "then", "sort"}],
-            ),
-            chips=trends.chips(link, choice.history),
-            clear_url=page_url(
-                request, choice._replace(history=choice.history._replace(filters={}))
-            ),
-            repo_filter=trends.repo_filter(link, choice.history, facts, period),
-            filter_groups=trends.filter_groups(link, choice.history, facts, period),
-            filters_open=any(d in filters for d in trends.MENU_DIMENSIONS),
-            stats=cards,
-            by_options=by_options,
-            then_options=then_options,
-            title=f"by {choice.by.value}{pair}",
-            heads=_heads(request, choice),
-            rows=_rows(request, choice, facts, period, rows),
-            share=_share(rows),
-            requests_note=_requests_note(requests),
-            read_at=facts.read_at,
-            stale=facts.stale,
+        # Off the event loop: a crowded range's figures take seconds to add up.
+        return await asyncio.to_thread(
+            _view, request, choice, today, period, previous, facts, requests
         )

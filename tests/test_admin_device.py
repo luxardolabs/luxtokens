@@ -330,9 +330,9 @@ async def test_a_playlist_no_one_has_made_is_refused_and_changes_nothing(
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"rotate_seconds": "-1"}, "greater than or equal to 0"),
-        ({"seconds_overview": "0"}, "a page refreshes every 1 to 3600 seconds"),
-        ({"show_for_overview": "0"}, "a page shows for 1 to 3600 seconds"),
+        ({"rotate_seconds": "-1"}, "Default show time: enter 0 to 3600 seconds"),
+        ({"seconds_overview": "0"}, "Overview refresh: enter 1 to 3600 seconds"),
+        ({"show_for_overview": "0"}, "Overview shows for: enter 1 to 3600 seconds"),
         ({"show_for_overview": "soon"}, "Overview shows for: enter a whole number"),
         ({"name": "  "}, "Name: give the playlist a name"),
     ],

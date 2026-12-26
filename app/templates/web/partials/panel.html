@@ -1,5 +1,5 @@
 {% from "macros/ui.html" import section, stat, bar_row, slice_row, donut_chart, toggle, host_toggle, empty, clock_time, context_chart, alert_list %}
-<div id="panel" data-section-order="today" hx-get="{{ panel.refresh_url }}" hx-trigger="every 30s" hx-swap="outerHTML">
+<div id="panel" data-section-order="today" hx-get="{{ panel.refresh_url }}" hx-trigger="every 30s" hx-swap="outerHTML" hx-request='{"timeout":20000}'>
 {% if not panel.available %}
   <p class="down">The usage database is not answering yet. Retrying every 30 s.</p>
 {% else %}
@@ -30,9 +30,13 @@
     </figcaption>
   </figure>
 
-  {% if panel.alerts %}
-  {% call section("needs a look", "past a limit today · limits in settings", move="alerts") %}
-    {{ alert_list(panel.alerts, display_tz, "today", "Insights") }}
+  {# Drawn while an alert is, and while today's checks could not be read: no section is all clear. #}
+  {% if panel.alerts or panel.alerts_unread or panel.alerts_kept_at %}
+  {% set alerts_aside = "past a limit today · " ~ (("as of " ~ clock_time(panel.alerts_kept_at, display_tz)) if panel.alerts_kept_at else "limits in settings") %}
+  {% call section("needs a look", alerts_aside, move="alerts") %}
+    {% if panel.alerts %}{{ alert_list(panel.alerts, display_tz, "today", "Insights") }}
+    {% elif panel.alerts_unread %}{{ empty("alerts unavailable right now") }}
+    {% else %}{{ empty("nothing was past a limit then") }}{% endif %}
   {% endcall %}
   {% endif %}
 
@@ -40,8 +44,8 @@
   {% call section("hosts", "processor · memory, last " ~ panel.host_span.value, move="hosts") %}
     <div class="host-controls">
       <div class="host-controls-start">
-        <nav class="toggle" aria-label="Host chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}</nav>
-        <nav class="toggle" aria-label="Sort hosts">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}</nav>
+        <nav class="toggle" aria-label="Host chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected, "span") }}{% endfor %}</nav>
+        <nav class="toggle" aria-label="Sort hosts">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected, "sort") }}{% endfor %}</nav>
       </div>
       <nav class="toggle host-toggles" aria-label="Show or hide hosts">{% for name in panel.host_names %}{{ host_toggle(name) }}{% endfor %}</nav>
     </div>
@@ -70,15 +74,16 @@
   {% call section("main vs subagent", "today", move="share") %}
     {% if panel.share %}
     <div class="share">
-      {% for s in panel.share %}<span class="seg seg-{{ loop.index }}" style="--w: {{ s.percent or 0 }}%" title="{{ s.source }} {{ s.usd | usd }}"></span>{% endfor %}
+      {% for s in panel.share %}<span class="seg seg-{{ [loop.index, 5] | min }}" style="--w: {{ s.percent or 0 }}%" title="{{ s.source }} {{ s.usd | usd }}"></span>{% endfor %}
     </div>
-    <p class="legend">{% for s in panel.share %}<span class="key seg-{{ loop.index }}">{{ s.source }} {{ s.percent | pct0 }}</span>{% endfor %}</p>
+    <p class="legend">{% for s in panel.share %}<span class="key seg-{{ [loop.index, 5] | min }}">{{ s.source }} {{ s.percent | pct0 }}</span>{% endfor %}</p>
     {% else %}{{ empty("no spend yet today") }}{% endif %}
   {% endcall %}
 
-  {% call section("active now", "last 5 min · context, last hour", size="fit", move="active", keep_rows=2) %}
+  {% set active_aside = "last 5 min · context, last hour" ~ ((" as of " ~ clock_time(panel.context_kept_at, display_tz)) if panel.context_kept_at else "") %}
+  {% call section("active now", active_aside, size="fit", move="active", keep_rows=2) %}
     {% if panel.active %}
-    {% if panel.context %}{{ context_chart(panel.context, "each active agent's context over the last hour", "compact") }}{% endif %}
+    {% if panel.context %}{{ context_chart(panel.context, "each active agent's context over the last hour", "compact") }}{% else %}{{ empty("context chart unavailable right now") }}{% endif %}
     <ul class="rows active">
       <li class="row head"><span>host</span><span>repo</span><span>model</span><span class="num wide">seen</span><span class="num">context</span><span class="num wide">hooks</span><span class="num">cost</span></li>
       {% for a in panel.active %}
@@ -94,7 +99,7 @@
 
   {% call section("today by", size="fit", move="by") %}
     <nav class="toggle">
-      {% for opt in panel.breakdown_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}
+      {% for opt in panel.breakdown_options %}{{ toggle(opt.label, opt.url, opt.selected, "by") }}{% endfor %}
     </nav>
     {% if panel.breakdown %}
     <div class="donut-by">
@@ -115,7 +120,7 @@
   {% else %}{% set aside = "by repo" %}{% endif %}
   {% call section("today", aside, size="fit", move="detail") %}
     <nav class="toggle">
-      {% for opt in panel.detail_options %}{{ toggle(opt.label, opt.url, opt.selected) }}{% endfor %}
+      {% for opt in panel.detail_options %}{{ toggle(opt.label, opt.url, opt.selected, "detail") }}{% endfor %}
     </nav>
     {% if panel.detail == "cache" %}
       {% if panel.cache is none %}{{ empty("cache figures unavailable right now") }}

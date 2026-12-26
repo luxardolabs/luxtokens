@@ -66,6 +66,7 @@ from app.services.core.insights_core_service import (
     LIVE_EVERY,
     InsightsCoreService,
     InsightsUnavailableError,
+    checks_kept,
 )
 from app.services.core.usage_core_service import (
     MAX_COUNT,
@@ -254,9 +255,12 @@ def _count(values: list[int | None]) -> int | None:
 
 def _cache_total(rows: list[CacheRow]) -> CacheFigures:
     """Every model together; saved leaves out unpriced models, and is unknown when a priced
-    model's figure is (as the page's header shows it)."""
-    unknown = any(c.priced and c.saved_usd is None for c in rows)
-    saved = bounded_sum((c.saved_usd for c in rows if c.saved_usd is not None), MAX_USD)
+    model's figure is or no model has a price (as the page's header shows it)."""
+    known = [c.saved_usd for c in rows if c.saved_usd is not None]
+    unknown = any(c.priced and c.saved_usd is None for c in rows) or (
+        bool(rows) and not known
+    )
+    saved = bounded_sum(known, MAX_USD)
     read = _count([c.read for c in rows])
     return CacheFigures(
         input=_count([c.input for c in rows]),
@@ -347,8 +351,8 @@ class UsageApiCoreService:
 
     @staticmethod
     async def insights(now: datetime) -> UsageInsights:
-        """The last day's insights, and what Today says is past a threshold.
-        InsightsUnavailableError when the store cannot be read."""
+        """The last day's insights, and what Today says is past a threshold: stale when today's
+        checks are an earlier read's. InsightsUnavailableError when the store cannot be read."""
         found = await InsightsCoreService.figures(InsightRange.DAY, now)
         checks = await InsightsCoreService.today(now)
         if checks is None:
@@ -356,7 +360,7 @@ class UsageApiCoreService:
         by_runs = sorted(found.tools, key=lambda t: -t.runs)
         return UsageInsights(
             read_at=now,
-            stale=False,
+            stale=checks_kept(checks, now),
             hooks=[
                 InsightHook(
                     name=shown_name(h.hook),

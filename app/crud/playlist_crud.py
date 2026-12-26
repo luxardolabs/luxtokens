@@ -60,6 +60,11 @@ async def name_taken(
     return await db.scalar(query.limit(1)) is not None
 
 
+async def names(db: AsyncSession) -> list[str]:
+    """Every playlist's name."""
+    return list(await db.scalars(select(DevicePlaylist.name)))
+
+
 async def displays_showing(db: AsyncSession, playlist_id: uuid.UUID) -> int:
     count = await db.scalar(
         select(func.count())

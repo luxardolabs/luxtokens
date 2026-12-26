@@ -14,8 +14,8 @@ What luxtokens does not do, so you can decide whether it fits.
 Set `DEFAULT_TIMEZONE` before you create the tables. The daily summary of events is built in that zone and keeps it. If you change the setting later:
 
 - spend, tokens, sessions and every time shown follow the new zone;
-- request counts on Breakdowns and Report, and Insights' tables, stay on the old zone's days, so a request can count on the day beside the one its cost is on. The further apart the zones, the more of the day that is, and west of the old zone it is most of it;
-- today's requests, and the alerts on Today that come from them, are missing until midnight passes in the old zone. If you are west of it, that is most of the day;
+- request counts on Breakdowns and Report, and Insights' counts by day, stay on the old zone's days, so a request can count on the day beside the one its cost is on. The further apart the zones, the more of the day that is, and west of the old zone it is most of it;
+- today's requests are missing there until midnight passes in the old zone. If you are west of it, that is most of the day;
 - the app logs a warning at each start, naming both zones.
 
 Set it back to end the difference.

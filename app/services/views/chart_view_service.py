@@ -116,6 +116,8 @@ def _bar_chart(
     value per column (None: no point), is drawn over the bars through each bar's middle."""
     heights = [sum(_known(c.values.get(s.key, 0.0)) for s in series) for c in columns]
     top = nice_ceiling(max([*heights, *(_known(v) for v in line)], default=0.0))
+    # A figure that is unknown or below zero has no height, and is still not nothing.
+    told = any(c.values.get(s.key, 0.0) != 0 for c in columns for s in series)
     slot = CHART_WIDTH / max(len(columns), 1)
     width = max(slot * BAR_FILL, 1.0)
     drawn = []
@@ -172,7 +174,8 @@ def _bar_chart(
             )
             for c in reversed(columns)
         ],
-        empty=top == 0,
+        empty=top == 0 and not told,
+        undrawn=top == 0 and told,
         line_points=_line(line, slot, top),
         line_label=line_label if any(v is not None for v in line) else "",
     )

@@ -2,6 +2,7 @@
 the named screen lists displays point at. A display reads its playlist with its config
 (device_core_service.playlist_settings)."""
 
+import unicodedata
 import uuid
 
 from sqlalchemy.exc import IntegrityError
@@ -9,13 +10,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud import playlist_crud
 from app.models.device_model import DevicePlaylist
+from app.models.enum_model import DevicePage
 from app.schemas.device_schema import Playlist, PlaylistSettings, PlaylistSummary
 from app.services.core.device_core_service import (
+    BLANK_CHARS,
     NAME_MAX,
     STANDARD_SCREENS_NAME,
     is_device_name,
     known_pages,
     playlist_settings,
+    standard_pages,
 )
 
 
@@ -23,14 +27,34 @@ class PlaylistInUseError(Exception):
     """A playlist a display shows is not deleted: the display would have nothing to show."""
 
 
-# Drawn with no width: a name holding one reads as the name without it.
-_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\ufe0e\ufe0f"))
+# What a page draws as nothing (Unicode's Default_Ignorable_Code_Point: joiners, variation
+# selectors, bidi controls, tags), as ranges; and the letters and symbols it draws as a blank.
+_IGNORED = (
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+_DRAWN: dict[int, str | None] = {
+    **{code: None for low, high in _IGNORED for code in range(low, high + 1)},
+    **{ord(c): " " for c in BLANK_CHARS},
+}
 
 
 def _as_drawn(name: str) -> str:
-    """A name as a page shows it, for telling two apart: no zero-width characters, each run of
-    whitespace one space (HTML collapses them), case folded."""
-    return " ".join(name.translate(_ZERO_WIDTH).split()).casefold()
+    """A name as a page shows it, for telling two apart: without what draws nothing, each run of
+    blanks one space (HTML collapses them), an accented letter one way however it is spelled."""
+    return " ".join(unicodedata.normalize("NFC", name.translate(_DRAWN)).split())
 
 
 def _checked_name(name: str) -> str:
@@ -41,7 +65,7 @@ def _checked_name(name: str) -> str:
         raise ValueError(
             f"a playlist name is 1 to {NAME_MAX} characters of text, one of them visible"
         )
-    if _as_drawn(name) == _as_drawn(STANDARD_SCREENS_NAME):
+    if _as_drawn(name).casefold() == STANDARD_SCREENS_NAME.casefold():
         raise ValueError(
             f"{STANDARD_SCREENS_NAME!r} is what a display with no playlist shows: "
             "give the playlist another name"
@@ -64,9 +88,25 @@ def _store(playlist: DevicePlaylist, wanted: PlaylistSettings, name: str) -> Non
     playlist.show_countdown = wanted.show_countdown
 
 
+def _held_pages(playlist: DevicePlaylist) -> list[DevicePage]:
+    """Every screen a playlist holds, those this server cannot fill now included; the standard
+    screens for one that holds none the API knows."""
+    return known_pages(playlist.pages) or standard_pages()
+
+
 class PlaylistCoreService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    async def _refuse_a_look_alike(self, name: str) -> None:
+        """ValueError when another playlist's name is drawn as `name` is: a list or a display's
+        picker would show two of one name."""
+        drawn = _as_drawn(name)
+        for held in await playlist_crud.names(self.db):
+            if held != name and _as_drawn(held) == drawn:
+                raise ValueError(
+                    f"a playlist is already named {held!r}, which reads the same"
+                )
 
     async def list_playlists(self) -> list[PlaylistSummary]:
         """Every playlist by name: its screens and how many displays show it."""
@@ -74,7 +114,7 @@ class PlaylistCoreService:
             PlaylistSummary(
                 id=playlist.id,
                 name=playlist.name,
-                screens=len(playlist_settings(playlist).pages),
+                screens=len(_held_pages(playlist)),
                 displays=displays,
                 created_at=playlist.created_at,
             )
@@ -90,9 +130,9 @@ class PlaylistCoreService:
         if playlist is None:
             return None
         settings = playlist_settings(playlist)
-        pages = known_pages(playlist.pages) or settings.pages
         return Playlist(
-            id=playlist.id, settings=settings.model_copy(update={"pages": pages})
+            id=playlist.id,
+            settings=settings.model_copy(update={"pages": _held_pages(playlist)}),
         )
 
     async def create(self, wanted: PlaylistSettings) -> uuid.UUID:
@@ -100,6 +140,7 @@ class PlaylistCoreService:
         name = _checked_name(wanted.name)
         if await playlist_crud.name_taken(self.db, name):
             raise _taken(name)
+        await self._refuse_a_look_alike(name)
         playlist = DevicePlaylist(id=uuid.uuid4())
         _store(playlist, wanted, name)
         try:
@@ -119,6 +160,9 @@ class PlaylistCoreService:
             return False
         if await playlist_crud.name_taken(self.db, name, other_than=playlist_id):
             raise _taken(name)
+        # A name that reads as it did stays: only a new one is held against the others.
+        if _as_drawn(name) != _as_drawn(playlist.name):
+            await self._refuse_a_look_alike(name)
         try:
             # As in create: a name another save took since the check is refused, not a 500.
             async with self.db.begin_nested():

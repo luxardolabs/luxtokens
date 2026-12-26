@@ -10,8 +10,12 @@ one Claude Code obeys whoever runs it:
     macOS  /Library/Application Support/ClaudeCode/managed-settings.json
     Linux  /etc/claude-code/managed-settings.json
 
+Claude Code merges each `managed-settings.d/*.json` beside it over that file: `set` refuses while
+one sets telemetry of its own, naming it, and `check` reads them too.
+
 `set` tests the intake with the token first and writes nothing unless both endpoints answer 200.
-It then backs the file up (when there is one), replaces every OTEL_* key with luxtokens' set,
+It then backs the file up (when there is one), replaces every OTEL_* key with luxtokens' set, sets
+`otelHeadersHelper` to none (a helper's headers, a user's own included, replace the token),
 keeps every other key and the file's mode, owner and group (a new file is 0644, so Claude Code
 running as the user can read it), and makes the managed folder enterable by everyone. A managed
 file or folder that is a symlink is refused. The token is asked for without echo, or read from
@@ -41,6 +45,8 @@ MANAGED = {
     "linux": Path("/etc/claude-code/managed-settings.json"),
 }
 FILE_MODE = 0o644
+# The setting that names a command whose output gives the export its headers.
+HELPER = "otelHeadersHelper"
 
 
 def managed_path(platform: str = sys.platform) -> Path:
@@ -72,7 +78,8 @@ def merged(settings: dict[str, object], token: str, endpoint: str) -> dict[str, 
     """`settings` with every OTEL_* key replaced by the intake's; every other key is kept.
 
     An OTEL_* key left behind (a per-signal endpoint, an old header) would override or garble the
-    intake's, so none survives.
+    intake's, so none survives. The headers helper is set to none: one in any settings file, the
+    user's own included, gives headers that replace the token's.
     """
     old = settings.get("env")
     if old is not None and not isinstance(old, dict):
@@ -81,16 +88,20 @@ def merged(settings: dict[str, object], token: str, endpoint: str) -> dict[str, 
         )
     env = {k: v for k, v in (old or {}).items() if not k.startswith("OTEL_")}
     env.update(intake_env(token, endpoint))
-    return {**settings, "env": env}
+    return {**settings, HELPER: "", "env": env}
 
 
 def post_status(url: str, header: str, timeout: float = 10) -> str:
     """POST an empty export to `url` with `header` ("Name=value"): its status, or why none came."""
     name, _, value = header.partition("=")
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as exc:  # a bracket left open, a port that is no number
+        return f"refused: {url} is not a URL ({exc})"
     if parts.scheme != "https" or not parts.hostname:
         return f"refused: {url} is not an https URL"
-    conn = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=timeout)
+    conn = http.client.HTTPSConnection(parts.hostname, port, timeout=timeout)
     try:
         conn.request(
             "POST", parts.path, b"{}", {name: value, "Content-Type": "application/json"}
@@ -117,14 +128,47 @@ def probe(endpoint: str, header: str) -> dict[str, str]:
 
 
 def read_settings(path: Path) -> dict[str, object]:
+    """The settings `path` holds; none for a missing or an empty file. A file saved with a byte
+    order mark or in UTF-16 is read, as Claude Code reads it."""
     try:
-        text = path.read_text(encoding="utf-8")
+        held = path.read_bytes()
     except FileNotFoundError:
         return {}
-    data = json.loads(text)
+    try:
+        data = json.loads(held or b"{}")
+    except ValueError as exc:  # its text names a place in the file, never what is there
+        raise SystemExit(f"{path} is not JSON ({exc}): fix it by hand first") from None
     if not isinstance(data, dict):
         raise SystemExit(f"{path} is not a JSON object: fix it by hand first")
     return data
+
+
+def dropin_settings(path: Path) -> list[tuple[Path, dict[str, object]]]:
+    """The managed settings Claude Code merges over `path`, in the order it does: each
+    `managed-settings.d/*.json` beside it by name, hidden ones left out."""
+    folder = path.with_suffix(".d")
+    try:
+        files = sorted(
+            f
+            for f in folder.iterdir()
+            if f.suffix == ".json" and not f.name.startswith(".")
+        )
+    except FileNotFoundError:
+        return []
+    except NotADirectoryError:
+        return []
+    return [(f, read_settings(f)) for f in files]
+
+
+def telemetry_keys(settings: dict[str, object]) -> list[str]:
+    """What `settings` says of telemetry: its env's OTEL_* keys and the switch, and the helper."""
+    env = settings.get("env")
+    keys = [
+        k
+        for k in (env if isinstance(env, dict) else {})
+        if k.startswith("OTEL_") or k == "CLAUDE_CODE_ENABLE_TELEMETRY"
+    ]
+    return sorted(keys) + ([HELPER] if settings.get(HELPER) else [])
 
 
 def write_settings(path: Path, settings: dict[str, object]) -> tuple[Path | None, int]:
@@ -212,12 +256,23 @@ def cmd_set(path: Path, token_file: str | None, endpoint: str) -> int:
     if hasattr(os, "geteuid") and os.geteuid() != 0:
         print(f"{path} belongs to root: run this with sudo")
         return 2
+    # Read before the token is asked for: a file it cannot use stops it here.
+    held = read_settings(path)
+    for dropin, settings in dropin_settings(path):
+        if keys := telemetry_keys(settings):
+            print(f"{dropin} sets {', '.join(keys)}")
+            print(
+                "Claude Code reads it over the managed file: take them out of it first. "
+                "Nothing changed"
+            )
+            return 1
     token = read_token(token_file)
+    wanted = merged(held, token, endpoint)
     print(f"testing the token against {endpoint}")
     if not report(probe(endpoint, f"Authorization=Bearer {token}")):
         print(f"nothing changed: {path} is as it was")
         return 1
-    backup, mode = write_settings(path, merged(read_settings(path), token, endpoint))
+    backup, mode = write_settings(path, wanted)
     print(f"wrote    {path} (mode {mode:o})")
     if not mode & 0o004:
         print(
@@ -234,13 +289,22 @@ def cmd_set(path: Path, token_file: str | None, endpoint: str) -> int:
 def cmd_check(path: Path, expected: str | None = None) -> int:
     print(f"file     {path}")
     try:
-        env = read_settings(path).get("env") or {}
+        held = read_settings(path)
+        dropins = dropin_settings(path)
     except PermissionError:
         print("         it or its folder is not readable by this user: run with sudo")
         return 1
-    if not isinstance(env, dict):
-        print("         its env is not an object")
-        return 1
+    env: dict[str, object] = {}
+    helper: object = None
+    for source, settings in [(path, held), *dropins]:
+        part = settings.get("env") or {}
+        if not isinstance(part, dict):
+            print(f"         the env of {source} is not an object")
+            return 1
+        env.update(part)
+        helper = settings.get(HELPER, helper)
+        if source != path and (keys := telemetry_keys(settings)):
+            print(f"over it  {source}: {', '.join(keys)}")
     endpoint = str(env.get("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
     header = str(env.get("OTEL_EXPORTER_OTLP_HEADERS", ""))
     print(f"endpoint {endpoint or '(none)'}")
@@ -249,16 +313,22 @@ def cmd_check(path: Path, expected: str | None = None) -> int:
     want = intake_env(token, expected or endpoint)
     wrong = sorted(k for k, v in want.items() if env.get(k) != v)
     wrong += sorted(k for k in env if k.startswith("OTEL_") and k not in want)
+    if helper:
+        wrong.append(HELPER)  # its headers replace the token's
+    if helper is None:
+        print(f"helper   {HELPER} is not turned off: a user's own would replace the")
+        print("         token. Running set again turns it off")
     if wrong:
         print(f"differs  {', '.join(wrong)}")
         print("         not luxtokens' settings: run set")
         return 1
-    mode = path.stat().st_mode & 0o777
-    print(f"mode     {mode:o}")
-    if not mode & 0o004:
-        print(
-            "         only root can read it: right only where Claude Code runs as root"
-        )
+    if path.exists():  # else a drop-in alone holds the settings
+        mode = path.stat().st_mode & 0o777
+        print(f"mode     {mode:o}")
+        if not mode & 0o004:
+            print(
+                "         only root can read it: right only where Claude Code runs as root"
+            )
     return 0 if report(probe(endpoint, header)) else 1
 
 

@@ -2,12 +2,14 @@
 pair of values of two) over a period against the period before, the requests counted per day, and
 one calendar month's report. Transport-agnostic: the pages label and draw them."""
 
+from collections.abc import Mapping
 from datetime import date, datetime
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
 from app.models.enum_model import Coverage, HistoryDimension
-from app.schemas.history_schema import BreakdownLine, Measures, Period
+from app.schemas.history_schema import BreakdownLine, Measures, Names, Period
 
 
 class RequestFact(BaseModel):
@@ -18,6 +20,17 @@ class RequestFact(BaseModel):
     day: date
     tags: tuple[str, ...]
     n: int
+
+
+class RequestCounts(NamedTuple):
+    """The requests counted over a span of days, and when they were read (`stale`: the rollup
+    could not be read just now, and these are an earlier read's). `names`: the tag values each
+    crowded day keeps, as HistoryFacts has them."""
+
+    facts: list[RequestFact]
+    read_at: datetime
+    stale: bool
+    names: Mapping[date, Names] = {}
 
 
 class BreakdownRow(BaseModel):
@@ -37,7 +50,8 @@ class ReportFigures(BaseModel):
     """A calendar month's report: its days (to today in the current month), how much of them the
     data covers, its totals and requests against the month before (None: not all covered), what
     caching saved at least, the largest repos, models and hosts, its days' figures, and when
-    the history was read (`stale`: some days' figures are an earlier read's)."""
+    the figures were read (`stale`: some, the requests among them, are an earlier read's).
+    `requests` is None when they could not be read at all."""
 
     month: date
     period: Period

@@ -2,6 +2,7 @@
 values. It reads the history as one page view does, and computes the bars, the average and the
 calendar with the page's own rules (trends_core_service)."""
 
+import asyncio
 import itertools
 from collections.abc import Mapping
 from datetime import date, datetime
@@ -32,12 +33,14 @@ from app.schemas.usage_api_schema import (
 )
 from app.services.core import history_core_service as history
 from app.services.core import token_figures_core_service as token_figures
+from app.services.core._usage_shared_reads import SharedRead
 from app.services.core.history_core_service import HistoryUnavailableError
 from app.services.core.trends_core_service import (
     AVERAGE_DAYS,
     add,
     buckets,
     chart_parts,
+    earlier_period,
     figure,
     measure_value,
     moving_average,
@@ -119,6 +122,10 @@ def _compared(
 # on the clock, brought up to date.
 _HELD: dict[tuple[object, ...], tuple[UsageTrends, float | None]] = {}
 HELD_ANSWERS = 64
+# The answers being computed, each shared by every display that asks for it meanwhile.
+_WORKED: SharedRead[tuple[object, ...], tuple[UsageTrends, float | None]] = SharedRead(
+    0
+)
 
 
 class UsageTrendsCoreService:
@@ -129,16 +136,19 @@ class UsageTrendsCoreService:
         now = now or utc_now()
         today = history.today(now)
         period = resolve(choice, today)
-        before = history.previous_period(period)
+        before = earlier_period(choice, period)
         pulse_days = pulse_span(today)
         span = Period(
             first=min(before.first, pulse_days.first),
             last=max(period.last, pulse_days.last),
         )
         filters = dict(choice.filters)
+        month = Period(first=today.replace(day=1), last=today)
         facts = await history.history_core_service.facts(span, now)
         try:
-            grid = await history.history_core_service.hourly(period, filters, now)
+            grid = await history.history_core_service.hourly(
+                period, filters, now, read=not facts.stale
+            )
         except HistoryUnavailableError:
             grid = None
         key = (
@@ -156,13 +166,15 @@ class UsageTrendsCoreService:
         )
         held = _HELD.get(key) if facts.version else None
         if held is None:
-            month_usd = history.totals(
-                facts, Period(first=today.replace(day=1), last=today), filters
-            ).usd
-            held = (
-                _answer(choice, today, period, before, filters, facts, grid),
-                month_usd,
-            )
+
+            def work() -> tuple[UsageTrends, float | None]:
+                return (
+                    _answer(choice, today, period, before, filters, facts, grid),
+                    history.totals(facts, month, filters).usd,
+                )
+
+            # Off the event loop: half a year of days takes seconds to add up.
+            held = await _WORKED.get(key, lambda: asyncio.to_thread(work))
             if facts.version:
                 while len(_HELD) >= HELD_ANSWERS:
                     del _HELD[next(iter(_HELD))]

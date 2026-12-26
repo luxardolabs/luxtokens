@@ -2,7 +2,8 @@
 
 import json
 import re
-from collections.abc import Collection
+from collections import Counter
+from collections.abc import Collection, Iterable
 from datetime import datetime
 
 from app.crud import usage_crud
@@ -19,13 +20,25 @@ MERGED_MODEL = usage_crud.MERGED
 
 
 def shown_name(name: str, shown: int = NAME_SHOWN, written: int = NAME_BYTES) -> str:
-    """`name` as a display's answer holds it: whole, or cut and ending in "…"."""
-    size = 0
-    for i, char in enumerate(name):
-        size += len(json.dumps(char, ensure_ascii=False).encode()) - 2
-        if i >= shown or size > written:
-            return name[: i - 1] + "…"
-    return name
+    """`name` as a display's answer holds it: whole, or its start and its end with "…" for what
+    is between (two long names often differ at their end only). The end takes a third."""
+    sizes = [len(json.dumps(c, ensure_ascii=False).encode()) - 2 for c in name]
+    if len(name) <= shown and sum(sizes) <= written:
+        return name
+
+    def fit(taken: Iterable[int], chars: int, room: int) -> tuple[int, int]:
+        """How many of `taken` fit, in characters and bytes, and the bytes they take."""
+        count = used = 0
+        for size in taken:
+            if count == chars or used + size > room:
+                break
+            count, used = count + 1, used + size
+        return count, used
+
+    chars, room = shown - 1, written - len("…".encode())
+    end, used = fit(reversed(sizes), chars // 3, room // 3)
+    start, _ = fit(sizes, chars - end, room - used)
+    return f"{name[:start]}…{name[len(name) - end :]}"
 
 
 def merged_label(shown: Collection[str], merged: int) -> str:
@@ -46,6 +59,21 @@ def model_family(model: str) -> str:
         if family in model:
             return family
     return model
+
+
+def host_names(hosts: Iterable[str]) -> dict[str, str]:
+    """How a page names each of `hosts`: by its first label (`host10.example.net` -> `host10`),
+    or whole when another domain has a host of the same first label (`pi.lan`, `pi.office`), or
+    when that label is a number (an IP address). A name with no domain takes nothing from one
+    with: `pi` and `pi.lan` are read as one machine."""
+    given = set(hosts)
+    first = Counter(h.split(".", 1)[0] for h in given if "." in h)
+    names = {}
+    for host in given:
+        label = host.split(".", 1)[0]
+        whole = first[label] > 1 or label.isdecimal() or not label
+        names[host] = host if whole else label
+    return names
 
 
 def latest_sum(bands: list[BandSeries], since: datetime | None = None) -> float | None:

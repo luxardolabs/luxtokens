@@ -19,10 +19,10 @@ from app.web.templates import templates
 router = APIRouter(prefix="/docs")
 
 PAGE = "pages/docs/index.html"
-# A guide's slug (api, hosting); anything else is not found.
-Slug = Annotated[str, Path(max_length=20)]
-# A picture's path under docs/images/; anything else is not found.
-ImageName = Annotated[str, Path(max_length=100)]
+# A guide's slug (api, hosting); anything else, however long, is not found.
+Slug = Annotated[str, Path()]
+# A picture's path under docs/images/; anything else, however long, is not found.
+ImageName = Annotated[str, Path()]
 
 
 # route-smoke: covered — the suite requests the full path (/docs).

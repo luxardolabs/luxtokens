@@ -244,10 +244,12 @@ async def test_the_rows_past_the_cap_are_summed_in_one(
     count = TABLE_ROWS + 3
     for n in range(count):
         repo = f"r{n:03d}"
+        asked = event("api_request", YESTERDAY, {}, repo=repo)
+        asked.model = OPUS
         await insert(
             db,
             cost(YESTERDAY, float(count - n), repo=repo, model=OPUS),
-            event("api_request", YESTERDAY, {}, repo=repo),
+            asked,
         )
     params = {"range": "7d", "sort": sort} | ({"then": then} if then else {})
     html = (await client.get("/breakdowns", params=params)).text
@@ -257,7 +259,7 @@ async def test_the_rows_past_the_cap_are_summed_in_one(
     assert all("href=" in row for row in drawn[:-1])
     last = re.findall(r">([^<]+)<", drawn[-1])
     assert "href=" not in drawn[-1] and "<svg" not in drawn[-1]
-    assert (last[0], last[1], last[9]) == ("3 more", "$6.00", "3" if not then else "0")
+    assert (last[0], last[1], last[9]) == ("3 more", "$6.00", "3")
     share = html.split("share of spend")[1].split("</section>")[0]
     assert "$20,706.00" in _spend_card(html) and "1%" in share
 

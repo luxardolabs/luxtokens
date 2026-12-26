@@ -1,9 +1,10 @@
 """Reads and writes of the device tables. No commit here: the request's session owns it."""
 
 import uuid
+from collections import Counter
 from datetime import datetime
 
-from sqlalchemy import and_, case, column, delete, func, or_, select, true
+from sqlalchemy import and_, column, delete, func, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -117,6 +118,18 @@ async def delete_waiting_keys(db: AsyncSession, device_id: uuid.UUID) -> None:
 async def add_telemetry(db: AsyncSession, report: DeviceTelemetry) -> None:
     db.add(report)
     await db.flush()
+
+
+async def telemetry_count_since(
+    db: AsyncSession, device_id: uuid.UUID, since: datetime
+) -> int:
+    """How many of a device's reports are from `since` on."""
+    found = await db.scalar(
+        select(func.count())
+        .select_from(DeviceTelemetry)
+        .where(DeviceTelemetry.device_id == device_id, DeviceTelemetry.time >= since)
+    )
+    return found or 0
 
 
 async def telemetry_between(
@@ -300,29 +313,35 @@ async def get_by_mac_for_update(db: AsyncSession, mac_address: str) -> Device | 
 async def unclaimed(
     db: AsyncSession,
 ) -> list[tuple[uuid.UUID, str | None, datetime | None, datetime]]:
-    """Every unclaimed device: (id, address, last seen, first seen). The address is the one its
-    oldest registration still waiting came from: a later one, which anybody can send, does not
-    make the display theirs."""
-    oldest = (
-        select(DeviceWaitingKey.device_id, DeviceWaitingKey.claim_address)
-        .ext(distinct_on(DeviceWaitingKey.device_id))
-        .order_by(DeviceWaitingKey.device_id, DeviceWaitingKey.waiting_since)
-        .subquery()
-    )
-    rows = await db.execute(
-        select(
-            Device.id,
-            case(
-                (oldest.c.device_id.is_not(None), oldest.c.claim_address),
-                else_=Device.claim_address,
-            ),
-            Device.last_seen_at,
-            Device.created_at,
+    """Every unclaimed device: (id, address, last seen, first seen). A MAC is all a registration
+    proves, so any address may have sent one for a display that is not its own: of those with a
+    registration still waiting for it, the display counts for the one that holds the fewest."""
+    rows = (
+        await db.execute(
+            select(
+                Device.id, Device.claim_address, Device.last_seen_at, Device.created_at
+            ).where(Device.status == DeviceStatus.UNCLAIMED)
         )
-        .outerjoin(oldest, oldest.c.device_id == Device.id)
-        .where(Device.status == DeviceStatus.UNCLAIMED)
+    ).all()
+    senders: dict[uuid.UUID, set[str | None]] = {
+        device_id: {address} for device_id, address, _, _ in rows
+    }
+    waiting = await db.execute(
+        select(DeviceWaitingKey.device_id, DeviceWaitingKey.claim_address)
     )
-    return [(i, address, seen, created) for i, address, seen, created in rows.all()]
+    for device_id, address in waiting.all():
+        if device_id in senders:
+            senders[device_id].add(address)
+    held = Counter(address for sent in senders.values() for address in sent)
+    return [
+        (
+            device_id,
+            min(senders[device_id], key=lambda address: (held[address], address or "")),
+            seen,
+            created,
+        )
+        for device_id, _, seen, created in rows
+    ]
 
 
 # Any number no other advisory lock of this database uses.

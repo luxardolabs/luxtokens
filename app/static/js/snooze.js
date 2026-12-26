@@ -1,6 +1,7 @@
 // "needs a look" alerts (alert_list in macros/ui.html): each one can be snoozed in this browser
 // until its problem happens again. A snooze keeps the alert's key (its title) and its mark: a JSON
-// object of when each part of the problem last happened (a failure, a stall, a slower slow run).
+// object of when each part of the problem last happened (a failure, a stall, the last day a hook was
+// slow), and how slow a slow hook is, so it comes back slower or on a later day it is slow again.
 // The alert stays hidden while every part of its mark is one snoozed and no newer; Today and each
 // range of Insights count different spans of one problem, so a mark that is only older, or lacks a
 // part, hides it too, and looking at one page never drops a snooze made on another. The line under

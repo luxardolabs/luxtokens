@@ -144,6 +144,8 @@ async def test_device_key_trends_reads_do_not_starve_todays_board_read(
         *,
         kind: str | None = None,
         other_than: Sequence[str] = (),
+        types: Sequence[str] = (),
+        keep: Sequence[TagIs] = (),
     ) -> list[Row]:
         return []
 
@@ -163,9 +165,11 @@ async def test_device_key_trends_reads_do_not_starve_todays_board_read(
         period: Period,
         filters: Mapping[HistoryDimension, tuple[str, ...]],
         now: datetime | None = None,
+        *,
+        read: bool = True,
     ) -> HourGrid:
         hourly_reads.append(tuple(filters.get(HistoryDimension.SKILL, ())))
-        return await real_hourly(self, period, filters, now)
+        return await real_hourly(self, period, filters, now, read=read)
 
     monkeypatch.setattr(history.HistoryCoreService, "hourly", counted)
     # The route: a claimed device's key, a skill filter of the caller's choosing, one hourly
@@ -229,6 +233,8 @@ async def test_control_one_trends_request_leaves_the_board_read_prompt(
         *,
         kind: str | None = None,
         other_than: Sequence[str] = (),
+        types: Sequence[str] = (),
+        keep: Sequence[TagIs] = (),
     ) -> list[Row]:
         return []
 

@@ -14,7 +14,7 @@
   </div>
   {% if view.alerts %}
   {% call section("needs a look", "past a limit · " ~ view.span_label, move="needs") %}
-    {{ alert_list(view.alerts, display_tz, view.span_label, "show", with_day=true) }}
+    {{ alert_list(view.alerts, display_tz, view.span_label, "show", day_format=view.day_format) }}
   {% endcall %}
   {% endif %}
 
@@ -27,14 +27,14 @@
     <ul class="rows cols-7">
       <li class="row head"><span>when</span><span>host</span><span>repo</span><span>how</span><span class="num">before</span><span class="num">after</span><span class="num">freed</span></li>
       {% for c in view.compactions %}
-      <li class="row"><span class="dim mono">{{ c.at | localtime(display_tz) | time('%a') }} {{ clock_time(c.at, display_tz) }}</span><span>{{ c.host_short }}</span><span class="clip">{{ c.repo }}</span><span{% if not c.succeeded %} class="hot"{% endif %}>{{ c.trigger }}{% if not c.succeeded %} · failed{% endif %}</span><span class="num">{{ c.before | compact }}</span><span class="num">{{ c.after | compact }}</span><span class="num dim">{{ c.freed | compact }}</span></li>
+      <li class="row"><span class="dim mono">{{ c.at | localtime(display_tz) | time(view.day_format) }} {{ clock_time(c.at, display_tz) }}</span><span>{{ c.host_short }}</span><span class="clip">{{ c.repo }}</span><span{% if not c.succeeded %} class="hot"{% endif %}>{{ c.trigger }}{% if not c.succeeded %} · failed{% endif %}</span><span class="num">{{ c.before | compact }}</span><span class="num">{{ c.after | compact }}</span><span class="num dim">{{ c.freed | compact }}</span></li>
       {% endfor %}
     </ul>
     {% else %}{{ empty("no compaction in this span") }}{% endif %}
   {% endcall %}
 
   <div class="insights-grid">
-  {% call section("hooks", days_label, id="hooks", move="hooks") %}
+  {% call section("hooks", view.span_label, id="hooks", move="hooks") %}
     {% if view.hooks %}
     <ul class="rows cols-6">
       <li class="row head"><span>hook</span><span class="num">runs</span><span class="num">time</span><span class="num">typical</span><span class="num">slow</span><span class="num">blocked</span></li>
@@ -45,7 +45,7 @@
     {% else %}{{ empty("no hook ran") }}{% endif %}
   {% endcall %}
 
-  {% call section("tools", days_label, id="tools", move="tools") %}
+  {% call section("tools", view.span_label, id="tools", move="tools") %}
     {% if view.tools %}
     <ul class="rows cols-6">
       <li class="row head"><span>tool</span><span class="num">runs</span><span class="num">failed</span><span class="num">time</span><span class="num">typical</span><span class="num">slow</span></li>
@@ -56,7 +56,7 @@
     {% else %}{{ empty("no tool ran") }}{% endif %}
   {% endcall %}
 
-  {% call section("speed", "typical / slow 1 in 10", move="speed") %}
+  {% call section("speed", "typical / slow 1 in 10 · " ~ view.span_label, move="speed") %}
     {% if view.latency %}
     <ul class="rows cols-4">
       <li class="row head"><span>model</span><span class="num">requests</span><span class="num">starts answering</span><span class="num">finishes</span></li>
@@ -67,7 +67,7 @@
     {% else %}{{ empty("no request") }}{% endif %}
   {% endcall %}
 
-  {% call section("subagents", days_label, move="subagents") %}
+  {% call section("subagents", view.span_label, move="subagents") %}
     {% if view.subagents %}
     <ul class="rows cols-5">
       <li class="row head"><span>agent type</span><span class="num">runs</span><span class="num">tokens</span><span class="num">typical</span><span class="num">slow</span></li>
@@ -96,7 +96,7 @@
     {% else %}{{ empty("no compaction") }}{% endif %}
   {% endcall %}
 
-  {% call section("MCP connections", ("failing often · " if view.mcp_hot else "") ~ days_label, id="mcp", move="mcp") %}
+  {% call section("MCP connections", ("failing often · " if view.mcp_hot else "") ~ view.span_label, id="mcp", move="mcp") %}
     {% if view.mcp %}
     <ul class="rows cols-3">
       <li class="row head"><span>connects via</span><span class="num">tries</span><span class="num">failed</span></li>

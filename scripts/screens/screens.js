@@ -17,7 +17,7 @@ const { BASE, answerFromApp, shown, signInOrChange } = require("./app.js");
 const OUT = process.argv[2];
 const PAGES = [
   "/", "/trends", "/trends?measure=tokens", "/breakdowns", "/breakdowns?by=repo&then=model",
-  "/report", "/insights", "/admin/", "/admin/playlists", "/admin/playlists/new", "/admin/install",
+  "/report", "/insights", "/insights?range=30d", "/admin/", "/admin/playlists", "/admin/playlists/new", "/admin/install",
   "/admin/devices/claim", "/admin/firmware", "/admin/database", "/admin/components",
   "/account/password", "/releases", "/docs", "/docs/today", "/docs/claude-code", "/docs/settings",
   "/docs/architecture",

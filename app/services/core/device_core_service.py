@@ -210,8 +210,9 @@ _COLOR = re.compile(r"--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;")
 # Registering needs no credential, so what waits to be claimed is bounded: this many unclaimed
 # displays (first_to_go says which is dropped past it; it answers 401 and registers again), and
 # this many registrations of one MAC beside the newest, those still asking aside. An address
-# registers at most 10 an hour.
-UNCLAIMED_KEPT = 200
+# registers at most 10 an hour. More than a whole IPv4 /24 holds at HOME_DISPLAYS an address
+# (759): to fill the list it must hold more on some address than a home does, and those go first.
+UNCLAIMED_KEPT = 1000
 WAITING_KEPT = 64
 # A waiting display asks every 10 to 15 s: one not heard from for this long has stopped.
 STILL_ASKING = timedelta(minutes=2)
@@ -244,6 +245,9 @@ def first_to_go(waiting: list[WaitingDisplay], now: datetime) -> WaitingDisplay:
 
 # A display's reports: the longest any page or command looks back.
 REPORTS_KEPT_FOR = timedelta(days=30)
+# A display reports once every CONFIG_SECONDS, and again after a restart or a changed setting: this
+# many are stored in that time, so one key cannot fill the store.
+REPORTS_PER_CYCLE = 10
 
 
 class DeviceStateError(Exception):
@@ -281,13 +285,13 @@ NAME_MAX = 64
 NAME_FORMAT_CHARS = frozenset({"\u200d", "\ufe0f"})
 # Letters and symbols that Unicode draws as blank: the Hangul fillers, the empty braille cell and
 # the null note head, and the blank hieroglyphs.
-_BLANK_CHARS = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159\U00013441\U00013442")
+BLANK_CHARS = frozenset("\u115f\u1160\u3164\uffa0\u2800\U0001d159\U00013441\U00013442")
 
 
 def _draws(char: str) -> bool:
     """Whether the character shows something by itself: a letter, number, punctuation or symbol
     that is not a blank one. A space, a joiner or a combining mark does not."""
-    return unicodedata.category(char)[0] in "LNPS" and char not in _BLANK_CHARS
+    return unicodedata.category(char)[0] in "LNPS" and char not in BLANK_CHARS
 
 
 def is_device_name(name: str) -> bool:
@@ -457,8 +461,22 @@ def playlist_settings(playlist: DevicePlaylist | None) -> PlaylistSettings:
     )
 
 
-# What a display's gear panel writes too (PanelSettings), by its column.
-PANEL_FIELDS = ("brightness_day", "brightness_night", "theme_pack", "theme_scheme")
+# What an admin sets on a display (its edit page), by its column. The display's own gear panel
+# writes the brightness and the theme too (PanelSettings).
+SETTINGS_FIELDS = (
+    "name",
+    "playlist_id",
+    "time_format",
+    "brightness_day",
+    "brightness_night",
+    "night_start_hour",
+    "night_end_hour",
+    "night_mode",
+    "clock_flip",
+    "theme_pack",
+    "theme_scheme",
+    "auto_update",
+)
 
 DEFAULT_BRIGHTNESS = Brightness(day=80, night=20, night_start_hour=22, night_end_hour=7)
 
@@ -838,12 +856,20 @@ class DeviceCoreService:
     ) -> bool:
         """Store a report and keep its latest readings on the device; True when the report
         carried a crash, now stored. A pending key's report is answered and not stored: until an
-        admin claims it, it is not the device's, and the display keeps its crash."""
+        admin claims it, it is not the device's, and the display keeps its crash. Past
+        REPORTS_PER_CYCLE in the last CONFIG_SECONDS a report's readings are kept on the device and
+        the report itself is not stored: False, so its crash is sent again later."""
         device = await self._row(caller.id)
         now = _now()
         if caller.pending or device.status is DeviceStatus.UNCLAIMED:
             # Not claimed: answered and not stored. A registration needs only a MAC, so what
             # an unclaimed key sends is no admin's device's yet.
+            return False
+        self._keep_readings(device, report, now)
+        lately = await device_crud.telemetry_count_since(
+            self.db, device.id, now - timedelta(seconds=CONFIG_SECONDS)
+        )
+        if lately >= REPORTS_PER_CYCLE:
             return False
         await device_crud.delete_telemetry_before(
             self.db, device.id, now - REPORTS_KEPT_FOR
@@ -877,6 +903,13 @@ class DeviceCoreService:
                 else report.crash.model_dump(mode="json"),
             ),
         )
+        return report.crash is not None
+
+    @staticmethod
+    def _keep_readings(
+        device: Device, report: DeviceTelemetryIn, now: datetime
+    ) -> None:
+        """A report's latest readings on the device's row, and that it was heard from."""
         device.last_seen_at = now
         if report.current_page is not None:
             device.current_page = report.current_page.value
@@ -896,7 +929,6 @@ class DeviceCoreService:
             device.vsys_pg = report.vsys_pg
         if report.uptime_seconds is not None:
             device.uptime_seconds = report.uptime_seconds
-        return report.crash is not None
 
     async def refresh_claim_code(self, caller: DeviceIdentity) -> ClaimCode | None:
         """A fresh code for a device waiting to be claimed (unclaimed, or a pending key); None
@@ -1032,7 +1064,7 @@ class DeviceCoreService:
         return found
 
     async def detail(self, device_id: uuid.UUID) -> DeviceDetail | None:
-        """A display for its settings page: settings, latest readings and the last day's
+        """A display for its settings page: settings, latest readings and the last hour's
         reports; None when no device has this id."""
         device = await device_crud.get(self.db, device_id)
         if device is None:
@@ -1092,39 +1124,49 @@ class DeviceCoreService:
         unchanged: Collection[str] = (),
     ) -> bool:
         """Store an admin's settings; the display reads them at its next config call. `unchanged`
-        names the PANEL_FIELDS the admin left as the page showed them: each keeps its stored
-        value, which the display's gear panel may have set since. False when no device has this
-        id; ValueError for a name the config answer could not carry, a theme pack the stylesheet
-        does not have, or a playlist that is not there."""
-        if wanted.name is not None and not is_device_name(wanted.name):
+        names the SETTINGS_FIELDS the admin left as the page showed them: each keeps its stored
+        value, which another save or the display's gear panel may have set since. False when no
+        device has this id; ValueError for a changed name the config answer could not carry, a
+        theme pack the stylesheet does not have, or a playlist that is not there."""
+        changed = {
+            field: value
+            for field, value in {
+                "name": wanted.name,
+                "playlist_id": wanted.playlist_id,
+                "time_format": wanted.time_format,
+                "brightness_day": wanted.brightness.day,
+                "brightness_night": wanted.brightness.night,
+                "night_start_hour": wanted.brightness.night_start_hour,
+                "night_end_hour": wanted.brightness.night_end_hour,
+                "night_mode": wanted.night_mode,
+                "clock_flip": wanted.clock_flip,
+                "theme_pack": wanted.theme.pack,
+                "theme_scheme": wanted.theme.scheme,
+                "auto_update": wanted.auto_update,
+            }.items()
+            if field not in unchanged
+        }
+        if (
+            "name" in changed
+            and wanted.name is not None
+            and not is_device_name(wanted.name)
+        ):
             raise ValueError(
                 f"a device name is 1 to {NAME_MAX} characters of text, one of them visible"
             )
-        if wanted.theme.pack not in theme_packs():
+        if "theme_pack" in changed and wanted.theme.pack not in theme_packs():
             raise ValueError(f"no theme pack is named {wanted.theme.pack!r}")
-        if wanted.playlist_id is not None and (
-            await playlist_crud.get_for_share(self.db, wanted.playlist_id) is None
+        if (
+            "playlist_id" in changed
+            and wanted.playlist_id is not None
+            and await playlist_crud.get_for_share(self.db, wanted.playlist_id) is None
         ):
             raise ValueError("that playlist is not there any more")
         device = await device_crud.get_for_update(self.db, device_id)
         if device is None:
             return False
-        device.name = wanted.name
-        device.playlist_id = wanted.playlist_id
-        if "brightness_day" not in unchanged:
-            device.brightness_day = wanted.brightness.day
-        if "brightness_night" not in unchanged:
-            device.brightness_night = wanted.brightness.night
-        device.night_start_hour = wanted.brightness.night_start_hour
-        device.night_end_hour = wanted.brightness.night_end_hour
-        if "theme_pack" not in unchanged:
-            device.theme_pack = wanted.theme.pack
-        if "theme_scheme" not in unchanged:
-            device.theme_scheme = wanted.theme.scheme
-        device.auto_update = wanted.auto_update
-        device.time_format = wanted.time_format
-        device.night_mode = wanted.night_mode
-        device.clock_flip = wanted.clock_flip
+        for field, value in changed.items():
+            setattr(device, field, value)
         await device_crud.add(self.db, device)
         return True
 
@@ -1225,11 +1267,18 @@ class DeviceCoreService:
             ),
         )
 
-    async def claim(self, claim_code: str, name: str | None) -> DeviceIdentity | None:
+    async def claim(
+        self, claim_code: str, name: str | None, *, clear_name: bool = False
+    ) -> DeviceIdentity | None:
         """An admin claims the device showing `claim_code`: it turns active, a pending key
         becomes its key (the one it had stops working), and the code is spent. None when no
         device holds the code or it has expired; ValueError for a name the config answer could
-        not carry (see is_device_name)."""
+        not carry (see is_device_name). With no `name`
+        the device keeps the one it has, or has none with `clear_name`.
+
+        Another registration of the MAC moves the code from the device's row to a waiting key, so
+        one that commits during the lookup can leave the code in neither place it looked: a code
+        not found is looked up once more."""
         if name is not None and not is_device_name(name):
             raise ValueError(
                 f"a device name is 1 to {NAME_MAX} characters of text, one of them visible"
@@ -1237,7 +1286,9 @@ class DeviceCoreService:
         if not is_claim_code(claim_code):
             return None
         now, code = _now(), normalize_claim_code(claim_code)
-        device = await device_crud.get_live_by_claim_code_for_update(self.db, code, now)
+        device = await device_crud.get_live_by_claim_code_for_update(
+            self.db, code, now
+        ) or await device_crud.get_live_by_claim_code_for_update(self.db, code, now)
         if device is None:
             return None
         if device.claim_code != code:
@@ -1265,7 +1316,7 @@ class DeviceCoreService:
         device.claim_address = None
         # The display is claimed: whoever else was waiting for its MAC registers again.
         await device_crud.delete_waiting_keys(self.db, device.id)
-        if name is not None:
+        if name is not None or clear_name:
             device.name = name
         await device_crud.add(self.db, device)
         return DeviceIdentity(id=device.id, status=device.status, pending=False)

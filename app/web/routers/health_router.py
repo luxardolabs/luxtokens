@@ -1,6 +1,7 @@
 """Liveness and readiness probes (the container healthcheck and `make smoke` call /health/live).
 They are not a versioned JSON API, so they live here, outside app/api/ (`--playbook api-contract`)."""
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, HTTPException
@@ -24,12 +25,14 @@ async def liveness() -> HealthStatus:
 @router.get("/ready", name="health.ready", response_model=HealthStatus)
 async def readiness() -> HealthStatus:
     """The app can serve now: its database answers (the emitted db-wait's bounded ping), and the
-    page can serve live figures (shared by every probe for 5 s)."""
-    ready = await database_ready(async_session_maker)
+    page can serve live figures (shared by every probe for 5 s). Both are asked at once, each
+    within 1.5 s, so the answer comes inside the healthcheck's 2 s."""
+    ready, status = await asyncio.gather(
+        database_ready(async_session_maker), HealthViewService.ready()
+    )
     if not ready.ok:
         logger.warning("readiness: %s", ready.reason)
         raise HTTPException(status_code=503, detail=ready.detail)
-    status = await HealthViewService.ready()
     if status is None:
         raise HTTPException(status_code=503, detail="Live figures unavailable")
     return status

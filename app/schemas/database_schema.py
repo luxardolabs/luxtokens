@@ -47,6 +47,10 @@ class DayRows(BaseModel):
 
 
 class DatabaseHealth(BaseModel):
+    """The whole page. `rollup_missing`: the events' daily rollup is not in the database, so it is
+    in neither `tables` nor any figure read from it."""
+
+    rollup_missing: bool
     size_bytes: int
     connections: int
     max_connections: int

@@ -173,6 +173,11 @@ def web_error(request: Request, exc: Exception, status: int) -> Response | None:
     # A 401 on a page (the session gate's `signed_in` refusing a request it did not sign in) goes
     # to the login page; an HTMX request is sent there with HX-Redirect (luxcapital's
     # error_handlers.py). The gate answers every signed-out request itself before a route runs.
+    # A page asked for at an address that only takes a form (signing in leads back to the address
+    # the form was posted to) goes to Today.
+    if status == 405 and request.method == "GET":
+        home = str(request.app.url_path_for("web.dashboard"))
+        return Response(status_code=303, headers={"Location": home})
     if status != 401:
         return None
     target = str(request.app.url_path_for("auth.login_page"))

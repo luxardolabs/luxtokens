@@ -142,7 +142,7 @@ def test_rows_of_the_three_reads_fold_into_one_fact_per_day_and_tags() -> None:
         cache_read_tokens=300,
         cache_write_tokens=40,
         other_tokens=9999,
-        lines_added=7,
+        lines_added=12,  # a type that is not "removed" is added, as on Today
         lines_removed=2,
     )
     assert by_tags[with_model].tokens == 370 + 9999
@@ -304,7 +304,7 @@ async def test_a_long_span_is_read_in_chunks(history: HistoryReader) -> None:
         14,
         14,
         9,
-        1,
+        0,  # today, up to now
     ]
     assert spans[0][0] == h.DATA_FLOOR
     assert h.totals(facts, period, {}).usd == 52.0
@@ -321,7 +321,7 @@ async def test_each_read_asks_for_chicago_days_and_every_token_type(
         == (
             "America/Chicago",
             datetime(2026, 12, 3, 6, tzinfo=UTC),
-            datetime(2026, 12, 4, 6, tzinfo=UTC),
+            NOW,
         )
         for p in history.calls
     )
@@ -489,6 +489,8 @@ def test_change_against_the_previous_figure() -> None:
         "percent": 50.0,
     }
     assert h.change(5.0, 0.0).percent is None and h.change(5.0, 0.0).delta == 5.0
+    # From a loss (what caching saved can be one), a percentage would call the rise a fall.
+    assert h.change(5.0, -2.0).percent is None and h.change(5.0, -2.0).delta == 7.0
     assert h.change(None, 3.0).delta is None and h.change(3.0, None).percent is None
 
 
@@ -503,15 +505,20 @@ def test_the_month_run_rate() -> None:
         h.month_run_rate(10.0, h.day_start(date(2026, 12, 1)) + timedelta(minutes=59))
         is None
     )
-    # November 2026 holds the DST change on the 1st: 30 days and one hour long.
-    nov_end = h.day_start(date(2026, 12, 1))
+    # November 2027 holds the DST change on the 7th: 30 days and one hour long.
+    nov_end = h.day_start(date(2027, 12, 1))
     rate = h.month_run_rate(100.0, nov_end - timedelta(hours=1))
-    full = nov_end - h.day_start(date(2026, 11, 1))
+    full = nov_end - h.day_start(date(2027, 11, 1))
     assert full == timedelta(days=30, hours=1)
     assert (
         rate is not None
         and abs(rate - 100.0 * full / (full - timedelta(hours=1))) < 1e-6
     )
+    # The data starts within November 2026: the pace runs from there.
+    ends = h.day_start(date(2026, 12, 1))
+    half = h.DATA_FLOOR + (ends - h.DATA_FLOOR) / 2
+    rate = h.month_run_rate(100.0, half)
+    assert rate is not None and abs(rate - 200.0) < 1e-6
 
 
 def test_coverage_of_a_period() -> None:

@@ -55,7 +55,7 @@ ______________________________________________________________________
 - One administrator account. Its password is hashed with argon2.
 - A session ends after 8 hours, or after 30 minutes with no request.
 - Every page is behind the sign-in except the static files, the JSON API (which authenticates each request itself, below), the sign-in page, the first-admin setup and the health probes.
-- The first administrator comes from `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` on an empty database. With them unset, `/setup` opens with a one-time token written to the server's log.
+- The first administrator comes from `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` on an empty database. With them unset, or refused (a password under 12 characters, a name that is not a username), `/setup` opens with a one-time token written to the server's log.
 - `SECRET_KEY`, which signs the session cookie, is required: 32 or more generated characters, refused at start when it is weak.
 
 ### 2. The OTLP Intake
@@ -91,7 +91,7 @@ LuxTokens does **not** use CSRF tokens. Cross-site request forgery is prevented 
 ### 6. Data
 
 - **What is stored**: what Claude Code exports: token counts, cost, sessions, tools, hooks, models, repositories, host names, and the account's email and id. Prompt text is stored only if you turn on Claude Code's own prompt logging.
-- **Logs**: every email address is masked in every log line, plain or URL-encoded, the web server's access log included.
+- **Logs**: every email address is masked in every log line, plain or URL-encoded (up to three times over), the web server's access log included.
 - **InfluxDB** (optional): read with a read-only token, server-side only, for the hosts' CPU and memory. LuxTokens never writes to it.
 - **The database** is reached only on the stack's own network; compose publishes no database port.
 

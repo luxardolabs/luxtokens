@@ -439,7 +439,6 @@ async def test_a_year_of_rollup_rows_is_read_in_time(
         began = time.perf_counter()
         rows = await usage_crud.request_day_counts(db, start, stop)
         await usage_crud.event_day_sums(db, start, stop, ["api_request"])
-        await usage_crud.hook_repo_sums(db, start, stop)
         took[days] = (len(rows), round(time.perf_counter() - began, 2))
     assert took[366][0] == 365 * 400 + 1
     assert max(t for _, t in took.values()) < 8
@@ -551,9 +550,11 @@ async def test_a_long_range_read_again_adds_up_and_takes_the_late_export(
     whole = service._read
     reads: list[date] = []
 
-    async def counted(first: date, end: date) -> dict[date, list[history.DayFact]]:
+    async def counted(
+        first: date, end: date, at: datetime
+    ) -> tuple[dict[date, list[history.DayFact]], dict[date, history.Names]]:
         reads.append(first)
-        return await whole(first, end)
+        return await whole(first, end, at)
 
     monkeypatch.setattr(service, "_read", counted)
     seen = []

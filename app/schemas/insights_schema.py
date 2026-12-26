@@ -1,5 +1,5 @@
 """The agents' insights, as read from the store: each agent's context over time, the
-compactions, and the events' daily figures per hook, tool, model, agent type, permission
+compactions, and the events' figures per hook, tool, model, agent type, permission
 decision, MCP transport, skill and slash command."""
 
 from datetime import datetime
@@ -53,9 +53,9 @@ class RepoTime(BaseModel):
 class HookLine(BaseModel):
     """One hook event (PreToolUse, PostToolUse, …): how often it ran, the scripts it ran, the
     time they took (in all; a typical run, p50, and a slow one, p90; the slowest; how many ran
-    past the slow-run threshold), when the last run and the last slow one happened (None when
-    the raw events hold none), how often they blocked or erred, and the repos its time was spent
-    in, the most first."""
+    past the slow-run threshold), when the last run, the last slow one and the last past the slow
+    p90 threshold happened (None when there was none), how often they blocked or erred, and the
+    repos its time was spent in, the most first."""
 
     hook: str
     runs: int
@@ -67,6 +67,7 @@ class HookLine(BaseModel):
     slow_runs: int
     last_run: datetime | None
     last_slow: datetime | None
+    last_past_p90: datetime | None = None
     blocked: int
     errors: int
     repos: list[RepoTime] = Field(default_factory=list)
@@ -74,7 +75,7 @@ class HookLine(BaseModel):
 
 class ToolUse(BaseModel):
     """One tool's runs, failures and run time: in all, a typical run (p50), a slow one (p90) and
-    the slowest; and when it last failed (None when the raw events hold no failure)."""
+    the slowest; and when it last failed (None when it did not)."""
 
     tool: str
     runs: int
@@ -99,7 +100,7 @@ class ModelLatency(BaseModel):
 
 
 class SubagentUse(BaseModel):
-    """One agent type's runs, each run's mean tokens, and its time: a typical run (p50) and a
+    """One agent type's runs, the mean tokens of those that reported them, and its time: a typical run (p50) and a
     slow one (p90)."""
 
     agent_type: str
@@ -151,12 +152,12 @@ class Alert(BaseModel):
     items: list[str] = Field(default_factory=list)
 
 
-# A timed event's percentiles per (event name, item), as the store answers them.
+# An event's figures over a range per (event name, item), as the store answers them.
 Timings = dict[tuple[str, str], dict[str, object]]
 
 
 class TodayChecks(BaseModel):
-    """Today's figures the thresholds judge: each hook and tool, their percentiles, the MCP
+    """Today's figures the thresholds judge: each hook and tool, what they are from, the MCP
     connection tries, and the errors Claude Code reported."""
 
     read_at: datetime
@@ -181,8 +182,9 @@ class InsightFigures(BaseModel):
 
 
 class Insights(BaseModel):
-    """The insights over a range: the context series and compactions from the raw events of
-    `[start, stop)`, and the daily figures from the rollup's days since `days_from`."""
+    """The insights over a range, from the raw events of `[start, stop)`, but `compaction_kinds`,
+    `permissions`, `skills` and `commands`: those count the rollup's days since `days_from`.
+    `compactions` are the newest of the `compactions_in_all` the range holds."""
 
     range: InsightRange
     start: datetime
@@ -190,6 +192,7 @@ class Insights(BaseModel):
     days_from: datetime
     series: list[AgentSeries]
     compactions: list[CompactionRow]
+    compactions_in_all: int
     hooks: list[HookLine]
     tools: list[ToolUse]
     latency: list[ModelLatency]

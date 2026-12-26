@@ -146,13 +146,11 @@
         "properties": {
           "claim_code": {
             "default": "",
-            "maxLength": 64,
             "title": "Claim Code",
             "type": "string"
           },
           "name": {
             "default": "",
-            "maxLength": 256,
             "title": "Name",
             "type": "string"
           },
@@ -170,7 +168,6 @@
         "properties": {
           "claim_code": {
             "default": "",
-            "maxLength": 64,
             "title": "Claim Code",
             "type": "string"
           },
@@ -2438,7 +2435,7 @@
         "type": "object"
       },
       "TrendBar": {
-        "description": "One day, week or month: its first day, its total, each part, and whether today is in it.",
+        "description": "One day, week or month: its first day, its total, each part, and whether only a part of it\nis in the range (today is in it, or the range starts or ends inside it).",
         "properties": {
           "partial": {
             "title": "Partial",
@@ -3853,7 +3850,6 @@
             "name": "code",
             "required": true,
             "schema": {
-              "maxLength": 64,
               "title": "Code",
               "type": "string"
             }
@@ -3896,7 +3892,7 @@
     },
     "/admin/devices/{device_id}": {
       "get": {
-        "description": "A display's settings, its latest readings and its last day's reports.",
+        "description": "A display's settings, its latest readings and its last hour's reports.",
         "operationId": "admin_devices_detail_admin_devices__device_id__get",
         "parameters": [
           {
@@ -4369,7 +4365,7 @@
     },
     "/admin/install/{model}/{version}/firmware.factory.bin": {
       "get": {
-        "description": "The offered build's factory image, which the installer's manifest names.",
+        "description": "The factory image the installer's manifest names.",
         "operationId": "admin_install_factory_admin_install__model___version__firmware_factory_bin_get",
         "parameters": [
           {
@@ -6012,7 +6008,6 @@
             "name": "name",
             "required": true,
             "schema": {
-              "maxLength": 100,
               "title": "Name",
               "type": "string"
             }
@@ -6056,7 +6051,6 @@
             "name": "slug",
             "required": true,
             "schema": {
-              "maxLength": 20,
               "title": "Slug",
               "type": "string"
             }
@@ -6138,7 +6132,7 @@
     },
     "/health/ready": {
       "get": {
-        "description": "The app can serve now: its database answers (the emitted db-wait's bounded ping), and the\npage can serve live figures (shared by every probe for 5 s).",
+        "description": "The app can serve now: its database answers (the emitted db-wait's bounded ping), and the\npage can serve live figures (shared by every probe for 5 s). Both are asked at once, each\nwithin 1.5 s, so the answer comes inside the healthcheck's 2 s.",
         "operationId": "health_ready_health_ready_get",
         "responses": {
           "200": {
@@ -6312,7 +6306,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 20,
                   "type": "string"
                 },
                 {
@@ -6370,7 +6363,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 20,
                   "type": "string"
                 },
                 {
@@ -6428,7 +6420,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 20,
                   "type": "string"
                 },
                 {
@@ -6486,7 +6477,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 20,
                   "type": "string"
                 },
                 {

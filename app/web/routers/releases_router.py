@@ -22,8 +22,8 @@ router = APIRouter(prefix="/releases")
 PAGE = "pages/releases/index.html"
 CONTENT = "partials/releases/content.html"
 # A release's version as its documents are named (CalVer 2026.12.5); anything else reads as
-# unknown and shows the latest.
-VersionQuery = Annotated[str | None, Query(max_length=20)]
+# unknown, however long, and shows the latest.
+VersionQuery = Annotated[str | None, Query()]
 
 
 # --- Release notes tab ---

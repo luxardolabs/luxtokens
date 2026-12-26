@@ -1,7 +1,7 @@
 """The browser installer's files (docs/ADMIN.md, "Installing a display"): what ESP Web Tools
 flashes onto a display over USB.
 
-The manifest names two parts: the offered build's factory image at 0x0, and a 4 KB config block
+The manifest names two parts: the newest factory image at 0x0, and a 4 KB config block
 at 0xC20000 (the firmware's `lxcfg` partition, firmware/d1001/partitions-d1001.csv) naming this
 server, so the display knows where to register with nothing typed. The block's layout is the
 firmware's (firmware/d1001/components/luxwx_captive_portal/portal_input.h, lxcfg_server): bytes
@@ -68,11 +68,11 @@ def lxcfg_block(origin: str) -> bytes:
 def offered_manifest(
     model: HardwareModel, version: str, factory_path: str, block_path: str
 ) -> InstallManifest | None:
-    """The manifest for `version` of `model` while it is the offered build with a factory
-    image; None otherwise (a manifest for an older build would flash what the server no longer
-    serves)."""
-    offer = FirmwareCoreService().offered(model)
-    if offer is None or offer.version != version or offer.factory_bytes is None:
+    """The manifest for `version` of `model` while it is the build to install (the newest with a
+    factory image); None otherwise (a manifest for an older build would flash what the server no
+    longer serves)."""
+    offer = FirmwareCoreService().installable(model)
+    if offer is None or offer.version != version:
         return None
     return manifest(model, version, factory_path, block_path)
 

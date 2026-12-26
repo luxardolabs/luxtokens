@@ -10,14 +10,14 @@ A day starts at midnight in the server's time zone. "Active" means a session tha
 
 - **today, week, month:** spend so far. A week starts on Monday, a month on the 1st.
 - **tokens today:** every token of every type.
-- **live** and a time: when the figures were read. It turns to **stale** when the server could not read new ones; the last good figures stay up.
+- **live** and a time: when the figures were read. It turns to **stale** when the server could not read new ones, or when your browser gets no answer from the server; the last good figures stay up.
 - **The chart:** spend over the last 6 hours, coloured by model, with the rate per hour now.
 
 Spend is what the usage costs at API prices. On a subscription it is not what you are billed ([why](../reference/figures.md#spend)).
 
 ## Needs a look
 
-This section appears only when something today is past a limit:
+This section appears when something today is past a limit, or when that could not be checked. It then says **unavailable right now**, or **as of** the time of the last check that worked:
 
 | Alert                       | When                                                                                   |
 | --------------------------- | -------------------------------------------------------------------------------------- |
@@ -29,11 +29,11 @@ This section appears only when something today is past a limit:
 
 Each says what happened, when last, and what to do, and links to its section in [Insights](insights.md). The limits are [settings](../reference/settings.md#alert-limits).
 
-**Snooze** hides an alert in this browser until its problem happens again, such as one more failure, or a slow hook getting slower. A line under the list brings snoozed alerts back.
+**Snooze** hides an alert in this browser until its problem happens again, such as one more failure, a slow hook getting slower, or a hook that is slow again on a later day. A line under the list brings snoozed alerts back.
 
 ## Hosts
 
-Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. Click a host's name to hide or show it. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. A figure that stopped arriving while the rest go on shows as –. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
+Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. A machine goes by the first part of its name (`pi` for `pi.lan`), or by all of it when two machines share that part. Click a host's name to hide or show it. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. A figure that stopped arriving while the rest go on shows as –. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
 
 ## Main vs subagent
 
@@ -47,7 +47,7 @@ One row per active session, with its subagents under it, shown where it last sen
 | ------- | ----------------------------------------------------------------------------------------- |
 | seen    | how long ago it last did something                                                        |
 | context | how much the last request sent to the model, in tokens; red from 850k, 85% of a 1M window |
-| hooks   | how long the session's hooks have run today                                               |
+| hooks   | how long the session's hooks have run today; – for the first minutes of a new session     |
 | cost    | what the session has cost so far (its last 30 days)                                       |
 
 ## Today by

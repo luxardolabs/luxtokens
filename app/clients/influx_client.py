@@ -150,7 +150,7 @@ class InfluxAnswerError(Exception):
 # Connections at once: one read cycle's host queries (three per span) and a probe's /ping together,
 # on
 # any host. The client's own default is the host's CPU count times 5, which on a small host
-# queues the /ping behind a cycle past the probe's PING_TIMEOUT_S.
+# queues the /ping behind a cycle past the probe's PROBE_S.
 POOL_SIZE = 64
 
 

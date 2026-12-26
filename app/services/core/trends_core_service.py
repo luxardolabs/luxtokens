@@ -6,6 +6,7 @@ Transport-agnostic: the page labels and draws these, the API answers them as raw
 import calendar
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
+from urllib.parse import quote_plus
 
 from app.models.enum_model import (
     HistoryDimension,
@@ -40,7 +41,8 @@ RANGE_DAYS: Mapping[RangePreset, int] = {
 # past the count are dropped, never an error: a hand-edited URL still shows a page).
 MAX_FILTER_VALUES = 20
 MAX_FILTER_LENGTH = history.FILTER_LENGTH_MAX
-# Every filter's values together: each link on a page carries them all.
+# Every filter's values together, in the characters a URL writes them with (an emoji takes 12):
+# each link on a page carries them all.
 MAX_FILTER_TEXT = 2_000
 
 FAMILY_ORDER = ("opus", "sonnet", "haiku", "fable")
@@ -72,26 +74,33 @@ SESSION_SERIES = (Series("sessions", "sessions", "m-1"),)
 
 def clean_values(values: Iterable[str]) -> tuple[str, ...]:
     """A filter's values as given, each once, at most MAX_FILTER_VALUES; blanks, over-long ones
-    and ones holding NUL (no tag value can) dropped."""
+    and ones holding NUL (no tag value can) dropped. A line break is "\\n", as a tag holds it: a
+    browser submits one in a form's field as "\\r\\n"."""
+    given = (v.replace("\r\n", "\n") for v in values)
     kept = dict.fromkeys(
-        v for v in values if v and len(v) <= MAX_FILTER_LENGTH and "\x00" not in v
+        v for v in given if v and len(v) <= MAX_FILTER_LENGTH and "\x00" not in v
     )
     return tuple(kept)[:MAX_FILTER_VALUES]
+
+
+def _written(value: str) -> int:
+    """How many characters a URL writes the value with."""
+    return len(quote_plus(value))
 
 
 def clean_filters(
     given: Mapping[HistoryDimension, Iterable[str]],
 ) -> dict[HistoryDimension, tuple[str, ...]]:
     """Each dimension's clean_values, those with none left out; values past MAX_FILTER_TEXT
-    characters in all are dropped, never a dimension's first: without any it would filter
+    written characters in all are dropped, never a dimension's first: without any it would filter
     nothing."""
     cleaned = {d: v for d, values in given.items() if (v := clean_values(values))}
-    left = MAX_FILTER_TEXT - sum(len(v[0]) for v in cleaned.values())
+    left = MAX_FILTER_TEXT - sum(_written(v[0]) for v in cleaned.values())
     out: dict[HistoryDimension, tuple[str, ...]] = {}
     for dimension, values in cleaned.items():
         kept = [values[0]]
         for value in values[1:]:
-            left -= len(value)
+            left -= _written(value)
             if left >= 0:
                 kept.append(value)
         out[dimension] = tuple(kept)
@@ -124,6 +133,35 @@ def resolve(choice: HistoryChoice, today: date) -> Period:
         case _:
             days = RANGE_DAYS.get(choice.range, RANGE_DAYS[DEFAULT_RANGE])
             return Period(first=today - timedelta(days=days - 1), last=today)
+
+
+def earlier_month(period: Period) -> Period:
+    """What a month, or its days so far, compares with: the whole month before for a whole
+    month, else the same days of it (cut at its end), the 1st alone included."""
+    before_last = period.first.replace(day=1) - timedelta(days=1)
+    before_first = before_last.replace(day=1)
+    month_end = calendar.monthrange(period.last.year, period.last.month)[1]
+    if period.last.day == month_end:
+        return Period(first=before_first, last=before_last)
+    return Period(
+        first=before_first,
+        last=before_last.replace(day=min(period.last.day, before_last.day)),
+    )
+
+
+def earlier_period(choice: HistoryChoice, period: Period) -> Period:
+    """The period a choice's `period` (its `resolve`) is compared with, by the range asked for,
+    whatever day it is: earlier_month for this month and last month; for days picked by hand,
+    history.previous_period (which takes a whole month, or one's first days, as a month); for
+    every other range, as many days just before."""
+    picked = choice.first is not None or choice.last is not None
+    match choice.range:
+        case RangePreset.MTD | RangePreset.LAST_MONTH:
+            return earlier_month(period)
+        case RangePreset.CUSTOM if picked:
+            return history.previous_period(period)
+        case _:
+            return history.days_before(period)
 
 
 def as_float(value: int | None) -> float | None:
@@ -217,6 +255,12 @@ def stacked(
     return out
 
 
+def _series_label(dimension: HistoryDimension, value: str) -> str:
+    """A model without its "claude-"; any other value whole, as a repo can start so too."""
+    model = dimension is HistoryDimension.MODEL
+    return value.removeprefix("claude-") if model else value
+
+
 def stack_series(
     facts: HistoryFacts,
     period: Period,
@@ -238,7 +282,7 @@ def stack_series(
     )
     shown = [line.value for line in ranked[:STACK_SHOWN]]
     series = [
-        Series(value, value.removeprefix("claude-"), STACK_COLORS[i])
+        Series(value, _series_label(dimension, value), STACK_COLORS[i])
         for i, value in enumerate(shown)
     ]
     left_out = [
@@ -286,6 +330,19 @@ def bucket_start(day: date, group: TrendGroup) -> date:
             return day
 
 
+def cut_bar(start: date, group: TrendGroup, period: Period, today: date) -> bool:
+    """Whether a bar holds only a part of its day, week or month: today is in it, or the period
+    starts or ends inside it."""
+    match group:
+        case TrendGroup.WEEK:
+            end = start + timedelta(days=6)
+        case TrendGroup.MONTH:
+            end = start.replace(day=calendar.monthrange(start.year, start.month)[1])
+        case _:
+            end = start
+    return start <= today <= end or start < period.first or end > period.last
+
+
 def buckets(
     points: list[DayPoint],
     values: list[dict[str, float | None]],
@@ -294,16 +351,17 @@ def buckets(
 ) -> list[Bucket]:
     """One bar per day, week or month: each part summed over its days."""
     merged_by: dict[date, dict[str, float | None]] = {}
-    partial: set[date] = set()
     for point, day_parts in zip(points, values, strict=True):
         start = bucket_start(point.day, group)
         merged = merged_by.setdefault(start, {})
         for key, value in day_parts.items():
             merged[key] = add(merged.get(key, 0.0), value)
-        if point.day == today:
-            partial.add(start)
+    if not points:
+        return []
+    period = Period(first=points[0].day, last=points[-1].day)
     return [
-        Bucket(start, merged, start in partial) for start, merged in merged_by.items()
+        Bucket(start, merged, cut_bar(start, group, period, today))
+        for start, merged in merged_by.items()
     ]
 
 
@@ -330,24 +388,18 @@ def moving_average(
     return out
 
 
-def same_days_last_month(today: date) -> Period:
-    """The 1st of last month to today's day number in it (cut at that month's end)."""
-    last_month_end = today.replace(day=1) - timedelta(days=1)
-    first = last_month_end.replace(day=1)
-    return Period(
-        first=first, last=first.replace(day=min(today.day, last_month_end.day))
-    )
-
-
 def pulse_span(today: date) -> Period:
     """Every day the pulse rows read: the 1st of last month to today. Last week's Monday is at
     most 13 days back, so it is always among them."""
-    return Period(first=same_days_last_month(today).first, last=today)
+    return Period(
+        first=earlier_month(Period(first=today, last=today)).first, last=today
+    )
 
 
 def pulse_periods(today: date) -> list[tuple[str, Period, Period]]:
     """This week (Monday to today) against the same days last week, and this month so far
-    against the same days last month."""
+    against the month before (earlier_month, as the month range compares)."""
+    month = Period(first=today.replace(day=1), last=today)
     week = Period(first=today - timedelta(days=today.weekday()), last=today)
     return [
         (
@@ -359,8 +411,8 @@ def pulse_periods(today: date) -> list[tuple[str, Period, Period]]:
         ),
         (
             "this month",
-            Period(first=today.replace(day=1), last=today),
-            same_days_last_month(today),
+            month,
+            earlier_month(month),
         ),
     ]
 

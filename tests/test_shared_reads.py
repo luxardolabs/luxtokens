@@ -388,8 +388,7 @@ async def test_concurrent_probes_share_one_readiness_check(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # How many reads 200 probes cost, not how fast a busy machine answers them.
-    monkeypatch.setattr(core, "PING_TIMEOUT_S", 30.0)
-    monkeypatch.setattr(core, "PROBE_WAIT_S", 30.0)
+    monkeypatch.setattr(core, "PROBE_S", 30.0)
     probes = await asyncio.gather(*(client.get("/health/ready") for _ in range(200)))
     assert {p.status_code for p in probes} == {200}
     fixed = [f for f in counting.calls if f not in DAY_QUERIES]

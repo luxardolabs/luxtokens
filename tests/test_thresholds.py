@@ -349,7 +349,7 @@ def test_each_alert_says_when_and_what_to_do_and_where_insights_shows_it() -> No
         # A stall is timed by its last slow run, a slow hook by its last run: the latest of them.
         (AlertTone.LOOK, "Hooks hold your agents", stalled, "hooks"),
         (AlertTone.FAILING, "Bash fails often", ran, "tools"),
-        # MCP's figures are by day: no time.
+        # A try with no time known.
         (AlertTone.FAILING, "MCP servers fail to connect", None, "mcp"),
         (AlertTone.LOOK, "Rate limited", ran, "errors"),
     ]
@@ -364,7 +364,7 @@ async def test_insights_marks_what_is_past_a_threshold_and_lists_the_errors(
     look = html.split("<h2>needs a look</h2>")[1].split("</section>")[0]
     assert '<ul class="alert-list"' in look
     assert "Hooks hold your agents" in look and "1 over 30 s" in look
-    # The repo the hook's time was spent in, from the rollup.
+    # The repo the hook's time was spent in.
     assert "in luxtokens 45.9 s" in look
     assert "1 of 2 connections failed" in look
     # Each alert links to its section below.
@@ -387,23 +387,13 @@ async def test_today_says_what_is_past_a_threshold_in_one_line_each(
                 "name": "hook_execution_complete",
                 "item": "PreToolUse:Bash",
                 "n": 900,
+                "hooks_run": 8100,
+                "duration_ms_sum": 900000,
                 "p50": 90.0,
                 "p90": 4400.0,
                 "slow": 2,
                 "last": NOW - timedelta(minutes=1),
                 "last_slow": STALLED,
-            }
-        ],
-    )
-    reader.answer(
-        insights.TODAY_EVENT_DAYS,
-        [
-            {
-                "name": "hook_execution_complete",
-                "item": "PreToolUse:Bash",
-                "n": 900,
-                "hooks_run": 8100,
-                "duration_ms_sum": 900000,
             }
         ],
     )
@@ -466,11 +456,11 @@ async def test_today_shows_no_alert_line_when_its_checks_cannot_be_read(
     assert r.status_code == 200 and 'class="alert-list"' not in r.text
 
 
-async def test_a_range_s_percentiles_are_read_once_in_five_minutes(
+async def test_a_range_s_raw_figures_are_read_once_in_five_minutes(
     today_reader: FakeReader,
 ) -> None:
-    """Over 30 days the percentiles take seconds to read: a page load inside TIMINGS_TTL reuses
-    them, one after it reads them again."""
+    """Over 30 days the raw events take seconds to read: a page load inside TIMINGS_TTL reuses
+    the figures and the repos beside them, one after it reads both again."""
     read = insights.InsightsCoreService.read
     await read(InsightRange.MONTH, NOW)
     await read(InsightRange.MONTH, NOW + timedelta(minutes=4))
@@ -478,6 +468,20 @@ async def test_a_range_s_percentiles_are_read_once_in_five_minutes(
     await read(InsightRange.WEEK, NOW + timedelta(minutes=4))  # another range: its own
     await read(InsightRange.MONTH, NOW + insights.TIMINGS_TTL)
     assert today_reader.sent.count("timings") == 3
+    assert today_reader.sent.count("hook repos") == 3
+
+
+async def test_today_s_raw_figures_are_read_once_a_minute(
+    today_reader: FakeReader,
+) -> None:
+    """As often as Today's own checks: an alert's link opens a page that has it."""
+    read = insights.InsightsCoreService.read
+    noon = NOW.replace(hour=18, minute=0, second=0)
+    await read(InsightRange.TODAY, noon)
+    await read(InsightRange.TODAY, noon + timedelta(seconds=59))
+    assert today_reader.sent.count("timings") == 1
+    await read(InsightRange.TODAY, noon + insights.TODAY_TTL)
+    assert today_reader.sent.count("timings") == 2
 
 
 def test_a_run_of_alerts_with_the_same_advice_says_it_once_under_the_last() -> None:

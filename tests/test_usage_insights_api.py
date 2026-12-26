@@ -80,7 +80,7 @@ async def _seed(db: AsyncSession) -> None:
         _ev("compaction", 16, trigger="auto", success="true"),
         _ev("compaction", 15, trigger="manual", success="true"),
         _ev("api_error", 14, status_code=429, error="Rate limited."),
-        # Before the day the last 24 hours start on (the daily tables' first day): not read.
+        # Before the last 24 hours: not read.
         _ev("tool_result", 60 * 24 * 3, tool_name="Old", success="true", duration_ms=1),
     )
 

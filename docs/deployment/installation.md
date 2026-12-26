@@ -73,7 +73,7 @@ Generate each secret with:
 python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 ```
 
-The output is safe inside `DATABASE__URL`. A password you type yourself may not be: a character such as `@` or `/` would have to be percent-encoded there.
+The output is safe inside `DATABASE__URL`. A password you type yourself may not be: a character such as `@` or `/` would have to be percent-encoded there (`%40`, `%2F`). Write one you typed in single quotes, in both settings: without them compose reads a `$` as the start of a variable and a `#` after a space as a comment.
 
 Delete the `INFLUX__` lines and `METRIC_HOSTS` unless you have an InfluxDB. Set `DEFAULT_TIMEZONE` to your own zone now, such as `Europe/London`: the next step builds the daily summary in it, and [changing it later](../reference/limitations.md#time-zone) does not rebuild that.
 
@@ -109,7 +109,7 @@ docker compose --profile prod logs app | grep admin_bootstrap
 
 Open `/setup`, paste the token, and choose a username and a password of 12 or more characters. After that `/setup` is gone for good.
 
-To create the account without the page, set `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` in `.env` before the first start. The first sign-in then asks for a new password. [Admin](../ADMIN.md#signing-in) has the rest: password changes, a forgotten password and signing out everywhere.
+To create the account without the page, set `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` in `.env` before the first start: a name of 2 to 64 letters, digits, `.`, `_` or `-` (not an email address), and a password of 12 or more characters, in single quotes. The first sign-in then asks for a new password. [Admin](../ADMIN.md#signing-in) has the rest: password changes, a forgotten password and signing out everywhere.
 
 ## 7. Point Claude Code at it
 

@@ -17,9 +17,9 @@ A menu offers the 12 biggest spenders of each kind.
 
 ## The figures
 
-Two lines at the top compare **this week** with the same days of last week, and **this month** with the same days of last month.
+Two lines at the top compare **this week** with the same days of last week, and **this month** with the same days of last month, or with all of it on the month's last day.
 
-The cards under them cover your range, each against the period just before it. If your data does not cover all of that earlier period, there is nothing to compare, and the page says from which day the data starts. **Month on pace for** carries this month's spend so far to the month's end.
+The cards under them cover your range, each against the period just before it. If your data does not cover all of that earlier period, there is nothing to compare, and the page says from which day the data starts. **Month on pace for** carries this month's spend so far to the month's end; if your data starts within the month, from that day.
 
 ## The chart
 
@@ -29,7 +29,7 @@ Three rows of choices:
 - **One bar per:** day, week or month.
 - **Split by:** type (model family for spend, token type for tokens), model, repo, host or user. The six largest get their own colour; the rest are **other**.
 
-Daily bars also carry a 7-day average line.
+A paler bar holds only a part of its day, week or month: today is in it, or your range starts or ends inside it. Daily bars also carry a 7-day average line.
 
 ## Tokens
 

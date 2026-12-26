@@ -19,7 +19,7 @@ from app.schemas.history_schema import (
 )
 from app.services.core import history_core_service as history
 from app.services.core.history_core_service import Filters
-from app.services.core.trends_core_service import bucket_start
+from app.services.core.trends_core_service import bucket_start, cut_bar
 
 # The rows a token table shows, the most tokens first.
 TABLE_ROWS = 10
@@ -105,14 +105,11 @@ def bars(
 ) -> list[TokenBar]:
     """The period by day, week or month, as the Trends chart groups it."""
     per_bar: dict[date, dict[str, list[Measures]]] = {}
-    partial: set[date] = set()
     for point in history.daily(facts, period, filters, HistoryDimension.MODEL):
         start = bucket_start(point.day, group)
         by_model = per_bar.setdefault(start, {})
         for model, measures in point.split.items():
             by_model.setdefault(model, []).append(measures)
-        if point.day == today:
-            partial.add(start)
     out = []
     for start, by_model in per_bar.items():
         summed = {m: history.add_measures(parts) for m, parts in by_model.items()}
@@ -121,7 +118,7 @@ def bars(
                 start=start,
                 totals=history.add_measures(summed.values()),
                 saved=saved_at_least(summed),
-                partial=start in partial,
+                partial=cut_bar(start, group, period, today),
             )
         )
     return out

@@ -155,7 +155,7 @@ async def test_control_two_tabs_each_write_only_what_they_changed(
     drawn = dict(
         re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', page)
     )
-    assert len(drawn) == 4
+    assert len(drawn) == 12
     for form in (settings_form(brightness_day="55"), settings_form(theme_pack="fjord")):
         saved = await admin.post(f"/admin/devices/{device_id}", data=form | drawn)
         assert saved.status_code == 303

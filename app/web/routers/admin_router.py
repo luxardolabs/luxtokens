@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Path, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import BeforeValidator
 
 from app.core.rate_limit import CLAIM_RATE_LIMIT, limiter
 from app.models.enum_model import HardwareModel
@@ -24,6 +25,18 @@ PLAYLISTS_PAGE = "pages/admin/playlists.html"
 PLAYLIST_PAGE = "pages/admin/playlist.html"
 # A build string as the firmware folder names it (firmware_core_service.VERSION_PATTERN).
 Version = Annotated[str, Path(max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")]
+
+
+def _named_id(value: str) -> uuid.UUID:
+    """The id an address names; one that is no id names nothing: not found, as an unknown one."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from None
+
+
+# A display's or a playlist's id in a page's address.
+PageId = Annotated[uuid.UUID, BeforeValidator(_named_id)]
 
 
 # route-smoke: covered — the suite requests the full path (/admin/).
@@ -82,7 +95,7 @@ async def claim_page(
 async def claim_code_page(
     request: Request,
     service: AdminView,
-    code: Annotated[str, Path(max_length=64)],
+    code: str,
 ) -> HTMLResponse:
     """Step 1 with the code in the path: what a display's QR code opens. A signed-out phone is
     sent to sign in with the page's path and no query (the session gate carries no query), so the
@@ -101,7 +114,7 @@ async def claim_code_page(
 async def claim_verify(
     request: Request,
     service: AdminView,
-    claim_code: Annotated[str, Form(max_length=64)] = "",
+    claim_code: Annotated[str, Form()] = "",
     prefilled: Annotated[str, Form(max_length=8)] = "",
     code_confirmed: Annotated[str, Form(max_length=8)] = "",
 ) -> HTMLResponse:
@@ -121,8 +134,8 @@ async def claim_verify(
 async def claim(
     request: Request,
     service: AdminView,
-    claim_code: Annotated[str, Form(max_length=64)] = "",
-    name: Annotated[str, Form(max_length=256)] = "",
+    claim_code: Annotated[str, Form()] = "",
+    name: Annotated[str, Form()] = "",
     prefilled: Annotated[str, Form(max_length=8)] = "",
 ) -> HTMLResponse | RedirectResponse:
     """Claim the display, then back to the device list naming it."""
@@ -166,7 +179,7 @@ async def install_manifest(
 async def install_factory(
     service: AdminView, model: HardwareModel, version: Version
 ) -> Response:
-    """The offered build's factory image, which the installer's manifest names."""
+    """The factory image the installer's manifest names."""
     image = service.install_factory(model, version)
     return Response(content=image, media_type="application/octet-stream")
 
@@ -184,9 +197,9 @@ async def install_block(request: Request, service: AdminView) -> Response:
     "/devices/{device_id}", name="admin.devices.detail", response_class=HTMLResponse
 )
 async def device_page(
-    request: Request, service: AdminView, device_id: uuid.UUID
+    request: Request, service: AdminView, device_id: PageId
 ) -> HTMLResponse:
-    """A display's settings, its latest readings and its last day's reports."""
+    """A display's settings, its latest readings and its last hour's reports."""
     context = await service.device_context(request, device_id)
     return templates.TemplateResponse(request, DEVICE_PAGE, context)
 
@@ -198,7 +211,7 @@ async def device_page(
     response_class=HTMLResponse,
 )
 async def device_edit_page(
-    request: Request, service: AdminView, device_id: uuid.UUID
+    request: Request, service: AdminView, device_id: PageId
 ) -> HTMLResponse:
     """A display's settings: its name, playlist, clock, brightness, theme and updates."""
     context = await service.device_edit_context(request, device_id)
@@ -208,7 +221,7 @@ async def device_edit_page(
 # route-smoke: covered — the suite posts to the full path (/admin/devices/<id>).
 @router.post("/devices/{device_id}", name="admin.devices.update", response_model=None)
 async def device_save(
-    request: Request, service: AdminView, device_id: uuid.UUID
+    request: Request, service: AdminView, device_id: PageId
 ) -> HTMLResponse | RedirectResponse:
     """Store the settings form; the display reads it at its next config call."""
     form = await request.form(max_files=0, max_fields=100)
@@ -225,7 +238,7 @@ async def device_save(
     "/devices/{device_id}/enable", name="admin.devices.enable", response_model=None
 )
 async def device_enable(
-    request: Request, service: AdminView, device_id: uuid.UUID
+    request: Request, service: AdminView, device_id: PageId
 ) -> HTMLResponse | RedirectResponse:
     """Turn a claimed display on."""
     outcome = await service.set_enabled(request, device_id, True)
@@ -241,7 +254,7 @@ async def device_enable(
     "/devices/{device_id}/disable", name="admin.devices.disable", response_model=None
 )
 async def device_disable(
-    request: Request, service: AdminView, device_id: uuid.UUID
+    request: Request, service: AdminView, device_id: PageId
 ) -> HTMLResponse | RedirectResponse:
     """Turn a claimed display off: it shows its message and reads nothing."""
     outcome = await service.set_enabled(request, device_id, False)
@@ -259,7 +272,7 @@ async def device_disable(
 async def device_new_key(
     request: Request,
     service: AdminView,
-    device_id: uuid.UUID,
+    device_id: PageId,
     confirmed: Annotated[str, Form(max_length=8)] = "",
 ) -> HTMLResponse | RedirectResponse:
     """Replace the display's key: it registers again and is claimed again."""
@@ -278,7 +291,7 @@ async def device_new_key(
 async def device_delete(
     request: Request,
     service: AdminView,
-    device_id: uuid.UUID,
+    device_id: PageId,
     confirmed: Annotated[str, Form(max_length=8)] = "",
 ) -> HTMLResponse | RedirectResponse:
     """Delete the display and its reports, then back to the device list."""
@@ -327,7 +340,7 @@ async def playlist_create(
     "/playlists/{playlist_id}", name="admin.playlists.edit", response_class=HTMLResponse
 )
 async def playlist_page(
-    request: Request, service: PlaylistView, playlist_id: uuid.UUID
+    request: Request, service: PlaylistView, playlist_id: PageId
 ) -> HTMLResponse:
     """A playlist: its name, default show time and its screens in order."""
     context = await service.edit_context(request, playlist_id)
@@ -339,7 +352,7 @@ async def playlist_page(
     "/playlists/{playlist_id}", name="admin.playlists.update", response_model=None
 )
 async def playlist_save(
-    request: Request, service: PlaylistView, playlist_id: uuid.UUID
+    request: Request, service: PlaylistView, playlist_id: PageId
 ) -> HTMLResponse | RedirectResponse:
     """Store a playlist; every display showing it reads it at its next config call."""
     form = await request.form(max_files=0, max_fields=100)
@@ -360,7 +373,7 @@ async def playlist_save(
 async def playlist_delete(
     request: Request,
     service: PlaylistView,
-    playlist_id: uuid.UUID,
+    playlist_id: PageId,
     confirmed: Annotated[str, Form(max_length=8)] = "",
 ) -> HTMLResponse | RedirectResponse:
     """Delete a playlist no display shows, then back to the list."""

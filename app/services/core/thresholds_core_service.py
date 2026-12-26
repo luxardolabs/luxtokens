@@ -6,7 +6,8 @@ time they held the agents and ranked by it, each naming the repos that time was 
 
 An alert names at most NAMED hooks or tools, the rest as a count. Its `mark` is when each part of
 its problem last happened, so a browser that snoozed it (static/js/snooze.js) shows it again on a
-newer one, and on nothing else: a count that falls as old failures leave the range is no news."""
+newer one, and on nothing else: a count that falls as old failures leave the range is no news. A
+slow hook comes back when it gets slower, or on a later day it is slow again."""
 
 import json
 from collections.abc import Iterable, Mapping
@@ -22,6 +23,7 @@ from app.schemas.insights_schema import (
     TodayChecks,
     ToolUse,
 )
+from app.services.core.history_core_service import day_start, today
 
 # The HTTP status of a rate-limited request.
 RATE_LIMITED = 429
@@ -151,9 +153,11 @@ def _repos_most(hot: list[HookLine]) -> list[str]:
 
 def _hooks_mark(hot: list[HookLine], span: InsightRange) -> str:
     """The hooks alert's mark, over every hot hook, the ones it only counts too: each one's last
-    stall, and its slow run in whole seconds where that is too slow, so a slower one is news and a
-    faster one is not. A slow run is `span`'s own: a month's says nothing of today's. Past MARKED
-    hooks, the last stall of the rest is one part."""
+    stall, and where its slow run is too slow, that in whole seconds, so a slower one is news and a
+    faster one is not, and the day (its midnight) of its last run that slow, so a hook that
+    recovered and is slow again on a later day is news too, once a day at most. The seconds are
+    `span`'s own: a month's say nothing of today's. Past MARKED hooks, the last stall of the rest
+    is one part."""
     ranked = sorted(hot, key=lambda h: (-h.total_ms, h.hook))
     parts: dict[str, int | None] = {}
     for h in ranked[:MARKED]:
@@ -161,6 +165,8 @@ def _hooks_mark(hot: list[HookLine], span: InsightRange) -> str:
             parts[f"{h.hook} stall"] = None if h.last_slow is None else _ms(h.last_slow)
         if hook_slow(h) and h.p90_ms is not None:
             parts[f"{h.hook} slow, {span.value}"] = int(h.p90_ms // 1000)
+            if h.last_past_p90 is not None:
+                parts[f"{h.hook} slow day"] = _ms(day_start(today(h.last_past_p90)))
     if (rest := _last(*(h.last_slow for h in ranked[MARKED:]))) is not None:
         parts["others stall"] = _ms(rest)
     return _mark(parts)

@@ -13,6 +13,8 @@ that spells one; anything else (a word, a bool, an object) is absent, and the re
 default for it.
 """
 
+# file-size: one domain, the usage reads of the telemetry store; every cluster (sums, latest, timings, the rollup's days, a crowded day's names) is a read of the same two hypertables and their rollup for the usage pages, with no entity, lifecycle or actor of its own — 1567
+
 import math
 import re
 from collections.abc import Iterable, Sequence
@@ -35,17 +37,20 @@ from sqlalchemy import (
     false,
     func,
     literal,
+    literal_column,
     or_,
     select,
     table,
     true,
+    union_all,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, distinct_on
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, array, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import LateralFromClause
 
 from app.core.otlp_types import AttributeValue
 from app.models.telemetry_model import ClaudeEvent, ClaudeMetric
+from app.schemas.usage_schema import NONE_LABEL
 
 Row = dict[str, object]
 
@@ -345,7 +350,8 @@ async def session_costs(
     db: AsyncSession, since: datetime, start: datetime, stop: datetime
 ) -> list[Row]:
     """What each session with a cost point in [since, stop) spent in the range, per host and
-    repo it sent from (`_value`), and when it last sent from there (`_time`)."""
+    repo it sent from (`_value`), and when it first (`first`) and last (`_time`) sent from
+    there."""
     active = select(ClaudeMetric.session_id).where(
         ClaudeMetric.name == COST,
         ClaudeMetric.time >= since,
@@ -360,6 +366,7 @@ async def session_costs(
             host,
             repo,
             _sum(ClaudeMetric.value.expression),
+            func.min(ClaudeMetric.time),
             func.max(ClaudeMetric.time),
         )
         .where(
@@ -377,9 +384,10 @@ async def session_costs(
             "host.name": sent_from,
             "vcs.repository.name": in_repo,
             "_value": usd,
+            "first": first,
             "_time": last,
         }
-        for sid, sent_from, in_repo, usd, last in (await db.execute(stmt)).all()
+        for sid, sent_from, in_repo, usd, first, last in (await db.execute(stmt)).all()
     ]
 
 
@@ -736,8 +744,17 @@ TIMED_EVENTS = {
     SUBAGENT_DONE: ("agent_type", "duration_ms"),
     MCP_CONNECTION: ("transport_type", "duration_ms"),
 }
-# What says a tool run or an MCP connection failed, as claude_event_daily counts `failures`.
-_FAILURES = {TOOL_RESULT: ("success", "false"), MCP_CONNECTION: ("status", "failed")}
+SKILL_USED = "skill_activated"
+COMPACTION = "compaction"
+# The events counted beside them, each with what names its item.
+COUNTED_EVENTS = {SKILL_USED: "skill.name", COMPACTION: "trigger"}
+# What says a tool run, an MCP connection or a compaction failed; a hook run failed when it says
+# it had an error (`num_non_blocking_error`). As claude_event_daily counts `failures`.
+_FAILURES = {
+    TOOL_RESULT: ("success", "false"),
+    COMPACTION: ("success", "false"),
+    MCP_CONNECTION: ("status", "failed"),
+}
 ERROR_EVENTS = ("api_error", "api_refusal", "internal_error")
 # An error's message is shown cut to this many characters.
 ERROR_TEXT_MAX = 160
@@ -750,25 +767,44 @@ def _percentiles(value: ColumnElement[Decimal | None]) -> list[ColumnElement[obj
     return [func.percentile_cont(q).within_group(kept) for q in (0.5, 0.9)]
 
 
+def _item(name: ColumnElement[str]) -> ColumnElement[str]:
+    """What an event's figures are for, "" when absent: one spelled as the pages spell an absent
+    one is it, so the two are one row."""
+    return func.coalesce(func.nullif(name, NONE_LABEL), "").label("item")
+
+
 async def event_timings(
-    db: AsyncSession, start: datetime, stop: datetime, *, max_ms: float, slow_ms: float
+    db: AsyncSession,
+    start: datetime,
+    stop: datetime,
+    *,
+    max_ms: float,
+    slow_ms: float,
+    p90_ms: float,
+    max_count: float,
 ) -> list[Row]:
-    """Per timed event (TIMED_EVENTS) and item ("" when absent), over the raw events of the
-    range: how many reported a time, its p50, p90 and largest (ms), how many took over
-    `slow_ms`, and when the last run and the last of those slow runs happened; for api_request
-    also the time to first token's p50 and p90. A time outside [0, max_ms] is left out. Each
-    item's last failure too, by the rollup's rule (_FAILURES), whether or not it took a time."""
+    """Per timed or counted event (TIMED_EVENTS, COUNTED_EVENTS) and item ("" when absent), over
+    the raw events of the range: how many (`n`), how many failed (`failures`, _FAILURES) and when
+    the last failure happened, whether or not they took a time. Of those that reported a time:
+    its sum, p50, p90 and largest (ms), how many took over `slow_ms`, and when the last run, the
+    last over `slow_ms` and the last over `p90_ms` happened; for api_request also the time to
+    first token's p50 and p90. For a hook, the scripts it ran and how many blocked; for a
+    subagent, the mean of its runs' tokens, over the runs that reported them. A time outside
+    [0, max_ms] or a count outside [0, max_count] is left out."""
     attrs = ClaudeEvent.attributes.expression
+    hook, subagent = ClaudeEvent.name == HOOK_DONE, ClaudeEvent.name == SUBAGENT_DONE
     failed = or_(
         *(
             and_(ClaudeEvent.name == name, _text(attrs, key) == value)
             for name, (key, value) in _FAILURES.items()
-        )
+        ),
+        and_(hook, _number(attrs, "num_non_blocking_error") > 0),
     )
+    item_keys = {name: key for name, (key, _) in TIMED_EVENTS.items()} | COUNTED_EVENTS
     item = case(
         *(
             (ClaudeEvent.name == name, _text(attrs, key))
-            for name, (key, _) in TIMED_EVENTS.items()
+            for name, key in item_keys.items()
         )
     )
     took = case(
@@ -781,17 +817,22 @@ async def event_timings(
     inner = (
         select(
             ClaudeEvent.name.label("name"),
-            func.coalesce(item, "").label("item"),
+            _item(item),
             took.label("took"),
             first.label("first"),
             ClaudeEvent.time.label("time"),
             case((failed, ClaudeEvent.time)).label("failed_at"),
+            case((hook, _number(attrs, "num_hooks"))).label("scripts"),
+            case((hook, _number(attrs, "num_blocking"))).label("blocked"),
+            case((subagent, _number(attrs, "total_tokens"))).label("tokens"),
         )
         .where(
-            ClaudeEvent.name.in_(tuple(TIMED_EVENTS)),
+            ClaudeEvent.name.in_(tuple(item_keys)),
             ClaudeEvent.time >= start,
             ClaudeEvent.time < stop,
         )
+        # Kept a step of its own, so each attribute is read once a row and not once a figure.
+        .offset(0)
         .subquery()
     )
     sane = _between(inner.c.took, max_ms)
@@ -801,14 +842,20 @@ async def event_timings(
         select(
             inner.c.name,
             inner.c.item,
-            func.count(took_ok),
+            func.count(),
+            func.count(inner.c.failed_at),
+            func.sum(took_ok),
             *_percentiles(took_ok),
             func.max(took_ok),
             func.count().filter(and_(sane, inner.c.took > _upto(slow_ms))),
             *_percentiles(first_ok),
             func.max(inner.c.time).filter(sane),
             func.max(inner.c.time).filter(and_(sane, inner.c.took > _upto(slow_ms))),
+            func.max(inner.c.time).filter(and_(sane, inner.c.took > _upto(p90_ms))),
             func.max(inner.c.failed_at),
+            func.sum(_within(inner.c.scripts, max_count)),
+            func.sum(_within(inner.c.blocked, max_count)),
+            func.avg(_within(inner.c.tokens, max_count)),
         )
         .group_by(inner.c.name, inner.c.item)
         .order_by(inner.c.name, inner.c.item)
@@ -818,20 +865,28 @@ async def event_timings(
             "name": name,
             "item": item_name,
             "n": n,
+            "failures": failures,
+            "duration_ms_sum": _float(total),
             "p50": _float(p50),
             "p90": _float(p90),
-            "max": _float(largest),
+            "duration_ms_max": _float(largest),
             "slow": slow,
             "first_p50": _float(f50),
             "first_p90": _float(f90),
             "last": last,
             "last_slow": last_slow,
+            "last_past_p90": last_past_p90,
             "last_failed": last_failed,
+            "hooks_run": _float(scripts),
+            "blocked": _float(blocked),
+            "tokens_mean": _float(tokens),
         }
         for (
             name,
             item_name,
             n,
+            failures,
+            total,
             p50,
             p90,
             largest,
@@ -840,7 +895,11 @@ async def event_timings(
             f90,
             last,
             last_slow,
+            last_past_p90,
             last_failed,
+            scripts,
+            blocked,
+            tokens,
         ) in (await db.execute(stmt)).all()
     ]
 
@@ -909,6 +968,33 @@ def _matches(filters: Iterable[TagIs]) -> list[ColumnElement[bool]]:
     return out
 
 
+# The most combinations of tag values a day's read answers. A busy day of this fleet has a few
+# hundred.
+DAY_COMBINATIONS_MAX = 5_000
+# The name of every tag value a crowded day does not keep (day_names), in its dimension.
+REST_LABEL = "(all others)"
+
+
+def _kept(tag: ColumnElement[str | None], keep: TagIs) -> ColumnElement[str | None]:
+    """A tag as a crowded day names it: absent stays None, a kept value itself, any other
+    REST_LABEL. The kept values are a set the server hashes, however many they are."""
+    kept = select(func.unnest(literal(list(keep.values), ARRAY(Text)), type_=String))
+    return case((tag.is_(None), None), (tag.in_(kept), tag), else_=literal(REST_LABEL))
+
+
+def _metric_keys(
+    tags: Sequence[str], keep: Sequence[TagIs]
+) -> list[ColumnElement[str | None]]:
+    """A metric row's `tags`, folded by `keep` (one TagIs per tag) when it is given."""
+    keys = [metric_tag(t) for t in tags]
+    return [_kept(k, f) for k, f in zip(keys, keep, strict=True)] if keep else keys
+
+
+def _metric_type(types: Sequence[str]) -> ColumnElement[str | None]:
+    """A metric row's `type` where it is one of `types`; any other, a missing one too, is None."""
+    return case((ClaudeMetric.type.in_(types), ClaudeMetric.type), else_=None)
+
+
 async def day_sums(
     db: AsyncSession,
     names: Sequence[str],
@@ -917,13 +1003,19 @@ async def day_sums(
     stop: datetime,
     zone: str,
     *,
+    most: int = DAY_COMBINATIONS_MAX,
     kind: str | None = None,
     other_than: Sequence[str] = (),
+    types: Sequence[str] = (),
+    keep: Sequence[TagIs] = (),
 ) -> list[Row]:
     """Per day of `zone` (midnight to midnight there, DST included) and combination of `tags`,
     the sum of the points of `names` in the range (of `type` `kind` only, when given, or of every
     type but `other_than`, a missing one included). Each row
-    carries its metric (`_measurement`) and `type`, and `_time`, its day's midnight."""
+    carries its metric (`_measurement`), its `type` where it is one of `types` (None otherwise,
+    all of them summed together), and `_time`, its day's midnight. A day, metric and type with
+    more than `most` combinations answers `most` + 1 of them, which says so. With `keep` (one
+    TagIs per tag) each tag's other values are one, REST_LABEL."""
     day = func.date_trunc(
         "day", ClaudeMetric.time, zone, type_=DateTime(timezone=True)
     ).label("day")
@@ -942,20 +1034,28 @@ async def day_sums(
         select(
             day,
             ClaudeMetric.name.label("name"),
-            metric_tag("type").label("type"),
+            _metric_type(types).label("type"),
             ClaudeMetric.value.label("value"),
-            *(metric_tag(t).label(f"t{i}") for i, t in enumerate(tags)),
+            *(k.label(f"t{i}") for i, k in enumerate(_metric_keys(tags, keep))),
         )
         .where(*conditions)
         .subquery()
     )
-    keys = [
-        inner.c.day,
-        inner.c.name,
-        inner.c.type,
-        *(inner.c[f"t{i}"] for i in range(len(tags))),
-    ]
-    stmt = select(*keys, _sum(inner.c.value)).group_by(*keys).order_by(*keys)
+    part = [inner.c.day, inner.c.name, inner.c.type]
+    keys = [*part, *(inner.c[f"t{i}"] for i in range(len(tags)))]
+    # Numbered in the answer's own order, so the two take one sort.
+    place = func.row_number().over(partition_by=part, order_by=keys[len(part) :])
+    summed = (
+        select(*keys, _sum(inner.c.value).label("total"), place.label("place"))
+        .group_by(*keys)
+        .subquery()
+    )
+    shown = [summed.c[k.name] for k in keys]
+    stmt = (
+        select(*shown, summed.c.total)
+        .where(summed.c.place <= most + 1)
+        .order_by(*shown)
+    )
     out: list[Row] = []
     for found in (await db.execute(stmt)).all():
         at, name, type_, *values, total = found
@@ -1001,11 +1101,17 @@ async def hour_sums(
 
 # ── The agents' insights: context over time, compactions, the events' daily rollup ──────────────
 
-COMPACTION = "compaction"
 # A request's query_source for the session's main agent, and the prefix of a subagent's.
 MAIN_THREAD = "repl_main_thread"
 SUBAGENT_SOURCE = "agent:%"
 MAIN_KEY = "main"
+
+
+def _latest(
+    value: ColumnElement[str], time: ColumnElement[datetime]
+) -> ColumnElement[str]:
+    """The group's latest `value` that is not empty; None when each is."""
+    return func.last(value, time, type_=String).filter(value != "")
 
 
 async def context_points(
@@ -1021,8 +1127,9 @@ async def context_points(
     start): what one api_request sent the model, input + cache read + cache creation tokens.
     An agent is a session's main thread (`thread` "main") or one subagent (its agent_id, else
     its query_source); a request no agent made (a title, a summary) is left out, and so is one
-    with a count outside [0, max_count]. `label` is a subagent's name; `model` and the session's
-    host and repo come with each window. With `mains_only`, the main threads alone."""
+    with a count outside [0, max_count]. `label` (a subagent's name), `model` and the session's
+    host and repo are those of the window's latest request that names one: where the agent is, and
+    on what, after a switch inside the window. With `mains_only`, the main threads alone."""
     attrs = ClaudeEvent.attributes.expression
     source = _text(attrs, "query_source")
     parts = [
@@ -1061,6 +1168,7 @@ async def context_points(
             _event_tag(ClaudeEvent.host_name).label("host"),
             _event_tag(ClaudeEvent.repository).label("repo"),
             tokens.label("tokens"),
+            ClaudeEvent.time.label("time"),
         )
         .where(
             ClaudeEvent.name == API_REQUEST,
@@ -1077,10 +1185,10 @@ async def context_points(
             inner.c.window,
             inner.c.session,
             inner.c.thread,
-            func.max(inner.c.label),
-            func.max(inner.c.model),
-            func.max(inner.c.host),
-            func.max(inner.c.repo),
+            _latest(inner.c.label, inner.c.time),
+            _latest(inner.c.model, inner.c.time),
+            _latest(inner.c.host, inner.c.time),
+            _latest(inner.c.repo, inner.c.time),
             func.max(inner.c.tokens),
         )
         .group_by(inner.c.window, inner.c.session, inner.c.thread)
@@ -1108,7 +1216,7 @@ async def compactions(
 ) -> list[Row]:
     """The newest `limit` compaction events of the range, newest first: each one's time,
     session, host, repo, trigger (auto or manual), success, and the context before and after
-    (None when not a number in [0, max_count])."""
+    (None when not a number in [0, max_count]); and on each, how many the range holds (`of`)."""
     attrs = ClaudeEvent.attributes.expression
     stmt = (
         select(
@@ -1120,6 +1228,7 @@ async def compactions(
             _text(attrs, "success"),
             _within(_number(attrs, "pre_tokens"), max_count),
             _within(_number(attrs, "post_tokens"), max_count),
+            func.count().over(),
         )
         .where(
             ClaudeEvent.name == COMPACTION,
@@ -1139,8 +1248,9 @@ async def compactions(
             "success": success,
             "pre": _int(pre),
             "post": _int(post),
+            "of": of,
         }
-        for at, session, host, repo, trigger, success, pre, post in (
+        for at, session, host, repo, trigger, success, pre, post, of in (
             await db.execute(stmt)
         ).all()
     ]
@@ -1205,46 +1315,249 @@ async def event_day_sums(
 
 
 async def hook_repo_sums(
-    db: AsyncSession, start: datetime, stop: datetime
+    db: AsyncSession, start: datetime, stop: datetime, *, max_ms: float
 ) -> list[Row]:
-    """Per hook (`item`) and repo (`repo`; None when absent), the rollup's hook runs over the
-    days that start in `[start, stop)`: how many (`n`) and their time summed (`duration_ms_sum`):
-    which repos a hook's time is spent in."""
-    c = _EVENT_DAILY.c
-    stmt = (
-        select(c.item, c.repository, func.sum(c.n), func.sum(c.duration_ms_sum))
-        .where(c.day >= start, c.day < stop, c.name == HOOK_DONE)
-        .group_by(c.item, c.repository)
+    """Per hook (`item`; "" when absent) and repo (`repo`; None when absent), the hook's runs in
+    the raw events of the range: their time summed (`duration_ms_sum`; a time outside [0, max_ms]
+    left out, as event_timings leaves it): which repos a hook's time is spent in."""
+    attrs = ClaudeEvent.attributes.expression
+    name_key, ms_key = TIMED_EVENTS[HOOK_DONE]
+    inner = (
+        select(
+            _item(_text(attrs, name_key)),
+            _event_tag(ClaudeEvent.repository).label("repo"),
+            _number(attrs, ms_key).label("took"),
+        )
+        .where(
+            ClaudeEvent.name == HOOK_DONE,
+            ClaudeEvent.time >= start,
+            ClaudeEvent.time < stop,
+        )
+        # A step of its own, as event_timings' is.
+        .offset(0)
+        .subquery()
     )
+    stmt = select(
+        inner.c.item, inner.c.repo, func.sum(_within(inner.c.took, max_ms))
+    ).group_by(inner.c.item, inner.c.repo)
     return [
-        {"item": item, "repo": repo, "n": _float(n), "duration_ms_sum": _float(ms)}
-        for item, repo, n, ms in (await db.execute(stmt)).all()
+        {"item": item, "repo": repo, "duration_ms_sum": _float(ms)}
+        for item, repo, ms in (await db.execute(stmt)).all()
     ]
 
 
+# The rollup's column of each of a request's tags, by the tag's OTel name (or USER_TAG).
+_REQUEST_COLUMNS: dict[str, ColumnElement[str | None]] = {
+    "host.name": _EVENT_DAILY.c.host_name,
+    "vcs.repository.name": _EVENT_DAILY.c.repository,
+    "model": _EVENT_DAILY.c.model,
+    "query_source": _EVENT_DAILY.c["item"],
+    USER_TAG: _EVENT_DAILY.c.user_name,
+    "effort": _EVENT_DAILY.c.effort,
+    "skill.name": _EVENT_DAILY.c.skill,
+    "mcp_server.name": _EVENT_DAILY.c.mcp,
+}
+# The key each of those tags has in a request row.
+REQUEST_KEYS = {
+    "host": "host.name",
+    "repo": "vcs.repository.name",
+    "model": "model",
+    "source": "query_source",
+    "user": USER_TAG,
+    "effort": "effort",
+    "skill": "skill.name",
+    "mcp": "mcp_server.name",
+}
+# What the metrics call a subagent's requests, and every request of neither it nor MAIN_KEY.
+SUBAGENT_KEY = "subagent"
+AUXILIARY_KEY = "auxiliary"
+
+
+def _request_tag(tag: str) -> ColumnElement[str | None]:
+    """A request's tag as the metrics name it, None when absent or empty."""
+    value: ColumnElement[str | None] = func.nullif(
+        _REQUEST_COLUMNS[tag], literal(""), type_=String
+    )
+    if tag != "query_source":
+        return value
+    return case(
+        (value.is_(None), None),
+        (func.split_part(value, ":", 1) == MAIN_THREAD, MAIN_KEY),
+        (func.split_part(value, ":", 1) == "agent", SUBAGENT_KEY),
+        else_=AUXILIARY_KEY,
+    )
+
+
+def _requests_of(start: datetime, stop: datetime) -> ColumnElement[bool]:
+    c = _EVENT_DAILY.c
+    return and_(c.day >= start, c.day < stop, c.name == API_REQUEST)
+
+
+async def day_names(
+    db: AsyncSession,
+    names: Sequence[str],
+    tags: Sequence[str],
+    types: Sequence[str],
+    start: datetime,
+    stop: datetime,
+    requests_from: datetime,
+    *,
+    most: int,
+) -> list[Row]:
+    """The values of each tag that a crowded day keeps, the most telling first: the `most` with
+    the largest share of any one figure of the range. The figures are each metric of `names` per
+    `type` (`types`, the rest as one) and the API requests of the rollup's days that start in
+    `[requests_from, stop)`, so a repo's sessions count for as much as another's spend. A value
+    with an unknown figure (NaN) comes first: folded, it would make the rest's unknown too."""
+    c = _EVENT_DAILY.c
+    figure = func.concat(ClaudeMetric.name, ":", _metric_type(types), type_=String)
+    metrics = (
+        select(
+            *(k.label(f"t{i}") for i, k in enumerate(_metric_keys(tags, ()))),
+            figure.label("figure"),
+            _sum(ClaudeMetric.value.expression).label("total"),
+        )
+        .where(
+            ClaudeMetric.name.in_(names),
+            ClaudeMetric.time >= start,
+            ClaudeMetric.time < stop,
+        )
+        .group_by(*(literal_column(str(n + 1)) for n in range(len(tags) + 1)))
+    )
+    requests = (
+        select(
+            *(_request_tag(t).label(f"t{i}") for i, t in enumerate(tags)),
+            literal(API_REQUEST, String).label("figure"),
+            cast(func.sum(c.n), Double).label("total"),
+        )
+        .where(_requests_of(requests_from, stop))
+        .group_by(*(literal_column(str(n + 1)) for n in range(len(tags) + 1)))
+    )
+    cells = union_all(metrics, requests).cte("cells")
+    # Each combination once per tag: (value, the tag's place in `tags` from 1).
+    named = (
+        func.unnest(array([cells.c[f"t{i}"] for i in range(len(tags))]))
+        .table_valued(column("value", Text), with_ordinality="tag", name="named")
+        .render_derived()
+    )
+    by_name = (
+        select(
+            named.c.tag,
+            named.c.value,
+            cells.c.figure,
+            func.sum(cells.c.total, type_=Double).label("total"),
+        )
+        .select_from(cells.join(named, true()))
+        .where(named.c.value.is_not(None))
+        .group_by(named.c.tag, named.c.value, cells.c.figure)
+        .subquery()
+    )
+    nan = literal(math.nan, Double)
+    known = case((by_name.c.total != nan, func.abs(by_name.c.total)))
+    whole = func.sum(known, type_=Double).over(
+        partition_by=(by_name.c.tag, by_name.c.figure)
+    )
+    shares = select(
+        by_name.c.tag,
+        by_name.c.value,
+        case(
+            (by_name.c.total == nan, literal(1.0, Double)),
+            else_=known / func.nullif(whole, 0.0, type_=Double),
+        ).label("share"),
+    ).subquery()
+    share = func.coalesce(func.max(shares.c.share), 0.0)
+    place = func.row_number().over(
+        partition_by=shares.c.tag, order_by=(share.desc(), shares.c.value)
+    )
+    ranked = (
+        select(shares.c.tag, shares.c.value, place.label("place"))
+        .group_by(shares.c.tag, shares.c.value)
+        .subquery()
+    )
+    stmt = (
+        select(ranked.c.tag, ranked.c.value)
+        .where(ranked.c.place <= most)
+        .order_by(ranked.c.tag, ranked.c.place)
+    )
+    return [
+        {"tag": tags[number - 1], "value": value}
+        for number, value in (await db.execute(stmt)).all()
+    ]
+
+
+async def day_combinations(
+    db: AsyncSession,
+    names: Sequence[str],
+    start: datetime,
+    stop: datetime,
+    requests_from: datetime,
+    keep: Sequence[TagIs],
+    *,
+    most: int,
+) -> list[Row]:
+    """How many combinations of tag values the range holds once folded by `keep` (one TagIs per
+    tag), each counted to `most` + 1: of the points of `names` (`metrics`) and of the API
+    requests of the rollup's days that start in `[requests_from, stop)` (`requests`)."""
+    tags = [f.tag for f in keep]
+    metrics = select(*_labelled(_metric_keys(tags, keep))).where(
+        ClaudeMetric.name.in_(names),
+        ClaudeMetric.time >= start,
+        ClaudeMetric.time < stop,
+    )
+    requests = select(*_labelled(_kept(_request_tag(f.tag), f) for f in keep)).where(
+        _requests_of(requests_from, stop)
+    )
+    counted = [
+        select(func.count())
+        .select_from(found.distinct().limit(most + 1).subquery())
+        .scalar_subquery()
+        for found in (metrics, requests)
+    ]
+    n_metrics, n_requests = (await db.execute(select(*counted))).one()
+    return [{"metrics": n_metrics, "requests": n_requests}]
+
+
+def _labelled(
+    keys: Iterable[ColumnElement[str | None]],
+) -> list[ColumnElement[str | None]]:
+    return [k.label(f"t{i}") for i, k in enumerate(keys)]
+
+
 async def request_day_counts(
-    db: AsyncSession, start: datetime, stop: datetime
+    db: AsyncSession,
+    start: datetime,
+    stop: datetime,
+    *,
+    most: int = DAY_COMBINATIONS_MAX,
+    keep: Sequence[TagIs] = (),
 ) -> list[Row]:
     """Per day (the rollup's midnight, `_time`) and request tags, the API requests counted
     over the days that start in `[start, stop)` (`_value`). The tags are keyed by the history's
     dimension names: `host`, `repo`, `model`, `source` (the query source), `user`, `effort`,
-    `skill` and `mcp`; one the request did not carry is None."""
+    `skill` and `mcp`; one the request did not carry is None. A day with more than `most`
+    combinations answers `most` + 1 of them, which says so. With `keep` (one TagIs per tag) each
+    tag's other values are one, REST_LABEL, and the query source is named as the metrics name
+    it."""
     c = _EVENT_DAILY.c
+    folds = {f.tag: f for f in keep}
     tags = {
-        "host": c.host_name,
-        "repo": c.repository,
-        "model": c.model,
-        "source": c.item,
-        "user": c.user_name,
-        "effort": c.effort,
-        "skill": c.skill,
-        "mcp": c.mcp,
+        key: _kept(_request_tag(tag), folds[tag]) if keep else _REQUEST_COLUMNS[tag]
+        for key, tag in REQUEST_KEYS.items()
     }
-    keys = (c.day, *tags.values())
-    stmt = (
-        select(*keys, func.sum(c.n))
-        .where(c.day >= start, c.day < stop, c.name == API_REQUEST)
+    inner = (
+        select(c.day, c.n, *(tag.label(key) for key, tag in tags.items()))
+        .where(_requests_of(start, stop))
+        .subquery()
+    )
+    keys = [inner.c.day, *(inner.c[key] for key in tags)]
+    place = func.row_number().over(partition_by=inner.c.day)
+    summed = (
+        select(*keys, func.sum(inner.c.n).label("total"), place.label("place"))
         .group_by(*keys)
+        .subquery()
+    )
+    stmt = select(*(summed.c[k.name] for k in keys), summed.c.total).where(
+        summed.c.place <= most + 1
     )
     out: list[Row] = []
     for day, *values, n in (await db.execute(stmt)).all():

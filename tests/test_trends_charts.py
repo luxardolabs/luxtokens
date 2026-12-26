@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.enum_model import TrendGroup
-from app.schemas.history_schema import DayPoint, Measures, Period
+from app.models.enum_model import RangePreset, TrendGroup
+from app.schemas.history_schema import DayPoint, HistoryChoice, Measures, Period
 from app.services.core import history_core_service as history
 from app.services.core import trends_core_service as trends_core
 from app.services.views import trends_view_service as trends
@@ -91,7 +91,7 @@ def test_days_group_into_weeks_from_monday_and_calendar_months() -> None:
     values = [{"a": 1.0, "b": 2.0} for _ in days]
     weeks = trends.bar_columns(points, values, TrendGroup.WEEK, TODAY)
     assert [(c.label, c.title, c.values["a"], c.partial) for c in weeks] == [
-        ("Nov 23", "week of Nov 23", 2.0, False),
+        ("Nov 23", "week of Nov 23", 2.0, True),  # the days start on its Saturday
         ("Nov 30", "week of Nov 30", 4.0, True),
     ]
     months = trends.bar_columns(points, values, TrendGroup.MONTH, TODAY)
@@ -215,9 +215,58 @@ async def test_this_week_against_last_week_and_this_month_so_far(
     )
 
 
-def test_the_same_days_last_month_stop_at_its_end() -> None:
-    got = trends_core.same_days_last_month(date(2027, 3, 30))
-    assert (got.first, got.last) == (date(2027, 2, 1), date(2027, 2, 28))
+@pytest.mark.parametrize(
+    ("last", "before"),
+    [
+        (date(2027, 3, 30), (date(2027, 2, 1), date(2027, 2, 28))),
+        (date(2027, 3, 1), (date(2027, 2, 1), date(2027, 2, 1))),
+        (date(2027, 2, 27), (date(2027, 1, 1), date(2027, 1, 27))),
+        # The month's last day: the whole month before.
+        (date(2027, 2, 28), (date(2027, 1, 1), date(2027, 1, 31))),
+    ],
+)
+def test_a_month_so_far_compares_with_the_month_before(
+    last: date, before: tuple[date, date]
+) -> None:
+    got = trends_core.earlier_month(Period(first=last.replace(day=1), last=last))
+    assert (got.first, got.last) == before
+
+
+@pytest.mark.parametrize(
+    ("choice", "today", "before"),
+    [
+        (
+            HistoryChoice(range=RangePreset.D7),
+            date(2027, 3, 7),
+            (date(2027, 2, 22), date(2027, 2, 28)),
+        ),
+        # A custom range with no day is the default range, 30 days.
+        (
+            HistoryChoice(range=RangePreset.CUSTOM),
+            date(2027, 3, 30),
+            (date(2027, 1, 30), date(2027, 2, 28)),
+        ),
+        (
+            HistoryChoice(RangePreset.CUSTOM, date(2027, 3, 1), date(2027, 3, 7)),
+            date(2027, 3, 20),
+            (date(2027, 2, 1), date(2027, 2, 7)),
+        ),
+        (
+            HistoryChoice(range=RangePreset.LAST_MONTH),
+            date(2027, 3, 7),
+            (date(2027, 1, 1), date(2027, 1, 31)),
+        ),
+    ],
+    ids=["7d", "custom-blank", "custom-month-start", "last-month"],
+)
+def test_a_range_compares_by_what_was_asked_for(
+    choice: HistoryChoice, today: date, before: tuple[date, date]
+) -> None:
+    got = trends_core.earlier_period(choice, trends_core.resolve(choice, today))
+    assert (got.first, got.last) == before
+
+
+def test_the_pulse_reads_from_the_month_before() -> None:
     assert trends.pulse_span(date(2026, 12, 3)) == Period(
         first=date(2026, 11, 1), last=date(2026, 12, 3)
     )

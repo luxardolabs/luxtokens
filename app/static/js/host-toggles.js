@@ -60,3 +60,5 @@ window.addEventListener("storage", (event) => {
 
 document.addEventListener("DOMContentLoaded", applyHidden);
 document.addEventListener("htmx:afterSwap", applyHidden);
+// Settling gives each button with an id the server's attributes back: its state is set again.
+document.addEventListener("htmx:afterSettle", applyHidden);

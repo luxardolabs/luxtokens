@@ -13,6 +13,8 @@
 
 {{ page_header("database", "the usage store: its size, growth, tables and jobs · schema " ~ revision) }}
 
+{% if rollup_missing %}<p role="alert" class="notice warn">The events' daily rollup (claude_event_daily) is missing: request counts and Insights cannot be read. Restore the database from a backup that has it.</p>{% endif %}
+
 {# Size on disk is the headline (docs/DESIGN.md §12): the larger tile, then the rest. #}
 {# Two to a row until it is wide: a last tile left alone in its row takes the whole row (§13). #}
 <div class="tiles grid grid-cols-2 lg:grid-cols-5 gap-3 items-stretch">

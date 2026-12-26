@@ -101,7 +101,7 @@ logger = logging.getLogger(__name__)
 # wait (`DEV_WAIT_TIMEOUT`, 120 s) and inside the healthcheck's `start_period` plus its
 # retries; the per-try bound stays well above the slowest connect measured; the readiness
 # timeout stays under the healthcheck probe's own 2 s.
-DEADLINE_SECONDS = 120.0
+DEADLINE_SECONDS = 90.0
 INTERVAL_SECONDS = 2.0
 PER_TRY_SECONDS = 20.0
 READY_TIMEOUT_SECONDS = 1.5

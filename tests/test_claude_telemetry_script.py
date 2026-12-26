@@ -109,7 +109,8 @@ def test_set_creates_the_file_where_there_is_none_and_leaves_the_token_file(
         ct.main(["set", "--endpoint", ENDPOINT, "--token-file", str(token_file)]) == 0
     )
     assert json.loads(settings_file.read_text()) == {
-        "env": ct.intake_env(TOKEN, ENDPOINT)
+        "otelHeadersHelper": "",
+        "env": ct.intake_env(TOKEN, ENDPOINT),
     }
     assert token_file.exists()
 

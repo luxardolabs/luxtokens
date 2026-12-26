@@ -84,7 +84,7 @@ class ChartSegment(BaseModel):
 
 
 class ChartColumn(BaseModel):
-    """One bar. `partial`: the day is not over (today)."""
+    """One bar. `partial`: it holds only a part of its day, week or month."""
 
     x: float
     width: float
@@ -131,7 +131,9 @@ class BarChart(BaseModel):
     keys: list[ChartKey]
     table_heads: list[str]
     table: list[TableRow]
+    # Nothing in the range at all; or figures, none of them known and above zero.
     empty: bool
+    undrawn: bool = False
     # A line over the bars (a moving average): its SVG points and its legend label.
     line_points: str = ""
     line_label: str = ""
@@ -227,6 +229,8 @@ class TokensView(BaseModel):
     cards: list[StatCard]
     saved_chart: BarChart
     per_dollar_chart: BarChart
+    # The most rows each table shows.
+    table_rows: int
     tables: list[TokenTable]
 
 

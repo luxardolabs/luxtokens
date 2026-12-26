@@ -150,7 +150,8 @@ async def test_an_old_spans_failure_does_not_drop_the_recent_requests(
         await asyncio.wait([old])
         asked = asyncio.create_task(held.requests(recent, NOW))
     assert await old is None
-    assert await asked == []
+    answer = await asked
+    assert answer is not None and (answer.facts, answer.stale) == ([], False)
 
 
 # ── 3. The hooks alert's mark ──

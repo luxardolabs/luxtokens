@@ -3,6 +3,7 @@
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from limits import parse_many
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -12,6 +13,8 @@ from pydantic import (
     field_validator,
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 from app.core.session_secret import SecretKey
 from app.core.trusted_host import AllowedHosts
@@ -105,6 +108,26 @@ class DatabaseSettings(BaseModel):
             raise ValueError("DATABASE__URL must start with postgresql+asyncpg://")
         return url
 
+    @field_validator("url")
+    @classmethod
+    def _one_reading(cls, url: SecretStr) -> SecretStr:
+        """A URL that reads one way: a raw @ in the password would move the rest of the password
+        into the host's place, and a failed connection names its host in the log. No message
+        here, and none it hides, quotes the URL."""
+        value = url.get_secret_value()
+        if value.count("@") > 1:
+            raise ValueError(
+                "DATABASE__URL holds more than one @: write an @ in the password as %40"
+            )
+        try:
+            make_url(value)
+        except ArgumentError, ValueError:
+            raise ValueError(
+                "DATABASE__URL is not a database URL: "
+                "postgresql+asyncpg://<user>:<password>@<host>:<port>/<database>"
+            ) from None
+        return url
+
 
 class OtlpSettings(BaseModel):
     """The OTLP/HTTP intake Claude Code sends its metrics and events to."""
@@ -118,6 +141,22 @@ class OtlpSettings(BaseModel):
     # metrics every minute and events every few seconds per session, so a host running many
     # sessions stays well under it; a client guessing the token does not.
     rate_limit: str = Field(default="1200/minute")
+
+    @field_validator("rate_limit")
+    @classmethod
+    def _readable_rate(cls, value: str) -> str:
+        """A rate the limiter can count: one it cannot read would leave the token's guesses
+        unlimited, and one of 0 would refuse every export."""
+        try:
+            rates = parse_many(value)
+        except ValueError:
+            rates = []
+        if not rates or any(r.amount < 1 for r in rates):
+            raise ValueError(
+                f"OTLP__RATE_LIMIT {value!r} is not a rate: write a number and a period, such as"
+                " 1200/minute"
+            )
+        return value
 
     @field_validator("token")
     @classmethod
@@ -201,13 +240,19 @@ class Settings(BaseSettings):
     @field_validator("default_timezone")
     @classmethod
     def _zone_exists(cls, value: str) -> str:
-        """Refuse a zone name the tz database does not know, at startup rather than at render, and
-        the four that PostgreSQL reads as a fixed offset while Python gives them a summer time:
-        the store's days would not be the pages'."""
+        """Refuse a zone name the tz database does not know, at startup rather than at render, the
+        four that PostgreSQL reads as a fixed offset while Python gives them a summer time (the
+        store's days would not be the pages'), and `localtime`, a file of this machine that
+        PostgreSQL does not know."""
         if value.upper() in ("CET", "EET", "MET", "WET"):
             raise ValueError(
                 f"DEFAULT_TIMEZONE {value!r} is an abbreviation the database reads without"
                 " summer time: name a city, such as Europe/Berlin"
+            )
+        if value == "localtime":
+            raise ValueError(
+                "DEFAULT_TIMEZONE 'localtime' is no zone the database knows: name a city, such"
+                " as Europe/Berlin"
             )
         try:
             ZoneInfo(value)

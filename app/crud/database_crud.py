@@ -228,22 +228,34 @@ async def newest(
     return {"claude_metric": metric, "claude_event": event}
 
 
-async def metric_rows_per_day(
-    db: AsyncSession, start: datetime, stop: datetime, zone: str
+async def raw_rows_per_day(
+    db: AsyncSession,
+    model: type[ClaudeMetric] | type[ClaudeEvent],
+    start: datetime,
+    stop: datetime,
+    zone: str,
 ) -> dict[datetime, int]:
-    """claude_metric's rows per `zone` day in `[start, stop)`, keyed by each day's start."""
+    """A hypertable's rows per `zone` day in `[start, stop)`, keyed by each day's start."""
     day = func.time_bucket(
         literal(timedelta(days=1)),
-        ClaudeMetric.time,
+        model.time,
         literal(zone, String),
         type_=DateTime(timezone=True),
     )
     result = await db.execute(
         select(day, func.count())
-        .where(ClaudeMetric.time >= start, ClaudeMetric.time < stop)
+        .where(model.time >= start, model.time < stop)
         .group_by(day)
     )
     return {at: int(n) for at, n in result.all()}
+
+
+async def has_rollup(db: AsyncSession) -> bool:
+    """Whether the events' daily rollup is there."""
+    found = await db.execute(
+        text("SELECT to_regclass(CAST(:view AS text)) IS NOT NULL"), {"view": ROLLUP}
+    )
+    return bool(found.scalar_one())
 
 
 async def rollup_zone(db: AsyncSession) -> str | None:

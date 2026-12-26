@@ -7,7 +7,7 @@ converted to UTC instants, and never start before DATA_FLOOR: points before it a
 untagged test data.
 """
 
-# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own — 1788
+# file-size: one domain, the usage page's snapshot read from the store and InfluxDB and served from its one board; split-plan's clusters (read, day) are steps of that read with no entity of their own, and its size is in _cycle_read, _base_from and _run; its store reads come from usage_store_core_service, and an InfluxDB left unset is the read's own case (no host reads); the bounds on what one export can make it hold (the largest values, the rest as one) are the same read's; the hosts, and whether each is reporting, are one part of that read, with no lifecycle or actor of their own; what the day read keeps when a query fails, and when it is made again, follow from the base read beside it, and readiness is a question about the same board — 1883
 
 import asyncio
 import contextlib
@@ -179,6 +179,8 @@ Q_ACTIVITY = _sums_read(
     ("type", "vcs.repository.name"),
     by_name=True,
 )
+# Q_REQUESTS' place among the base's reads (_base_queries).
+REQUESTS_AT = 10
 # The newest api_request events (what a row shows of them, never the prompt or response events).
 Q_REQUESTS = StoreRead("requests", _requests_read)
 # Each agent's context size: its latest api_request of the last CONTEXT_LOOKBACK. A main agent keeps its last size through a pause longer than ACTIVE_WINDOW.
@@ -304,7 +306,8 @@ Q_HOST_NOW = (
 # shown empty; nothing older is carried in). Readiness is the page's own board: what answers names
 # itself InfluxDB (its /ping sends X-Influxdb-Version; the host charts read it) and the last
 # cycle read the base and the
-# REPO / 6 h view, however long ago (an idle page reads nothing, and stays ready). Today's
+# REPO / 6 h view, however long ago while nobody views it (an idle page reads nothing, and stays
+# ready); viewed in the last VIEWED_WITHIN_S, the board must be current too. Today's
 # event figures (cache, latency, tools, hooks) are not part of it: they degrade on their own.
 READY_BREAKDOWN = BreakdownDimension.REPO
 BOARD_MAX_S = 120.0
@@ -315,11 +318,10 @@ VIEWER_WAIT_S = 2.0
 # Nobody viewing, a failing cycle is retried after KEEP_WARM_S, then twice that, up to this.
 RETRY_MAX_S = 60.0
 READY_TTL_S = 5.0
-# A probe's /ping answers within PING_TIMEOUT_S, and at startup a probe waits at most
-# PROBE_WAIT_S for the first board, or the page is not ready: 1.5 s in all, inside the
-# healthcheck's 2 s.
-PING_TIMEOUT_S = 0.5
-PROBE_WAIT_S = 1.0
+# A probe asks for InfluxDB's /ping and, at startup, waits for the first board, both at once and
+# each at most PROBE_S, or the page is not ready. The route pings the database beside them
+# (READY_TIMEOUT_SECONDS, as long), so the whole answer stays inside the healthcheck's 2 s.
+PROBE_S = 1.5
 
 # What a read that could not be done raises: the store's errors, and InfluxDB's for the host
 # charts. FluxQueryException (an error InfluxDB reports inside a 200 answer) is not an
@@ -350,7 +352,8 @@ class UsageUnavailableError(Exception):
 def windows_for(now: datetime, zone: ZoneInfo) -> SpendWindows:
     """Today, this week (Monday) and this month in `zone`, as UTC instants, floored at DATA_FLOOR."""
     local = now.astimezone(zone)
-    day = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    # The first midnight, where clocks set back over it make a day hold two (Azores, Havana).
+    day = local.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
     week = day - timedelta(days=day.weekday())
     month = day.replace(day=1)
     return SpendWindows(
@@ -446,6 +449,12 @@ class UsageCoreService:
         # The last read of today's event figures, and the read in flight (at most one).
         self._day: DayFigures | None = None
         self._day_read: tuple[datetime, asyncio.Task[DayRows]] | None = None
+        # Whether the last base read failed, and the read that found the store back: a day read
+        # that failed before it is made again at once. And the day whose empty event figures
+        # were read again because the board listed a request of it.
+        self._base_failed = False
+        self._base_back: datetime | None = None
+        self._day_reread: datetime | None = None
         # The board the page renders from, whether the last cycle's base failed, the loop that
         # reads it, its wake-up, and the end of each cycle (waited for by the first requests).
         self._board: Board | None = None
@@ -503,7 +512,7 @@ class UsageCoreService:
                     with contextlib.suppress(TimeoutError, UsageUnavailableError):
                         await self._await_cycle(woke, VIEWER_WAIT_S)
             board = await self._current_board(
-                wait_s=None if viewer else PROBE_WAIT_S, viewer=viewer
+                wait_s=None if viewer else PROBE_S, viewer=viewer
             )
             view = (breakdown_by, span)
             stale = self._board_stale or not self._is_current(board)
@@ -665,14 +674,11 @@ class UsageCoreService:
             if ended is not None:
                 async with ended:
                     ended.notify_all()
-            viewed = self._viewed
             # Viewed: the next cycle in KEEP_WARM_S. Nobody viewing and the last cycle failing (so
             # an idle page recovers on its own): after _retry_s, which doubles up to RETRY_MAX_S.
             # Nobody viewing and the last cycle good: no timer at all; a viewer's wake-up starts
             # the next cycle. Never past the next Chicago midnight.
-            viewed_recently = (
-                viewed is not None and 0 <= loop.time() - viewed < VIEWED_WITHIN_S
-            )
+            viewed_recently = self._viewed_lately()
             held = self._board
             # Failing as readiness sees it: no board, a failed base, or the REPO / 6 h view.
             failing = (
@@ -778,11 +784,13 @@ class UsageCoreService:
     ) -> list[list[HostMetrics] | BaseException]:
         """Each span's host charts, or what its read raised. They never hold back the first
         figures: past HOSTS_WAIT_S the first board goes without them (late, not failed), and the
-        next cycle waits for them."""
+        next cycle, KEEP_WARM_S later even with nobody viewing, waits for them."""
         first = self._board is None
         _, late = await asyncio.wait(parts, timeout=HOSTS_WAIT_S if first else None)
         for overdue in late:
             overdue.cancel()
+        if late:
+            asyncio.get_running_loop().call_later(KEEP_WARM_S, self._wake_loop)
         read = await asyncio.gather(*parts, return_exceptions=True)
         return [[] if p in late else r for p, r in zip(parts, read, strict=True)]
 
@@ -831,52 +839,65 @@ class UsageCoreService:
 
     async def reachable(self) -> bool:
         """Whether the page serves live figures: what answers is InfluxDB, and the loop's last
-        cycle read the base and the REPO / 6 h view (however long ago: an idle page reads
-        nothing). One answer is shared by every probe for READY_TTL_S. A probe is
+        cycle read the base and the REPO / 6 h view (however long ago when nobody views it: an
+        idle page reads nothing; viewed lately, the board is current too). One answer is shared by every probe for READY_TTL_S. A probe is
         answered from the board, so it stays inside the healthcheck's 2 s."""
         try:
             return await self._readiness.get("ready", self._probe)
         except _READ_ERRORS:
             return False
 
+    async def _names_itself_influx(self) -> bool:
+        """What answers at INFLUX__URL is InfluxDB; True with none configured (there is nothing
+        to ping: the board alone answers)."""
+        return settings.influx is None or await influx.version() != NOT_INFLUX
+
     async def _probe(self) -> bool:
-        try:
-            async with asyncio.timeout(PING_TIMEOUT_S):
-                # With no InfluxDB configured there is nothing to ping: the board alone answers.
-                version = None if settings.influx is None else await influx.version()
-            if version == NOT_INFLUX:
-                logger.warning(
-                    "InfluxDB readiness: the server at INFLUX__URL is not InfluxDB"
-                )
-                return False
-            board = await self._current_board(wait_s=PROBE_WAIT_S, viewer=False)
-            failed = (
-                self._board_stale or (READY_BREAKDOWN, HostSpan.H6) in board.stale_views
-            )
-        except UsageUnavailableError, ReadCycleError:
-            return False  # the read's failure is already logged by the loop
-        except TimeoutError:
+        is_influx, board = await asyncio.gather(
+            asyncio.wait_for(self._names_itself_influx(), PROBE_S),
+            self._current_board(wait_s=PROBE_S, viewer=False),
+            return_exceptions=True,
+        )
+        if isinstance(is_influx, TimeoutError):
             logger.warning(
-                "InfluxDB readiness: /ping did not answer within %s s", PING_TIMEOUT_S
+                "InfluxDB readiness: /ping did not answer within %s s", PROBE_S
             )
-            return False
-        except _READ_ERRORS as e:
+        elif isinstance(is_influx, _READ_ERRORS):
             logger.warning(
                 "Readiness check failed (%s)",
-                type(e).__name__,
-                extra={"error_type": type(e).__name__},
+                type(is_influx).__name__,
+                extra={"error_type": type(is_influx).__name__},
             )
-            return False
-        return not failed
+        elif isinstance(is_influx, BaseException):
+            raise is_influx
+        elif not is_influx:
+            logger.warning(
+                "InfluxDB readiness: the server at INFLUX__URL is not InfluxDB"
+            )
+        if isinstance(board, UsageUnavailableError | ReadCycleError):
+            return False  # the read's failure is already logged by the loop
+        if isinstance(board, BaseException):
+            raise board
+        return (
+            is_influx is True
+            and not self._board_stale
+            and (READY_BREAKDOWN, HostSpan.H6) not in board.stale_views
+            and (self._is_current(board) or not self._viewed_lately())
+        )
+
+    def _viewed_lately(self) -> bool:
+        """A viewer asked in the last VIEWED_WITHIN_S, so the loop keeps the board warm."""
+        viewed = self._viewed
+        now = asyncio.get_running_loop().time()
+        return viewed is not None and 0 <= now - viewed < VIEWED_WITHIN_S
 
     async def _day_rows(self, day_start: datetime, now: datetime) -> DayRows:
         """Today's event rows (each query's None: unavailable), shared by every caller. Under
         DAY_TTL old, the last read is served. Older, a new read starts (or the one in flight is
-        joined) and the last read is still served meanwhile, up to twice DAY_TTL old; a caller
-        waits only when nothing that recent is held for today, and then at most DAY_WAIT_S
-        (UNREAD after it, the read running on). A
-        caller that goes away (a closed page) never cancels the shared read,
-        and a caller whose shared read was cancelled by someone else (a new day, shutdown) is not
+        joined) and the last read is still served meanwhile, its rows up to twice DAY_TTL old; a
+        caller waits only when nothing that recent is held for today, and then at most DAY_WAIT_S
+        (UNREAD after it, the read running on). A caller that goes away (a closed page) never
+        cancels the shared read, and a caller whose shared read was cancelled by someone else (a new day, shutdown) is not
         cancelled with it: it gets what is held for its day, or UNREAD."""
         held = self._day
         today = held is not None and held.day_start == day_start
@@ -898,9 +919,10 @@ class UsageCoreService:
                 current[1].cancel()
             task = asyncio.create_task(self._read_day(day_start, now))
             self._day_read = (day_start, task)
-        age = None if held is None else now - held.read_at
-        if held is not None and today and age is not None and abs(age) < 2 * DAY_TTL:
-            return held.rows
+        if held is not None and today:
+            age = now - (held.rows.read_at or held.read_at)
+            if abs(age) < 2 * DAY_TTL:
+                return held.rows
         try:
             async with asyncio.timeout(DAY_WAIT_S):
                 return await asyncio.shield(task)
@@ -952,23 +974,40 @@ class UsageCoreService:
     async def _read_day(self, day_start: datetime, now: datetime) -> DayRows:
         """Read today slice by slice for each of Q_CACHE, Q_TOOLS and Q_HOOKS, at most
         DAY_PARALLEL queries at once in all (one read runs at a time, so this bounds what the
-        store sees), and hold the result for DAY_TTL. A query is None when any of its slices
-        fails, so a failure blanks only the sections that query feeds, never the spend, sessions,
-        ticker or the other queries' sections; a failure that is not a read failure is logged
-        with its traceback. A failure is held too, so it is retried once per DAY_TTL,
-        not on every refresh. An older day's result never replaces a newer one."""
+        store sees), and hold the result for DAY_TTL. A query fails when any of its slices does:
+        it keeps the rows it last read for the same day while they are under twice DAY_TTL old,
+        and is None past that, so a failure blanks only the sections that query feeds, never the
+        spend, sessions, ticker or the other queries' sections; a failure that is not a read
+        failure is logged with its traceback. A failure is held too, so it is retried once per
+        DAY_TTL, not on every refresh (and once when the store is back: _with_day). An older
+        day's result never replaces a newer one."""
         gate = asyncio.Semaphore(DAY_PARALLEL)
         slices = day_slices(day_start, now)
         params = {"long_prompt": LONG_PROMPT}
-        requests, tools, hooks = await asyncio.gather(
-            _read_slices(Q_CACHE, "cache", slices, params, gate),
-            _read_slices(Q_TOOLS, "tools", slices, params, gate),
-            _read_slices(Q_HOOKS, "hooks", slices, params, gate),
-        )
-        rows = DayRows(requests=requests, tools=tools, hooks=hooks)
+        reads = [
+            asyncio.create_task(_read_slices(query, name, slices, params, gate))
+            for query, name in (
+                (Q_CACHE, "cache"),
+                (Q_TOOLS, "tools"),
+                (Q_HOOKS, "hooks"),
+            )
+        ]
+        try:
+            requests, tools, hooks = await asyncio.gather(*reads)
+        finally:
+            # Stopped (close(), a new day), it ends only once each query has.
+            for t in reads:
+                t.cancel()
+            await asyncio.gather(*reads, return_exceptions=True)
+        rows = DayRows(requests=requests, tools=tools, hooks=hooks, read_at=now)
+        failed = requests is None or tools is None or hooks is None
         held = self._day
+        if failed and held is not None and held.day_start == day_start:
+            rows = _with_last_good(rows, held.rows, now)
         if held is None or held.day_start <= day_start:
-            self._day = DayFigures(day_start=day_start, read_at=now, rows=rows)
+            self._day = DayFigures(
+                day_start=day_start, read_at=now, rows=rows, failed=failed
+            )
         return rows
 
     async def _read(
@@ -994,16 +1033,39 @@ class UsageCoreService:
         not among them: its queries may answer None (a dirty row), and the others must not be
         typed or treated as optional because of it. The first failure stops every other query
         of this read (it already decides the answer) and this read's wait for the day rows; the
-        shared day read runs on for its other callers."""
-        win = windows_for(now, ZoneInfo(settings.default_timezone))
-        day_read = asyncio.ensure_future(self._day_rows(win.today, now))
+        shared day read runs on for its other callers.
+
+        The held day rows are read again before DAY_TTL in two cases: the store is back since
+        the day read that failed; and they hold no request while these rows list one of today
+        (a new day's or a new install's first), once a day."""
+        today = windows_for(now, ZoneInfo(settings.default_timezone)).today
+        day_read = asyncio.ensure_future(self._day_rows(today, now))
         try:
             rows = await _all_or_stop(queries)
-        except BaseException:
+        except BaseException as e:
+            self._base_failed = self._base_failed or isinstance(e, _READ_ERRORS)
             day_read.cancel()
             await asyncio.gather(day_read, return_exceptions=True)
             raise
-        return rows, await day_read
+        day = await day_read
+        if self._base_failed:
+            self._base_failed, self._base_back = False, now
+        held = self._day
+        if held is None or held.day_start != today:
+            return rows, day
+        back = self._base_back
+        if held.failed and back is not None and held.read_at < back:
+            # What it holds is served while the read runs.
+            self._day = held._replace(read_at=now - DAY_TTL)
+            return rows, await self._day_rows(today, now)
+        if (
+            held.rows.requests == []
+            and self._day_reread != today
+            and any(_when(r) >= today for r in rows[REQUESTS_AT])
+        ):
+            self._day_reread, self._day = today, None
+            return rows, await self._day_rows(today, now)
+        return rows, day
 
     def _breakdown_query(
         self, breakdown_by: BreakdownDimension, now: datetime
@@ -1089,6 +1151,7 @@ class UsageCoreService:
             session_seen,
             _contexts(contexts, now - ACTIVE_WINDOW),
             hooks,
+            day.read_at,
         )
         return UsageSnapshot(
             read_at=now,
@@ -1270,14 +1333,30 @@ def day_slices(day_start: datetime, now: datetime) -> list[tuple[datetime, datet
 
 
 class DayRows(NamedTuple):
-    """One read of today's event rows, per query; None for a query that could not be read."""
+    """One read of today's event rows, per query; None for a query that could not be read.
+    `read_at` is when the oldest of them were read (None: nothing was)."""
 
     requests: list[Row] | None  # Q_CACHE: its "cache" and "latency" yields together
     tools: list[Row] | None
     hooks: list[Row] | None
+    read_at: datetime | None = None
 
 
 UNREAD = DayRows(requests=None, tools=None, hooks=None)
+
+
+def _with_last_good(rows: DayRows, last: DayRows, now: datetime) -> DayRows:
+    """`rows`, each query that failed holding what it had in `last`, unless those rows are
+    twice DAY_TTL old at `now`."""
+    if last.read_at is None or not timedelta(0) <= now - last.read_at < 2 * DAY_TTL:
+        return rows
+    kept = DayRows(
+        requests=last.requests if rows.requests is None else rows.requests,
+        tools=last.tools if rows.tools is None else rows.tools,
+        hooks=last.hooks if rows.hooks is None else rows.hooks,
+        read_at=last.read_at,
+    )
+    return rows if kept[:3] == rows[:3] else kept
 
 
 class Board(NamedTuple):
@@ -1317,11 +1396,13 @@ def until_midnight(now: datetime) -> float:
 
 
 class DayFigures(NamedTuple):
-    """One read of today's event rows: which day, when, and the rows."""
+    """One read of today's event rows: which day, when, the rows, and whether a query of it
+    failed (its rows then an earlier read's, or None)."""
 
     day_start: datetime
     read_at: datetime
     rows: DayRows
+    failed: bool = False
 
 
 def _active_sessions(
@@ -1329,9 +1410,11 @@ def _active_sessions(
     seen_rows: list[Row],
     contexts: dict[str, tuple[AgentContext | None, list[AgentContext]]] | None = None,
     hooks: HookTotals | None = None,
+    hooks_at: datetime | None = None,
 ) -> list[ActiveSession]:
     """Sessions with a cost point inside ACTIVE_WINDOW, each with its cost so far, its agents'
-    context sizes and the time its hooks took today (None when hooks could not be read).
+    context sizes and the time its hooks took today: None when hooks could not be read, or when
+    they were read (`hooks_at`) before the session's first cost point.
 
     A session's points can arrive from more than one host or repo, and without repo tags (a
     folder given an origin mid-session), so its rows merge: costs add, and it is shown where it
@@ -1348,6 +1431,18 @@ def _active_sessions(
         for r in seen_rows
         if isinstance(sid := r.get("session.id"), str) and sid
     }
+    began: dict[str, datetime] = {}
+    for r in cost_rows:
+        sid, first = r.get("session.id"), r.get("first")
+        if isinstance(sid, str) and isinstance(first, datetime):
+            began[sid] = min(first, began.get(sid, first))
+
+    def hook_ms(sid: str) -> int | None:
+        if hooks is None:
+            return None
+        unseen = hooks_at is not None and sid in began and began[sid] > hooks_at
+        return hooks.by_session.get(sid, None if unseen else 0)
+
     merged: dict[str, ActiveSession] = {}
     for r in sorted(cost_rows, key=sent_at):
         sid = r.get("session.id")
@@ -1366,7 +1461,7 @@ def _active_sessions(
                 context_tokens=main.tokens if main else None,
                 model=main.model if main else None,
                 subagents=subagents,
-                hook_ms=None if hooks is None else hooks.by_session.get(sid, 0),
+                hook_ms=hook_ms(sid),
             )
         else:
             merged[sid] = prior.model_copy(

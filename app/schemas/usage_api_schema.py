@@ -334,7 +334,8 @@ class TrendSeries(BaseModel):
 
 
 class TrendBar(BaseModel):
-    """One day, week or month: its first day, its total, each part, and whether today is in it."""
+    """One day, week or month: its first day, its total, each part, and whether only a part of it
+    is in the range (today is in it, or the range starts or ends inside it)."""
 
     start: date
     total: float | None

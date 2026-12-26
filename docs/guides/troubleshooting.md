@@ -18,6 +18,8 @@ It checks its settings first and names the one it refuses in the log.
 | `ALLOWED_HOSTS is empty`            | set it to the server's name                                                    |
 | `OTLP__TOKEN must be at least 32 …` | generate one ([how](../deployment/installation.md#3-write-env))                |
 | `DATABASE__URL must start with …`   | it must begin `postgresql+asyncpg://`                                          |
+| `DATABASE__URL holds more than …`   | write an `@` in the password as `%40`                                          |
+| `OTLP__RATE_LIMIT … is not a rate`  | a number and a period, such as `1200/minute`                                   |
 | a message about `SECRET_KEY`        | generate it; a typed passphrase can be refused                                 |
 | `database not ready`                | check `luxtokens_db` is healthy                                                |
 | `the database refused the app`      | the password in `DATABASE__URL` is not the database's                          |
@@ -42,7 +44,7 @@ See the table in [Reverse proxy](../deployment/reverse-proxy.md#check-it): `400`
 ## I cannot sign in
 
 - **You sign in and land back on the form.** The browser did not keep the cookie, which it does over `http://`. Use `https://`.
-- **It says to wait.** Too many wrong passwords. Wait, or sign in from a browser you have used before.
+- **It says "Wrong login or password." and the password is right.** After too many wrong passwords the right one is refused for a while too, in the same words, so a stranger learns nothing. Wait, or sign in from a browser you have used before.
 - **`/setup` is not found.** An account exists. [Reset its password](../ADMIN.md#a-forgotten-password).
 - **The setup token is refused.** Recreating the container makes a new one. Take the latest from the log.
 
@@ -75,7 +77,7 @@ Health covers InfluxDB when it is set. If you no longer run one, take the `INFLU
 
 ## Days do not match
 
-A day runs from midnight in `DEFAULT_TIMEZONE`. If you changed that setting after creating the tables, requests and the Insights tables still count the old zone's days ([more](../reference/limitations.md#time-zone)).
+A day runs from midnight in `DEFAULT_TIMEZONE`. If you changed that setting after creating the tables, requests and Insights' counts by day still follow the old zone's days ([more](../reference/limitations.md#time-zone)).
 
 ## A display
 

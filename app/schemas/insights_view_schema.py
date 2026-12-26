@@ -19,7 +19,7 @@ class AlertRow(BaseModel):
     """One thing past a threshold as Today and Insights draw it: its tone, what it is, its
     figures, what to do, when it last happened (None: only the day is known), the link to the
     Insights section showing it, and its snooze: `key` names it in this browser's snoozes and
-    `mark` is the figure whose change brings a snoozed one back (snooze.js). `advice` is
+    `mark` says when each part of it last happened, which brings a snoozed one back (snooze.js). `advice` is
     empty on a row whose run says it under a later row; `said` is its advice all the same, shown
     when the rows after it in the run are snoozed. `items`: the ranked lines of an alert that
     lists several things."""
@@ -74,7 +74,9 @@ class InsightsView(BaseModel):
 
     available: bool = True
     span_label: str
-    # The daily tables' first day (its midnight in the display zone).
+    # How the page writes a time's day (strftime): its weekday, or its date over a longer range.
+    day_format: str
+    # The by-day tables' first day (its midnight in the display zone).
     days_from: datetime
     range_options: list[LinkOption]
     context: ContextChart

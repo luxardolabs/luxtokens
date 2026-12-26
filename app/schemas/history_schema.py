@@ -67,6 +67,11 @@ class DayFact(BaseModel):
     measures: Measures
 
 
+# The tag values a crowded day keeps apart, per HistoryDimension in the enum's order; every
+# other value of the day is REST_LABEL (history_core_service.DayNames).
+type Names = tuple[frozenset[str], ...]
+
+
 class HistoryFacts(BaseModel):
     """Every day fact of a span of days. `days` holds each day of the span that has data
     (a day with none maps to an empty list). `stale`: some days' figures are from an earlier
@@ -78,6 +83,8 @@ class HistoryFacts(BaseModel):
     # The history's state they were taken from (history_core_service._VERSIONS): two facts of
     # one version, for the same days, hold the same figures. 0: not taken from a history.
     version: int = 0
+    # The kept values of each day that is crowded.
+    names: dict[date, Names] = {}
 
 
 class DayPoint(BaseModel):
@@ -172,7 +179,8 @@ class Series(NamedTuple):
 
 
 class Bucket(NamedTuple):
-    """One bar: its first day, each part summed over its days, and whether today is in it."""
+    """One bar: its first day, each part summed over its days, and whether it holds only a part
+    of its day, week or month (today is in it, or the range starts or ends inside it)."""
 
     start: date
     values: dict[str, float | None]

@@ -221,6 +221,13 @@ class FirmwareCoreService:
         builds = self.releases(model)
         return builds[0] if builds else None
 
+    def installable(self, model: HardwareModel) -> FirmwareRelease | None:
+        """The build the install page flashes over USB: the newest with a factory image, which the
+        build offered over WiFi may not have."""
+        return next(
+            (b for b in self.releases(model) if b.factory_bytes is not None), None
+        )
+
     def ota_image(self, model: HardwareModel, version: str) -> tuple[bytes, str] | None:
         """The OTA image and its MD5 for `version`, while it is the build offered; None
         otherwise (a display is only ever sent the offered build). Read whole once: an app
@@ -247,9 +254,9 @@ class FirmwareCoreService:
 
     def factory_image(self, model: HardwareModel, version: str) -> bytes | None:
         """The factory image of `version` (what the install page flashes at 0x0), while it is
-        the build offered and has one; None otherwise. Read whole, like the OTA image."""
-        offer = self.offered(model)
-        if offer is None or offer.version != version or offer.factory_bytes is None:
+        the build to install (installable); None otherwise. Read whole, like the OTA image."""
+        offer = self.installable(model)
+        if offer is None or offer.version != version:
             return None
         try:
             image = (self.root / model.value / version / FACTORY_FILE).read_bytes()

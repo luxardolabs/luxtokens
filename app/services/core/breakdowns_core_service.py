@@ -9,7 +9,8 @@ Transport-agnostic: the pages label and draw these."""
 import asyncio
 import calendar
 import re
-from collections.abc import Awaitable, Iterable, Sequence
+from collections import Counter
+from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,13 +18,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.crud import usage_crud
 from app.crud.usage_crud import Row
 from app.models.enum_model import BreakdownSort, HistoryDimension
-from app.schemas.breakdowns_schema import BreakdownRow, ReportFigures, RequestFact
-from app.schemas.history_schema import BreakdownLine, HistoryFacts, Measures, Period
+from app.schemas.breakdowns_schema import (
+    BreakdownRow,
+    ReportFigures,
+    RequestCounts,
+    RequestFact,
+)
+from app.schemas.history_schema import (
+    BreakdownLine,
+    HistoryFacts,
+    Measures,
+    Names,
+    Period,
+)
 from app.schemas.usage_schema import NONE_LABEL
 from app.services.core import history_core_service as history
 from app.services.core import token_figures_core_service as tokens
 from app.services.core.history_core_service import Filters
+from app.services.core.trends_core_service import earlier_month
 from app.services.core.usage_core_service import MAX_COUNT, utc_now
+from app.services.core.usage_order_core_service import merged_label
 from app.services.core.usage_store_core_service import (
     STORE_ERRORS,
     Params,
@@ -47,9 +61,8 @@ DRILL_ORDER = (
 )
 # The table's rows, the first by the chosen sort; the rest are summed in one more.
 TABLE_ROWS = 200
-# The share chart names the largest few rows; the rest are one "other".
+# The share chart names the largest few rows; the rest are one (merged_label).
 SHARE_SHOWN = 6
-OTHER = "other"
 # The report's largest repos, models and hosts, and its busiest days.
 REPORT_TOP = 5
 REPORT_DIMENSIONS = (
@@ -67,7 +80,12 @@ Key = tuple[str, str | None]
 
 
 def _request_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
-    return usage_crud.request_day_counts(db, p.time("start"), p.time("stop"))
+    return usage_crud.request_day_counts(
+        db,
+        p.time("start"),
+        p.time("stop"),
+        keep=p.filters(history.KEEP),
+    )
 
 
 # Per day, host, repo, model and query source: the API requests the rollup counted.
@@ -80,9 +98,16 @@ def _label(value: object) -> str:
 
 
 # What a request's query source is to the metrics, by the word before its first ":"; any other
-# (`compact`, `agent_summary`, `web_search_tool`, ...) is AUXILIARY.
-_SOURCE_NAMES = {usage_crud.MAIN_THREAD: usage_crud.MAIN_KEY, "agent": "subagent"}
-AUXILIARY = "auxiliary"
+# (`compact`, `agent_summary`, `web_search_tool`, ...) is AUXILIARY. A crowded day's are read under
+# the metrics' names already.
+_SOURCE_NAMES = {
+    usage_crud.MAIN_THREAD: usage_crud.MAIN_KEY,
+    "agent": usage_crud.SUBAGENT_KEY,
+    usage_crud.MAIN_KEY: usage_crud.MAIN_KEY,
+    usage_crud.SUBAGENT_KEY: usage_crud.SUBAGENT_KEY,
+    history.REST_LABEL: history.REST_LABEL,
+}
+AUXILIARY = usage_crud.AUXILIARY_KEY
 
 
 def _request_tag(row: Row, dimension: HistoryDimension) -> str:
@@ -115,6 +140,44 @@ def request_facts(rows: Iterable[Row]) -> list[RequestFact]:
             )
         )
     return out
+
+
+def _request_facts_from(first: date, rows: Iterable[Row]) -> list[RequestFact]:
+    """The rows' facts, one of a day before `first` counted on `first`."""
+    return [
+        f if f.day >= first else f.model_copy(update={"day": first})
+        for f in request_facts(rows)
+    ]
+
+
+def same_names(
+    facts: HistoryFacts, counts: RequestCounts | None
+) -> tuple[HistoryFacts, RequestCounts | None]:
+    """The two with one set of tag values kept apart on each crowded day, so a row's spend and
+    its requests are of the same points: each side is read on its own, and can hold the day whole
+    or by an earlier set (history_core_service.DayNames)."""
+    if counts is None:
+        return facts, counts
+    crowded = [
+        day
+        for day in {*facts.names, *counts.names}
+        if facts.names.get(day) != counts.names.get(day)
+    ]
+    if not crowded:
+        return facts, counts
+    days = dict(facts.days)
+    for day in crowded:
+        if day in counts.names and day in days:
+            days[day] = history.fold_names(days[day], counts.names[day])
+    folded = [
+        fact.model_copy(
+            update={"tags": history.folded_tags(fact.tags, facts.names[fact.day])}
+        )
+        if fact.day in crowded and fact.day in facts.names
+        else fact
+        for fact in counts.facts
+    ]
+    return facts.model_copy(update={"days": days}), counts._replace(facts=folded)
 
 
 def request_counts(
@@ -179,15 +242,16 @@ def daily_usd(
 def rows(
     facts: HistoryFacts,
     period: Period,
+    previous: Period,
     filters: Filters,
     by: HistoryDimension,
     then: HistoryDimension | None = None,
     requests: Sequence[RequestFact] | None = None,
 ) -> list[BreakdownRow]:
     """The period's figures per value of `by` (and pair with `then`), the most spent first, each
-    against the period before (when the data covers all of it) and with its requests (when `requests`
-    were read). `(none)` is a row of its own."""
-    previous = history.previous_period(period)
+    against `previous` (when the data covers all of it) and with its requests (when `requests`
+    were read). `(none)` is a row of its own, and so is a name with nothing but requests, or with
+    figures in `previous` alone: the rows add up to the totals of both periods."""
     compared = history.comparable(previous)
     before = (
         {
@@ -206,23 +270,25 @@ def rows(
         if requests is not None and compared
         else {}
     )
-    return [
+    current = {
+        (line.value, line.then): line.measures
+        for line in history.breakdown(facts, period, filters, by, then)
+    }
+    names = dict.fromkeys((*current, *now_counts, *before, *then_counts))
+    found = [
         BreakdownRow(
-            value=line.value,
-            then=line.then,
-            measures=line.measures,
-            previous=(
-                before.get((line.value, line.then), Measures()) if compared else None
-            ),
-            requests=now_counts.get((line.value, line.then), 0) if counted else None,
+            value=key[0],
+            then=key[1],
+            measures=current.get(key, Measures()),
+            previous=before.get(key, Measures()) if compared else None,
+            requests=now_counts.get(key, 0) if counted else None,
             previous_requests=(
-                then_counts.get((line.value, line.then), 0)
-                if counted and compared
-                else None
+                then_counts.get(key, 0) if counted and compared else None
             ),
         )
-        for line in history.breakdown(facts, period, filters, by, then)
+        for key in names
     ]
+    return sort_rows(found, BreakdownSort.USD)
 
 
 def _spend_change(row: BreakdownRow) -> float | None:
@@ -245,8 +311,7 @@ def _figure(row: BreakdownRow, sort: BreakdownSort) -> float | None:
         case BreakdownSort.REQUESTS:
             return None if row.requests is None else float(row.requests)
         case BreakdownSort.LINES:
-            added, removed = m.lines_added, m.lines_removed
-            return None if added is None or removed is None else float(added + removed)
+            return None if m.lines_added is None else float(m.lines_added)
         case _:
             return None if m.commits is None else float(m.commits)
 
@@ -287,16 +352,18 @@ def rest_row(rows: Sequence[BreakdownRow]) -> BreakdownRow:
 def share(
     rows: Sequence[BreakdownRow], shown: int = SHARE_SHOWN
 ) -> list[tuple[str, float | None]]:
-    """The largest spends by name (a pair as "a · b"), the rest summed as OTHER, in the order the
-    rows rank by spend. A row whose spend is unknown makes OTHER's unknown when it falls there."""
-    ranked = sort_rows(rows, BreakdownSort.USD)
+    """The largest spends by name (a pair as "a · b"), the rest summed as one, named apart from
+    them (merged_label), in the order the rows rank by spend. A row that spent nothing has no
+    share; one whose spend is unknown makes the rest's unknown when it falls there."""
+    ranked = [r for r in sort_rows(rows, BreakdownSort.USD) if r.measures.usd != 0]
     named = [
         (r.value if r.then is None else f"{r.value} · {r.then}", r.measures.usd)
         for r in ranked[:shown]
     ]
     rest = ranked[shown:]
     if rest:
-        named.append((OTHER, history.spend(r.measures for r in rest)))
+        label = merged_label({name for name, _ in named}, len(rest))
+        named.append((label, history.spend(r.measures for r in rest)))
     return named
 
 
@@ -344,13 +411,22 @@ def month_period(month: date, today: date) -> Period:
 
 
 def report_previous(period: Period) -> Period:
-    """The days a month's report compares with, as Trends compares a month: a whole month with
-    the whole month before, a month to date with the same days of the month before (cut at its
-    end); and the 1st alone with the month before's 1st."""
-    if period.first == period.last:
-        before = month_before(period.first)
-        return Period(first=before, last=before)
-    return history.previous_period(period)
+    """The days a month's report compares with: earlier_month, as Trends and Breakdowns compare
+    this month and last month."""
+    return earlier_month(period)
+
+
+def oldest_read(facts: HistoryFacts, counts: RequestCounts | None) -> datetime:
+    """The history's read time, or that of the requests beside it when an earlier read's are
+    older."""
+    if counts is None or not counts.stale:
+        return facts.read_at
+    return min(facts.read_at, counts.read_at)
+
+
+def any_stale(facts: HistoryFacts, counts: RequestCounts | None) -> bool:
+    """Whether some of a page's figures, its requests included, are an earlier read's."""
+    return facts.stale or (counts is not None and counts.stale)
 
 
 def _day_totals(facts: HistoryFacts, period: Period) -> dict[date, Measures]:
@@ -380,6 +456,44 @@ def top_lines(
     ]
 
 
+def _earlier(held: RequestCounts | None) -> RequestCounts | None:
+    """What a failed read answers: the counts held, marked as an earlier read's."""
+    return None if held is None else held._replace(stale=True)
+
+
+def _report(
+    month: date, period: Period, facts: HistoryFacts, counts: RequestCounts | None
+) -> ReportFigures:
+    """The month's report over `period`, from the figures read."""
+    facts, counts = same_names(facts, counts)
+    previous = report_previous(period)
+    compared = history.comparable(previous)
+    return ReportFigures(
+        month=month,
+        period=period,
+        coverage=history.coverage(period),
+        totals=history.totals(facts, period, {}),
+        previous=previous,
+        previous_totals=history.totals(facts, previous, {}) if compared else None,
+        requests=None if counts is None else total_requests(counts.facts, period),
+        previous_requests=(
+            total_requests(counts.facts, previous)
+            if counts is not None and compared
+            else None
+        ),
+        saved=tokens.saved_at_least(tokens.models(facts, period, {})),
+        previous_saved=(
+            tokens.saved_at_least(tokens.models(facts, previous, {}))
+            if compared
+            else None
+        ),
+        top={d: top_lines(facts, period, d) for d in REPORT_DIMENSIONS},
+        days=_day_totals(facts, period),
+        read_at=oldest_read(facts, counts),
+        stale=any_stale(facts, counts),
+    )
+
+
 class BreakdownsCoreService:
     """Holds the rollup's request counts per span of days (REQUESTS_TTL each, the REQUESTS_HELD
     latest), and builds the monthly report from them and the history. One read runs at a time; a
@@ -387,103 +501,106 @@ class BreakdownsCoreService:
     store's timeouts up."""
 
     def __init__(self) -> None:
-        self._held: dict[tuple[date, date], tuple[datetime, list[RequestFact]]] = {}
+        self._held: dict[tuple[date, date], RequestCounts] = {}
         self._lock = asyncio.Lock()
         # How many reads have failed, and the last failure of each span, by its number.
         self._failures = 0
         self._failed: dict[tuple[date, date], int] = {}
 
     async def requests(
-        self, period: Period, now: datetime | None = None
-    ) -> list[RequestFact] | None:
-        """The requests counted over the period's days that have data; None when the store
-        cannot be read and nothing is held for the span (a page then shows no count). A rollup row
-        is a whole day, so the first day with data is read whole: its few requests before
-        DATA_FLOOR, untagged test traffic, count under (none). Where the rollup's days are another
-        zone's than DEFAULT_TIMEZONE, the one holding the first day's start begins before it: its
-        requests count on the first day."""
+        self, period: Period, now: datetime | None = None, *, read: bool = True
+    ) -> RequestCounts | None:
+        """The requests counted over the period's days that have data. When the store cannot be
+        read, or with `read` off (the caller's other read has just failed), the counts held for the span, `stale`; None when none are (a page then shows no
+        count). A rollup row is a whole day, so the first day with data is read whole: its few
+        requests before DATA_FLOOR, untagged test traffic, count under (none). Where the rollup's
+        days are another zone's than DEFAULT_TIMEZONE, the one holding the first day's start
+        begins before it: its requests count on the first day."""
         now = now or utc_now()
         first = max(period.first, history.first_day())
         last = min(period.last, history.today(now))
         if first > last:
-            return []
+            return RequestCounts([], now, stale=False)
         key = (first, last)
         failures = self._failures
         async with self._lock:
             held = self._held.get(key)
-            if held is not None and now - held[0] < REQUESTS_TTL:
-                return held[1]
-            if self._failed.get(key, 0) > failures:
-                return None if held is None else held[1]
-            start = history.day_start(first)
-            if first == history.first_day():
-                # Past the midnight before: a rollup in DEFAULT_TIMEZONE has no day in between.
-                start = history.day_start(first - timedelta(days=1)) + timedelta(
-                    microseconds=1
-                )
+            if held is not None and now - held.read_at < REQUESTS_TTL:
+                return held
+            if not read or self._failed.get(key, 0) > failures:
+                return _earlier(held)
             try:
-                rows = await store.query(
-                    Q_REQUEST_DAYS,
-                    {
-                        "start": start,
-                        "stop": history.day_start(last + timedelta(days=1)),
-                    },
-                )
+                facts, names = await self._read(first, last, now)
             except STORE_ERRORS:
                 self._failures += 1
                 self._failed.pop(key, None)
                 self._failed[key] = self._failures
                 while len(self._failed) > REQUESTS_HELD:
                     del self._failed[next(iter(self._failed))]
-                return None if held is None else held[1]
-            facts = [
-                f if f.day >= first else f.model_copy(update={"day": first})
-                for f in request_facts(rows)
-            ]
-            self._held[key] = (now, facts)
+                return _earlier(held)
+            counts = RequestCounts(facts, now, stale=False, names=names)
+            self._held[key] = counts
             while len(self._held) > REQUESTS_HELD:
                 self._held.pop(next(iter(self._held)))
-            return facts
+            return counts
+
+    async def _read(
+        self, first: date, last: date, now: datetime
+    ) -> tuple[list[RequestFact], dict[date, Names]]:
+        """The days' requests, each day of at most DAY_FACTS_MAX facts, and the crowded ones'
+        kept tag values."""
+        facts, crowded = await self._read_days(first, last, {})
+        if not crowded:
+            return facts, {}
+        facts = [f for f in facts if f.day not in crowded]
+        names: dict[date, Names] = {}
+        for day in crowded:
+            found, names[day] = await self._read_crowded(day, now)
+            facts += found
+        return facts, names
+
+    async def _read_crowded(
+        self, day: date, now: datetime
+    ) -> tuple[list[RequestFact], Names]:
+        """A crowded day's requests by the values its points are kept by: those held, or, once
+        they make too many combinations, new ones."""
+        held = history.history_core_service.day_names
+        for _ in range(2):
+            names = await held.of(day, now)
+            facts, past = await self._read_days(day, day, history.keep_params(names))
+            if not past:
+                return facts, names
+            held.drop(day)
+        raise ConnectionError("a day's tag values grew faster than its reads")
+
+    async def _read_days(
+        self, first: date, last: date, keep: Mapping[str, object]
+    ) -> tuple[list[RequestFact], list[date]]:
+        """The days' requests, and the days with more than DAY_FACTS_MAX facts, which are not all
+        there."""
+        rows = await store.query(
+            Q_REQUEST_DAYS,
+            {
+                "start": history.rollup_start(first),
+                "stop": history.day_start(last + timedelta(days=1)),
+                **keep,
+            },
+        )
+        facts = await asyncio.to_thread(_request_facts_from, first, rows)
+        sizes = Counter(f.day for f in facts)
+        return facts, sorted(d for d, n in sizes.items() if n > history.DAY_FACTS_MAX)
 
     async def report(self, month: date, now: datetime | None = None) -> ReportFigures:
         """The month's report (to today in the current month), against the same days of the
         month before (report_previous). Raises HistoryUnavailableError when the history cannot be
         read."""
         now = now or utc_now()
-        today = history.today(now)
-        period = month_period(month, today)
-        previous = report_previous(period)
-        facts = await history.history_core_service.facts(
-            Period(first=previous.first, last=period.last), now
-        )
-        requests = await self.requests(
-            Period(first=previous.first, last=period.last), now
-        )
-        compared = history.comparable(previous)
-        return ReportFigures(
-            month=month,
-            period=period,
-            coverage=history.coverage(period),
-            totals=history.totals(facts, period, {}),
-            previous=previous,
-            previous_totals=history.totals(facts, previous, {}) if compared else None,
-            requests=None if requests is None else total_requests(requests, period),
-            previous_requests=(
-                total_requests(requests, previous)
-                if requests is not None and compared
-                else None
-            ),
-            saved=tokens.saved_at_least(tokens.models(facts, period, {})),
-            previous_saved=(
-                tokens.saved_at_least(tokens.models(facts, previous, {}))
-                if compared
-                else None
-            ),
-            top={d: top_lines(facts, period, d) for d in REPORT_DIMENSIONS},
-            days=_day_totals(facts, period),
-            read_at=facts.read_at,
-            stale=facts.stale,
-        )
+        period = month_period(month, history.today(now))
+        span = Period(first=report_previous(period).first, last=period.last)
+        facts = await history.history_core_service.facts(span, now)
+        counts = await self.requests(span, now, read=not facts.stale)
+        # Off the event loop: a crowded month's figures take seconds to add up.
+        return await asyncio.to_thread(_report, month, period, facts, counts)
 
 
 breakdowns_core_service = BreakdownsCoreService()

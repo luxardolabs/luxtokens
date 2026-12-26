@@ -4,6 +4,8 @@ Everything is set in `.env` beside `compose.yml`. Change a line, then run `docke
 
 A setting with two underscores is one inside a group: `OTLP__TOKEN` is the `token` of the intake.
 
+Write a value you typed yourself, a password above all, in single quotes: `INITIAL_ADMIN_PASSWORD='pa$$word #1'`. Without them compose reads a `$` as the start of a variable and a `#` after a space as a comment, and the app gets another value. A generated secret needs no quotes.
+
 ## Compose
 
 These are read by `compose.yml` itself.
@@ -34,6 +36,8 @@ Read only while no account exists. Leave them empty to use `/setup`.
 | `INITIAL_ADMIN_USERNAME` | the account's name                                  |
 | `INITIAL_ADMIN_PASSWORD` | its first password, which the first sign-in changes |
 
+The name is 2 to 64 letters, digits, `.`, `_` or `-`, starting with a letter or a digit: not an email address. The password is 12 or more characters. With a name or a password it refuses, the app says why in its log and opens `/setup` instead.
+
 ## Database
 
 | Setting                      | Default     | Is                                                            |
@@ -55,6 +59,8 @@ Read only while no account exists. Leave them empty to use `/setup`.
 | `OTLP__RATE_LIMIT`     | `1200/minute` | exports accepted per client address                                                              |
 
 Claude Code reads the setting that carries the token (`OTEL_EXPORTER_OTLP_HEADERS`) as a comma-separated, percent-decoded list, so a token holding `,`, `;` or `%` would arrive as another one. The app does not start with such a token.
+
+`OTLP__RATE_LIMIT` is a number and a period (`second`, `minute`, `hour` or `day`), such as `1200/minute`. The app does not start with one it cannot read.
 
 ## Alert limits
 
@@ -91,6 +97,8 @@ All optional together: leave every one out and Today has no hosts section.
 | `LOG_LEVEL`         | `INFO`  | `DEBUG`, `INFO`, `WARNING` or `ERROR`                               |
 | `LOG_FORMAT`        | `json`  | `text` for lines easier to read by eye                              |
 | `LOG_MODULE_LEVELS` | none    | levels for single modules, as JSON: `{"sqlalchemy.engine": "INFO"}` |
+
+The line with the one-time setup token is written at every `LOG_LEVEL`.
 
 ## Set by the image
 

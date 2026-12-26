@@ -4,8 +4,10 @@
 // own (localStorage), one order per page. The sections themselves are moved, so the order read
 // aloud and tabbed through is the order seen; they trade the places the page drew sections in, so
 // what stands between them (Trends' figure cards, Insights' two-column grid) stays where it is.
-// Re-applied after each htmx swap (Today's panel is replaced every 30 s); a section the page does
-// not draw now (no alerts, no tokens view) keeps its place in the order for when it comes back.
+// Re-applied after each htmx swap (Today's panel is replaced every 30 s), keeping the keyboard's
+// focus on the button it was on; a section the page does not draw now (no alerts, no tokens view)
+// keeps its place in the order for when it comes back, and one the order does not name stands
+// after the section it follows on the page.
 // "Reset order" in the settings menu forgets the order of the page shown and puts its sections
 // back where the page draws them.
 const ORDER_PREFIX = "luxtokens.section-order";
@@ -47,8 +49,21 @@ function movable(column) {
   );
 }
 
-// The sections in the stored order first, then any the stored order does not name, in the page's
-// order; each takes the next of the places the column's sections stand in.
+// `order` with each key of `all` it lacks put in: after the nearest one before it in `all` that
+// `order` has, or first when none stands before it.
+function merged(order, all) {
+  const out = [...order];
+  all.forEach((key, i) => {
+    if (!out.includes(key)) {
+      const before = all.slice(0, i).reverse().find((k) => out.includes(k));
+      out.splice(before === undefined ? 0 : out.indexOf(before) + 1, 0, key);
+    }
+  });
+  return out;
+}
+
+// The sections in the reader's order; each takes the next of the places the column's sections
+// stand in. Sections already in order are left where they are.
 function applyColumn(column) {
   const sections = movable(column);
   if (!sections.length) {
@@ -60,18 +75,25 @@ function applyColumn(column) {
       section.dataset.natural = String(i);
     }
   });
-  const rank = new Map(readOrder(column.dataset.sectionOrder).map((key, i) => [key, i]));
-  const sorted = sections
-    .map((section) => ({ section, i: Number(section.dataset.natural), r: rank.has(section.dataset.section) ? rank.get(section.dataset.section) : Infinity }))
-    .sort((a, b) => (a.r - b.r) || (a.i - b.i))
-    .map((x) => x.section);
-  const places = sections.map((section) => {
-    const place = document.createComment("");
-    section.parentNode.insertBefore(place, section);
-    return place;
-  });
-  sorted.forEach((section, i) => places[i].parentNode.insertBefore(section, places[i]));
-  places.forEach((place) => place.remove());
+  const natural = [...sections].sort((a, b) => a.dataset.natural - b.dataset.natural);
+  const order = readOrder(column.dataset.sectionOrder);
+  const keys = natural.map((section) => section.dataset.section);
+  const rank = new Map(merged(order, keys).map((key, i) => [key, i]));
+  const sorted = natural.sort((a, b) => rank.get(a.dataset.section) - rank.get(b.dataset.section));
+  if (sorted.some((section, i) => section !== sections[i])) {
+    const focused = document.activeElement;
+    const places = sections.map((section) => {
+      const place = document.createComment("");
+      section.parentNode.insertBefore(place, section);
+      return place;
+    });
+    sorted.forEach((section, i) => places[i].parentNode.insertBefore(section, places[i]));
+    places.forEach((place) => place.remove());
+    // An element that is moved loses the focus.
+    if (focused && focused !== document.activeElement && column.contains(focused)) {
+      focused.focus({ preventScroll: true });
+    }
+  }
   sorted.forEach((section, i) => {
     const up = section.querySelector("[data-section-up]");
     const down = section.querySelector("[data-section-down]");
@@ -99,8 +121,7 @@ function move(column, key, step) {
     return;
   }
   [shown[i], shown[j]] = [shown[j], shown[i]];
-  const rest = readOrder(page).filter((k) => !shown.includes(k));
-  writeOrder(page, [...shown, ...rest]);
+  writeOrder(page, merged(shown, readOrder(page)));
   applyOrder();
 }
 
@@ -130,3 +151,6 @@ window.addEventListener("storage", (event) => {
 
 document.addEventListener("DOMContentLoaded", applyOrder);
 document.addEventListener("htmx:afterSwap", applyOrder);
+// Settling gives each button with an id the server's attributes back: which arrows are off is set
+// again.
+document.addEventListener("htmx:afterSettle", applyOrder);

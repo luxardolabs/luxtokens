@@ -29,11 +29,11 @@ Claude Code (each machine)
 
 ## Out: from rows to a page
 
-**Today** is read by one background loop, not by requests. While someone is looking, it reads everything the page can show every 15 seconds into one board, and each request draws from that. Ten open tabs cost the database the same as one. When nobody is looking it stops.
+**Today** is read by one background loop, not by requests. While someone is looking, it reads the page every 15 seconds into one board, and each request draws from that. The figures summed from the day's events (cache, speed, tools and hooks) are read every 5 minutes instead. The alerts and the context chart are read when a page asks, one read shared by every page: the alerts at most once a minute, the chart every 15 seconds. Ten open tabs cost the database the same as one. When nobody is looking it stops.
 
 **Trends, Breakdowns and Report** share a history: totals per day for every combination of repo, host, model and the other labels. A day is read once and kept. Filters and splits are computed from it in memory.
 
-**Insights** reads the daily summary for counts and the events themselves for times and context.
+**Insights** reads the events themselves for context, errors, hooks, tools, speed, subagents and MCP connections, over the exact range chosen. Permissions, skills, slash commands and kinds of compaction come from the daily summary, in whole days.
 
 `usage_core_service.py`, `history_core_service.py` and `insights_core_service.py` in `app/services/core/`
 

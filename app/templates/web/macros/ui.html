@@ -9,7 +9,7 @@
    window, and the sections around it give way first (static/js/whole-rows.js). #}
 {% macro section(title, aside="", size="", id="", move="", keep_rows=0) %}
 <section class="section{{ ' ' ~ size if size else '' }}"{% if id %} id="{{ id }}"{% endif %}{% if move %} data-section="{{ move }}"{% endif %}{% if keep_rows %} data-keep-rows="{{ keep_rows | int }}"{% endif %}>
-  <header class="block-head"><h2>{{ title }}</h2>{% if aside or move %}<span class="head-end">{% if aside %}<span class="aside">{{ aside }}</span>{% endif %}{% if move %}<span class="section-move"><button type="button" data-section-up aria-label="Move {{ title }} up" title="Move up">↑</button><button type="button" data-section-down aria-label="Move {{ title }} down" title="Move down">↓</button></span>{% endif %}</span>{% endif %}</header>
+  <header class="block-head"><h2>{{ title }}</h2>{% if aside or move %}<span class="head-end">{% if aside %}<span class="aside">{{ aside }}</span>{% endif %}{% if move %}<span class="section-move"><button type="button" data-section-up aria-label="Move {{ title }} up" title="Move up" id="move-up-{{ move | urlencode }}">↑</button><button type="button" data-section-down aria-label="Move {{ title }} down" title="Move down" id="move-down-{{ move | urlencode }}">↓</button></span>{% endif %}</span>{% endif %}</header>
   {{ caller() }}
 </section>
 {% endmacro %}
@@ -75,14 +75,18 @@
 </li>
 {% endmacro %}
 
-{% macro toggle(label, url, selected) %}
-<button type="button" class="{{ 'on' if selected else '' }}" hx-get="{{ url }}" hx-target="#panel" hx-swap="outerHTML">{{ label }}</button>
+{# One of a row of choices that redraw the panel. Its click stops a refresh in flight, whose answer
+   would drop it. `group` names its row: with the label it is the button's id, the same in every
+   panel, so htmx keeps the keyboard's focus on it. An id is URL-encoded wherever a name makes it:
+   htmx looks it up in a quoted selector, which a quote in it would break. #}
+{% macro toggle(label, url, selected, group="") %}
+<button type="button" class="{{ 'on' if selected else '' }}" hx-get="{{ url }}" hx-target="#panel" hx-swap="outerHTML" hx-sync="#panel:replace"{% if group %} id="{{ group }}-{{ label | urlencode }}"{% endif %}>{{ label }}</button>
 {% endmacro %}
 
 {# Shows or hides the charts of the host named `name` (each `.host` carries `data-host`);
    app/static/js/host-toggles.js handles the click and remembers the choice in this browser. #}
 {% macro host_toggle(name) %}
-<button type="button" class="on" data-host-toggle="{{ name }}" aria-pressed="true" title="Show or hide {{ name }}">{{ name }}</button>
+<button type="button" class="on" data-host-toggle="{{ name }}" aria-pressed="true" title="Show or hide {{ name }}" id="host-{{ name | urlencode }}">{{ name }}</button>
 {% endmacro %}
 
 {# Opens `url` in a window of its own (no tabs or toolbar); app/static/js/popout.js handles the click. #}
@@ -152,6 +156,8 @@
 <figure class="bar-chart">
   {% if chart.empty %}
   <p class="empty">Nothing in this range.</p>
+  {% elif chart.undrawn %}
+  <p class="empty">No bar to draw: each figure is unknown, zero or below zero. The table has them.</p>
   {% else %}
   <div class="plot">
     <div class="ticks" aria-hidden="true">{% for t in chart.ticks %}<span class="tick" style="--y: {{ t.percent }}%">{{ amount(t.value, chart.unit) }}</span>{% endfor %}</div>
@@ -241,17 +247,18 @@
 
 {# What is past a threshold (AlertRow): a mark in its tone (amber: look at it; red: failing),
    what it is and its figures, the ranked lines of one that lists several things (the hooks), what
-   to do, when it last happened, and a link to where Insights shows it. `with_day`: the day before the time (a range longer than today); `unknown_when`:
+   to do, when it last happened, and a link to where Insights shows it. `day_format`: how the day
+   before the time is written (strftime), "" for no day (the span is today); `unknown_when`:
    what stands for the time when only the span is known; `link`: the link's words. #}
-{# Each alert can be snoozed in this browser until its figures change (`mark`):
+{# Each alert can be snoozed in this browser until its problem happens again (`mark`):
    app/static/js/snooze.js hides it, and the line under the list shows them again. #}
-{% macro alert_list(alerts, tz, unknown_when, link, with_day=false) %}
+{% macro alert_list(alerts, tz, unknown_when, link, day_format="") %}
 <ul class="alert-list" aria-label="Past a threshold">
   {% for a in alerts %}
   <li class="alert {{ a.tone }}{{ '' if a.advice else ' terse' }}" data-alert-key="{{ a.key }}" data-alert-mark="{{ a.mark }}">
     <span class="alert-mark" aria-hidden="true"></span>
     <p class="alert-what"><span class="alert-title">{{ a.title }}</span> <span class="alert-detail">{{ a.detail }}</span></p>
-    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if with_day %}{{ a.last | localtime(tz) | time('%a') }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a><button type="button" class="alert-snooze" data-alert-snooze title="Hide it until it happens again">snooze</button></span>
+    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if day_format %}{{ a.last | localtime(tz) | time(day_format) }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a><button type="button" class="alert-snooze" id="snooze-{{ a.key | urlencode }}" data-alert-snooze title="Hide it until it happens again">snooze</button></span>
     {% if a.items %}<ol class="alert-items">{% for item in a.items %}<li>{{ item }}</li>{% endfor %}</ol>{% endif %}
     {% if a.advice %}<p class="alert-advice">{{ a.advice }}</p>{% elif a.said %}<p class="alert-advice" data-alert-repeat hidden>{{ a.said }}</p>{% endif %}
   </li>

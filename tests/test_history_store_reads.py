@@ -64,7 +64,7 @@ async def test_the_reads_fold_into_one_fact_per_day_and_tags(db: AsyncSession) -
             cache_read_tokens=300,
             cache_write_tokens=40,
             other_tokens=9999,
-            lines_added=7,
+            lines_added=12,  # a type that is not "removed" is added, as on Today
             lines_removed=2,
         ),
         # Commits and sessions carry no model tag: a fact of their own.

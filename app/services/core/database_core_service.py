@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.time_zones import same_days
 from app.crud import database_crud
 from app.crud.database_crud import ChunkBytes
+from app.models.telemetry_model import ClaudeEvent, ClaudeMetric
 from app.schemas.database_schema import DatabaseHealth, DayRows, JobHealth, TableHealth
 
 logger = logging.getLogger(__name__)
@@ -31,14 +32,21 @@ def spread_bytes(
     rows: Mapping[date, int],
     day_start: Callable[[date], datetime],
 ) -> dict[date, int]:
-    """Each day's share of the bytes on disk: a chunk's bytes are shared among the days that
-    start inside its range, in proportion to their rows (a day straddling two chunks counts in
-    the one it starts in). A chunk with no counted rows gives no day any bytes."""
+    """Each day's share of the bytes on disk: a chunk's bytes are shared among its days, in
+    proportion to their rows. A day counts in the first chunk (of `chunks`, oldest first) that
+    holds any of it: the one it starts in, or, on the day the store's first point came, the one
+    that begins during it. A chunk with no counted rows gives no day any bytes."""
     added: dict[date, int] = {}
+    counted: set[date] = set()
     for chunk in chunks:
         days = {
-            d: n for d, n in rows.items() if chunk.start <= day_start(d) < chunk.end
+            d: n
+            for d, n in rows.items()
+            if d not in counted
+            and day_start(d) < chunk.end
+            and day_start(d + timedelta(days=1)) > chunk.start
         }
+        counted.update(days)
         total = sum(days.values())
         if total <= 0:
             continue
@@ -72,7 +80,9 @@ class DatabaseCoreService:
         totals = await database_crud.totals(self.db)
         newest = await database_crud.newest(self.db, now - NEWEST_LOOKBACK, now)
         tables = []
-        for name in (*database_crud.HYPERTABLES, database_crud.ROLLUP):
+        rollup = await database_crud.has_rollup(self.db)
+        names = database_crud.HYPERTABLES
+        for name in (*names, database_crud.ROLLUP) if rollup else names:
             f = await database_crud.table_figures(self.db, name)
             tables.append(TableHealth(**f._asdict(), newest=newest.get(name)))
         metric_chunks = await database_crud.chunk_bytes(self.db, "claude_metric")
@@ -85,10 +95,16 @@ class DatabaseCoreService:
                 *(c.start for c in (*metric_chunks, *event_chunks) if c.end > start),
             ]
         )
-        metrics = await database_crud.metric_rows_per_day(
-            self.db, read_from, now, settings.default_timezone
+        metrics = await database_crud.raw_rows_per_day(
+            self.db, ClaudeMetric, read_from, now, settings.default_timezone
         )
-        events = await database_crud.event_rows_per_day(self.db, read_from, now)
+        events = (
+            await database_crud.event_rows_per_day(self.db, read_from, now)
+            if rollup
+            else await database_crud.raw_rows_per_day(
+                self.db, ClaudeEvent, read_from, now, settings.default_timezone
+            )
+        )
 
         def by_day(rows: dict[datetime, int]) -> dict[date, int]:
             out: dict[date, int] = {}
@@ -120,6 +136,7 @@ class DatabaseCoreService:
             max_connections=totals.max_connections,
             revision=totals.revision,
             tables=tables,
+            rollup_missing=not rollup,
             jobs=[JobHealth(**j._asdict()) for j in await database_crud.jobs(self.db)],
             days=days,
         )

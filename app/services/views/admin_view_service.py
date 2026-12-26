@@ -34,7 +34,7 @@ from app.services.core.device_core_service import (
     CLAIM_CODE_LENGTH,
     CONFIG_SECONDS,
     NAME_MAX,
-    PANEL_FIELDS,
+    SETTINGS_FIELDS,
     STANDARD_SCREENS_NAME,
     DeviceCoreService,
     DeviceStateError,
@@ -113,11 +113,26 @@ def _whole(form: Mapping[str, str], key: str, label: str, errors: list[str]) -> 
         return 0
 
 
-def _messages(refused: ValueError) -> list[str]:
-    """A refused value's messages, one per field, as the page shows them."""
-    if isinstance(refused, ValidationError):
-        return [str(e["msg"]).removeprefix("Value error, ") for e in refused.errors()]
-    return [str(refused)]
+def refusals(refused: ValueError, labels: Mapping[str, str]) -> list[str]:
+    """A refused value's messages, one per field, as the page shows them: each opens with its
+    field's name on the page (`labels`, by the model's own)."""
+    if not isinstance(refused, ValidationError):
+        return [str(refused)]
+    said = []
+    for e in refused.errors():
+        message = str(e["msg"]).removeprefix("Value error, ")
+        label = labels.get(str(e["loc"][0])) if e["loc"] else None
+        said.append(message if label is None else f"{label}: {message}")
+    return said
+
+
+# The edit page's names for its numbers, by the field of Brightness each is read into.
+BRIGHTNESS_LABELS = {
+    "day": "Day brightness",
+    "night": "Night brightness",
+    "night_start_hour": "Night starts",
+    "night_end_hour": "Night ends",
+}
 
 
 def _origin(request: Request) -> str:
@@ -138,8 +153,10 @@ def _no_display() -> HTTPException:
 
 # A form field's longest value: the settings form holds names, numbers and ids.
 FORM_VALUE_MAX = 256
-# The edit form's hidden fields: each of PANEL_FIELDS as the page was drawn.
+# The edit form's hidden fields: each of SETTINGS_FIELDS as the page was drawn.
 DRAWN = "drawn_"
+# Its checkboxes: an unticked one posts nothing.
+CHECKBOXES = ("clock_flip", "auto_update")
 
 
 def _text_fields(form: FormData) -> dict[str, str]:
@@ -509,7 +526,10 @@ class AdminViewService:
                 status_code=404,
             )
         try:
-            claimed = await self._devices.claim(code, name.strip() or None)
+            # The field was filled with the name the display had: emptied, it is to have none.
+            claimed = await self._devices.claim(
+                code, name.strip() or None, clear_name=True
+            )
         except ValueError:
             return ClaimPage(
                 context=self._confirm_context(
@@ -528,14 +548,10 @@ class AdminViewService:
     # ---- The browser installer ------------------------------------------------------------
 
     def install_context(self, request: Request) -> dict[str, Any]:
-        """The install page: the build it flashes (the D1001's offered build, when it has a
-        factory image) and whether the address the browser called can be written into the
-        display."""
+        """The install page: the build it flashes (the D1001's newest with a factory image) and
+        whether the address the browser called can be written into the display."""
         model = HardwareModel.D1001
-        offer = FirmwareCoreService().offered(model)
-        release = (
-            offer if offer is not None and offer.factory_bytes is not None else None
-        )
+        release = FirmwareCoreService().installable(model)
         origin = _origin(request)
         return {
             **self._links(request),
@@ -559,7 +575,7 @@ class AdminViewService:
     @staticmethod
     def install_manifest(request: Request, model: HardwareModel, version: str) -> bytes:
         """The manifest file for `version` of `model`, in ESP Web Tools' field names; 404
-        unless it is the offered build with a factory image."""
+        unless it is the newest build with a factory image."""
         names = {"model": model.value, "version": version}
         found = install_core_service.offered_manifest(
             model,
@@ -573,7 +589,8 @@ class AdminViewService:
 
     @staticmethod
     def install_factory(model: HardwareModel, version: str) -> bytes:
-        """The factory image the manifest names; 404 once it is no longer the offered build."""
+        """The factory image the manifest names; 404 once it is no longer the build to
+        install."""
         image = FirmwareCoreService().factory_image(model, version)
         if image is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such firmware")
@@ -781,12 +798,13 @@ class AdminViewService:
             "theme_scheme": stored.theme.scheme.value,
             "auto_update": "1" if stored.auto_update else "",
         }
-        # What the page shows of the settings the display writes too, sent back with the form
-        # (_unchanged). A refused form keeps the ones it was drawn with.
-        drawn = {f"{DRAWN}{k}": values[k] for k in PANEL_FIELDS}
+        # What the page shows, sent back with the form (_unchanged). A refused form keeps the
+        # values it was drawn with.
+        drawn = {f"{DRAWN}{k}": values[k] for k in SETTINGS_FIELDS}
         if typed is not None:
-            # A checkbox left unticked posts nothing: its value is the form's, not the stored.
-            values = {k: typed.get(k, "") for k in values}
+            values = {
+                k: typed.get(k, "" if k in CHECKBOXES else values[k]) for k in values
+            }
             drawn = {k: typed[k] for k in drawn if k in typed}
         return {
             **self._links(request),
@@ -876,14 +894,19 @@ class AdminViewService:
                 clock_flip=bool(form.get("clock_flip")),
             )
         except ValueError as refused:
-            errors.extend(_messages(refused))
+            errors.extend(refusals(refused, BRIGHTNESS_LABELS))
             return None
 
     @staticmethod
     def _unchanged(form: Mapping[str, str]) -> list[str]:
-        """The PANEL_FIELDS the form posts as its page was drawn; none for a form that does not
-        carry what it was drawn with."""
-        return [k for k in PANEL_FIELDS if k in form and form[k] == form.get(DRAWN + k)]
+        """The SETTINGS_FIELDS a save keeps as they are stored: each the form posts as its page was
+        drawn, and each it does not carry. A checkbox it does not carry is unticked."""
+        return [
+            k
+            for k in SETTINGS_FIELDS
+            if (k not in form and k not in CHECKBOXES)
+            or form.get(k, "") == form.get(DRAWN + k)
+        ]
 
     @staticmethod
     def _done(request: Request, device_id: uuid.UUID, done: str) -> DeviceDone:
@@ -893,9 +916,9 @@ class AdminViewService:
     async def save_settings(
         self, request: Request, device_id: uuid.UUID, form: FormData
     ) -> DevicePageView | DeviceDone:
-        """Store the edit form, then back to the display's page: of the settings the display
-        writes too, only those the admin changed. A refused form shows the edit
-        page again with what was wrong (422). 404 when no device has this id."""
+        """Store the edit form, then back to the display's page: only what the admin changed on
+        it, so a page left open undoes no later save. A refused form shows the edit page again
+        with what was wrong (422). 404 when no device has this id."""
         detail = await self._detail(device_id)
         errors: list[str] = []
         typed = _text_fields(form)

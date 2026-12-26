@@ -187,6 +187,9 @@ h2 { font-size: .77rem; font-weight: 600; letter-spacing: .06em; text-transform:
 .seg-2 { background: var(--seg-2); }
 .seg-3 { background: var(--seg-3); }
 .seg-4 { background: var(--seg-4); }
+/* Every part from the fifth on, in one ink, a line of the page's color between two of them. */
+.seg-5 { background: var(--text); }
+.seg.seg-5 + .seg.seg-5 { border-left: 1px solid var(--bg); }
 .legend { margin: 4px 0 0; font-size: .85rem; display: flex; gap: 10px; }
 .key { background: none; padding-left: 12px; position: relative; }
 .key::before { content: ""; position: absolute; left: 0; top: .32em; width: 8px; height: 8px; border-radius: 2px; }
@@ -194,6 +197,7 @@ h2 { font-size: .77rem; font-weight: 600; letter-spacing: .06em; text-transform:
 .key.seg-2::before { background: var(--seg-2); }
 .key.seg-3::before { background: var(--seg-3); }
 .key.seg-4::before { background: var(--seg-4); }
+.key.seg-5::before { background: var(--text); }
 
 .host { display: grid; grid-template-columns: 3.2em 1fr 1fr; gap: 8px; align-items: center; padding: 2px 0; font-size: .92rem; }
 .host-name { color: var(--text); }

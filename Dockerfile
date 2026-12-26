@@ -83,7 +83,7 @@ COPY --from=firmware /firmware /app/firmware
 # the first without it and the runtime user cannot write __pycache__, so without this every process
 # the container starts recompiles its imports. A library or package file that does not compile is
 # skipped, as pip install does; the app's must compile.
-RUN chmod -R a+rX,go-w /app/app /app/scripts /app/alembic /app/alembic.ini /app/firmware
+RUN chmod -R a+rX,go-w /app/app /app/scripts /app/alembic /app/alembic.ini /app/docs /app/firmware
 RUN python -m compileall -q -j 0 $(python -c 'import sysconfig; p = sysconfig.get_paths(); print(p["stdlib"], p["purelib"])') || true; python -m compileall -q -j 0 /app
 
 ENV PYTHONNOUSERSITE=1

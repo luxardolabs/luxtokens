@@ -95,17 +95,20 @@ def _cards(r: ReportFigures) -> list[StatCard]:
             compared,
         )
 
+    requests = trends.figure_card(
+        "sessions",
+        "requests",
+        COUNT,
+        None if r.requests is None else float(r.requests),
+        None if r.previous_requests is None else float(r.previous_requests),
+        compared,
+    )
+    if r.requests is None:
+        requests.note = "could not be read just now"
     return [
         card("spend", "spend", USD, "usd"),
         card("tokens", "tokens", COUNT, "tokens"),
-        trends.figure_card(
-            "sessions",
-            "requests",
-            COUNT,
-            None if r.requests is None else float(r.requests),
-            None if r.previous_requests is None else float(r.previous_requests),
-            compared and r.previous_requests is not None,
-        ),
+        requests,
         card("sessions", "sessions", COUNT, "sessions"),
         trends.figure_card(
             "spend",

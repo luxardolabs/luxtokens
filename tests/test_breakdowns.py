@@ -298,7 +298,7 @@ def test_rows_sort_by_any_column_the_largest_first_and_unknown_last() -> None:
 def test_the_share_names_the_largest_and_sums_the_rest_as_other() -> None:
     rows = [_row(str(n), float(n)) for n in range(1, 10)]
     parts = bd.share(rows, shown=3)
-    assert parts == [("9", 9.0), ("8", 8.0), ("7", 7.0), (bd.OTHER, 21.0)]
+    assert parts == [("9", 9.0), ("8", 8.0), ("7", 7.0), ("other", 21.0)]
     assert bd.share(rows[:2], shown=3) == [("2", 2.0), ("1", 1.0)]
     pair = BreakdownRow(
         value="luxpm",

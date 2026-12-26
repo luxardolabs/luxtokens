@@ -1,5 +1,6 @@
 """The dashboard's web seam: read the usage snapshot and shape it for the template."""
 
+import asyncio
 from datetime import datetime
 from typing import NamedTuple
 from urllib.parse import urlencode
@@ -48,11 +49,14 @@ from app.schemas.usage_schema import (
     UsageSnapshot,
 )
 from app.services.core import thresholds_core_service as thresholds
+from app.services.core._usage_shared_reads import Kept
 from app.services.core.insights_core_service import (
     GAP_WINDOWS,
     LIVE_EVERY,
     LIVE_SPAN,
+    LIVE_TTL,
     InsightsCoreService,
+    checks_kept,
     tool_times,
 )
 from app.services.core.usage_core_service import (
@@ -70,6 +74,7 @@ from app.services.core.usage_order_core_service import (
     MODEL_COLORS,
     OTHER_COLOR,
     band_points,
+    host_names,
     latest_sum,
     merged_label,
     model_color,
@@ -382,16 +387,19 @@ def _gib(used: int | None, total: int | None) -> str:
 
 
 def host_panel(
-    metrics: HostMetrics, end: datetime, reach: HostSpan = HostSpan.H6
+    metrics: HostMetrics,
+    end: datetime,
+    reach: HostSpan = HostSpan.H6,
+    name: str | None = None,
 ) -> HostPanel:
     """One host's CPU and memory chart over `reach`, with the latest bucket's mean of each and
     the sizes the percentages are of (cores; GiB used of total); OFF in place of both means for
     a host that is not reporting, and no figure for one measure that stopped while the rest go
-    on."""
+    on. `name` is how the page names the host; without one, as if it were the only host."""
     on = metrics.reporting
     since = fresh_since(end, reach)
     return HostPanel(
-        host_short=metrics.host.split(".", 1)[0],
+        host_short=name or host_names([metrics.host])[metrics.host],
         cpu_label=_latest_total(metrics.cpu, since) if on else OFF,
         cpu_size=_cores(metrics.cores),
         mem_label=_latest(band_points(metrics.mem, HostBand.USED), since)
@@ -428,9 +436,13 @@ def _hit(read: float | None, prompt: float | None) -> float | None:
 def cache_panel(rows: list[CacheRow]) -> CachePanel:
     """Hit rate = cache read / (input + cache read + cache writes), overall and per model."""
     # The header's saved total leaves out unpriced models, but an unknown priced figure makes the
-    # whole total unknown, as a dirty part does every other total; so does a sum past MAX_USD.
-    unknown = any(c.priced and c.saved_usd is None for c in rows)
-    total = bounded_sum((c.saved_usd for c in rows if c.saved_usd is not None), MAX_USD)
+    # whole total unknown, as a dirty part does every other total; so does a sum past MAX_USD, and
+    # a day whose every model is unpriced.
+    known = [c.saved_usd for c in rows if c.saved_usd is not None]
+    unknown = any(c.priced and c.saved_usd is None for c in rows) or (
+        bool(rows) and not known
+    )
+    total = bounded_sum(known, MAX_USD)
     return CachePanel(
         hit_percent=_hit(
             bounded_sum((c.read for c in rows), MAX_COUNT),
@@ -511,10 +523,10 @@ def today_alerts(request: Request, checks: TodayChecks | None) -> list[AlertRow]
 CODE_SHOWN = 6
 
 
-def _active(session: ActiveSession) -> ActiveRow:
-    """`host10.example.net` -> `host10`; the session id's first four characters identify it."""
+def _active(session: ActiveSession, host: str) -> ActiveRow:
+    """One active session, its host as the page names it."""
     return ActiveRow(
-        host_short=session.host.split(".", 1)[0],
+        host_short=host,
         repo=session.repo,
         model_name=_model_name(session.model),
         model_color=model_color(session.model),
@@ -541,12 +553,12 @@ def _active(session: ActiveSession) -> ActiveRow:
 TICKER_ROWS = 60
 
 
-def _ticker(row: RequestRow) -> TickerRow:
+def _ticker(row: RequestRow, host: str) -> TickerRow:
     return TickerRow(
         at=row.at,
         model_name=_model_name(row.model),
         model_color=model_color(row.model),
-        host_short=row.host.split(".", 1)[0],
+        host_short=host,
         repo=row.repo,
         usd=row.usd,
         context_tokens=row.context_tokens,
@@ -582,11 +594,21 @@ def _view(
     snap: UsageSnapshot,
     stale: bool,
     asked: PanelChoice,
-    live: list[AgentSeries] | None = None,
+    live: Kept[list[AgentSeries]] | None = None,
     checks: TodayChecks | None = None,
 ) -> DashboardView:
     """The panel; `live` is the active agents' context over the last hour, `checks` today's
-    figures the thresholds judge (None: unread)."""
+    figures the thresholds judge (None: unread). Each may be an earlier read's, and then the
+    panel says of when."""
+    shown = snap.requests[:TICKER_ROWS]
+    # One name per host all over the panel.
+    names = host_names(
+        [
+            *(h.host for h in snap.hosts),
+            *(s.host for s in snap.active),
+            *(r.host for r in shown),
+        ]
+    )
     share_pct = _shares([s.usd for s in snap.share])
     breakdown_pct = _shares([b.usd for b in snap.breakdown])
     # The snapshot's own breakdown and span: a stale fallback is the view it stands in for.
@@ -634,12 +656,12 @@ def _view(
         donut=donut([b.usd for b in snap.breakdown]),
         breakdown_total=bounded_sum([b.usd for b in snap.breakdown], MAX_USD),
         donut_label=f"today's spend by {snap.breakdown_by.value}",
-        active=[_active(s) for s in snap.active],
+        active=[_active(s, names[s.host]) for s in snap.active],
         active_more=snap.active_more,
         context=None
         if live is None
         else ContextChartViewService.chart(
-            live,
+            live.value,
             [],
             snap.read_at - LIVE_SPAN,
             snap.read_at,
@@ -647,11 +669,14 @@ def _view(
             CHART_HEIGHT,
             LIVE_EVERY * GAP_WINDOWS,
         ),
-        requests=[_ticker(r) for r in snap.requests[:TICKER_ROWS]],
+        context_kept_at=live.read_at
+        if live is not None and abs(snap.read_at - live.read_at) >= LIVE_TTL
+        else None,
+        requests=[_ticker(r, names[r.host]) for r in shown],
         tokens=snap.tokens,
         activity=snap.activity,
         hosts=[
-            host_panel(h, snap.read_at, snap.host_span)
+            host_panel(h, snap.read_at, snap.host_span, names[h.host])
             for h in sorted_hosts(
                 snap.hosts, choice.sort, fresh_since(snap.read_at, snap.host_span)
             )
@@ -674,14 +699,16 @@ def _view(
             )
             for s in HostSort
         ],
-        host_names=[
-            h.host.split(".", 1)[0] for h in sorted_hosts(snap.hosts, HostSort.NAME)
-        ],
+        host_names=[names[h.host] for h in sorted_hosts(snap.hosts, HostSort.NAME)],
         cache=None if snap.cache is None else cache_panel(snap.cache),
         latency=None if snap.latency is None else latency_lines(snap.latency),
         tools=None if snap.tools is None else tool_lines(snap.tools, checks),
         hooks=snap.hooks,
         alerts=today_alerts(request, checks),
+        alerts_unread=checks is None,
+        alerts_kept_at=checks.read_at
+        if checks is not None and checks_kept(checks, snap.read_at)
+        else None,
         code=snap.code[:CODE_SHOWN],
     )
 
@@ -706,8 +733,10 @@ class DashboardViewService:
                 refresh_url=_panel_url(request, choice),
                 page_url=request.url_for("web.dashboard").path,
             )
-        live = await InsightsCoreService.live_series(
-            {s.session_id for s in snap.active}, snap.read_at
+        live, checks = await asyncio.gather(
+            InsightsCoreService.live_context(
+                {s.session_id for s in snap.active}, snap.read_at
+            ),
+            InsightsCoreService.today(snap.read_at),
         )
-        checks = await InsightsCoreService.today(snap.read_at)
         return _view(request, snap, stale, choice, live, checks)

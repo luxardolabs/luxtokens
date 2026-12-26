@@ -33,6 +33,8 @@ async def _no_days(
     *,
     kind: str | None = None,
     other_than: Sequence[str] = (),
+    types: Sequence[str] = (),
+    keep: Sequence[TagIs] = (),
 ) -> list[Row]:
     return []
 

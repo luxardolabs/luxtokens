@@ -1,7 +1,10 @@
-"""The agents' insights over a range: each agent's context over time and the compactions, read
-from the raw events (kept 30 days), and the daily figures per hook, tool, model, agent type,
-permission decision, MCP transport, skill and slash command, read from the events' daily rollup
-(claude_event_daily, kept for good).
+"""The agents' insights over a range, from two places. From the raw events (kept 30 days), over the
+range to the instant: each agent's context over time, the compactions, the errors, and the figures
+per hook, tool, model, agent type and MCP transport. One read answers those (Q_TIMINGS): an item's
+count, its failures, its times and when each last happened, so a figure, the threshold it is judged
+by and its alert's mark are always about the same runs. From the events' daily rollup
+(claude_event_daily, kept for good), in whole days: the permission decisions, kinds of compaction,
+skills and slash commands of the web page.
 
 Context is what one request sent the model: input + cache read + cache creation tokens. A chart
 needs no more than a few hundred points an agent, so the store answers each agent's largest
@@ -9,8 +12,9 @@ context per window (the range over SERIES_POINTS); over a week or a month only t
 main agents are read, subagents too over a day.
 """
 
-from collections.abc import Awaitable, Callable, Collection
-from datetime import datetime, timedelta
+from collections.abc import Awaitable, Collection
+from datetime import date, datetime, timedelta
+from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +40,7 @@ from app.schemas.insights_schema import (
     ToolUse,
 )
 from app.schemas.usage_schema import NONE_LABEL
+from app.services.core._usage_shared_reads import Kept, KeptRead
 from app.services.core.history_core_service import day_start, today
 from app.services.core.usage_store_core_service import (
     STORE_ERRORS,
@@ -64,22 +69,13 @@ HOOK_DONE = usage_crud.HOOK_DONE
 TOOL_RESULT = usage_crud.TOOL_RESULT
 TOOL_DECISION = "tool_decision"
 SUBAGENT_DONE = usage_crud.SUBAGENT_DONE
-# A duration in ms past this (11.6 days) is not a sane one: it is left out of the percentiles.
+# A duration in ms past this (11.6 days) is not a sane one: it is left out of every figure.
 MAX_MS = 10**9
-SKILL = "skill_activated"
+SKILL = usage_crud.SKILL_USED
 PROMPT = "user_prompt"
 MCP = usage_crud.MCP_CONNECTION
-DAILY_NAMES = (
-    HOOK_DONE,
-    TOOL_RESULT,
-    TOOL_DECISION,
-    usage_crud.API_REQUEST,
-    SUBAGENT_DONE,
-    usage_crud.COMPACTION,
-    SKILL,
-    PROMPT,
-    MCP,
-)
+# What is read by day.
+DAILY_NAMES = (TOOL_DECISION, usage_crud.COMPACTION, SKILL, PROMPT)
 
 
 # The ranges a day long at most: their context chart draws subagents too.
@@ -133,7 +129,7 @@ def _daily_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
 
 
 def _hook_repos_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
-    return usage_crud.hook_repo_sums(db, p.time("start"), p.time("stop"))
+    return usage_crud.hook_repo_sums(db, p.time("start"), p.time("stop"), max_ms=MAX_MS)
 
 
 def _timings_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
@@ -143,6 +139,8 @@ def _timings_read(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
         p.time("stop"),
         max_ms=MAX_MS,
         slow_ms=p.integer("slow_ms"),
+        p90_ms=p.integer("p90_ms"),
+        max_count=MAX_COUNT,
     )
 
 
@@ -163,7 +161,6 @@ Q_HOOK_REPOS = StoreRead("hook repos", _hook_repos_read, history=True)
 TODAY_CONTEXT_SERIES = Q_CONTEXT_SERIES._replace(history=False)
 TODAY_TIMINGS = Q_TIMINGS._replace(history=False)
 TODAY_ERRORS = Q_ERRORS._replace(history=False)
-TODAY_EVENT_DAYS = Q_EVENT_DAYS._replace(history=False)
 TODAY_HOOK_REPOS = Q_HOOK_REPOS._replace(history=False)
 
 
@@ -188,11 +185,7 @@ def _figure(row: Row, key: str) -> float:
     return float(value) if isinstance(value, int | float) and value > 0 else 0.0
 
 
-def _mean(total: float, n: int) -> float | None:
-    return total / n if n else None
-
-
-def _ms_or_none(row: Row | None, key: str) -> float | None:
+def _number_or_none(row: Row | None, key: str) -> float | None:
     value = None if row is None else row.get(key)
     return float(value) if isinstance(value, int | float) and value >= 0 else None
 
@@ -203,8 +196,8 @@ def _time_or_none(row: Row | None, key: str) -> datetime | None:
 
 
 def timings(rows: list[Row]) -> Timings:
-    """The raw events' percentiles per (event, item), an absent item named NONE_LABEL as the
-    daily figures name it."""
+    """Q_TIMINGS' rows per (event, item), an absent item named NONE_LABEL as the daily figures
+    name it."""
     out: Timings = {}
     for r in rows:
         name, item = r.get("name"), r.get("item")
@@ -213,9 +206,19 @@ def timings(rows: list[Row]) -> Timings:
     return out
 
 
-def slow_ms() -> int:
-    """A hook run past this many ms counts as slow (settings.thresholds.hook_run_s)."""
-    return round(settings.thresholds.hook_run_s * 1000)
+def _limits() -> dict[str, int]:
+    """The run times, in ms, past which event_timings says when the last run was: a stall
+    (settings.thresholds.hook_run_s) and a slow run (hook_p90_s)."""
+    limits = settings.thresholds
+    return {
+        "slow_ms": round(limits.hook_run_s * 1000),
+        "p90_ms": round(limits.hook_p90_s * 1000),
+    }
+
+
+def _of(timed: Timings, name: str) -> dict[str, Row]:
+    """The figures of event `name`, per item."""
+    return {item: row for (event, item), row in timed.items() if event == name}
 
 
 def _when(row: Row) -> datetime:
@@ -282,13 +285,13 @@ def compactions(rows: list[Row]) -> list[CompactionRow]:
     return out
 
 
-def _grouped(rows: list[Row], name: str, by: Callable[[Row], str]) -> dict[str, Row]:
-    """The rows of event `name`, their figures added up per `by` (maxima the largest)."""
+def _grouped(rows: list[Row], name: str) -> dict[str, Row]:
+    """The rows of event `name`, their figures added up per item (maxima the largest)."""
     out: dict[str, Row] = {}
     for r in rows:
         if r.get("name") != name:
             continue
-        key = by(r)
+        key = _item(r)
         prior = out.get(key)
         if prior is None:
             out[key] = dict(r)
@@ -306,10 +309,6 @@ def _item(row: Row) -> str:
     return _text(row, "item")
 
 
-def _model(row: Row) -> str:
-    return _text(row, "model")
-
-
 def hook_repos(rows: list[Row]) -> dict[str, list[RepoTime]]:
     """Per hook, the repos its time was spent in (Q_HOOK_REPOS' rows), the most first; a repo
     whose runs took no time is left out."""
@@ -325,107 +324,105 @@ def hook_repos(rows: list[Row]) -> dict[str, list[RepoTime]]:
     return out
 
 
-def hooks(
-    rows: list[Row], timed: Timings | None = None, repo_rows: list[Row] | None = None
-) -> list[HookLine]:
-    """Each hook event's figures (`rows`, the rollup's), its percentiles (`timed`) and the repos
-    its time was spent in (`repo_rows`, Q_HOOK_REPOS'), the most time first."""
-    timed = timed or {}
-    repos = hook_repos(repo_rows or [])
+def hooks(timed: Timings, repo_rows: list[Row]) -> list[HookLine]:
+    """Each hook event's figures, with the repos its time was spent in (`repo_rows`,
+    Q_HOOK_REPOS'), the most time first."""
+    repos = hook_repos(repo_rows)
     lines = [
         HookLine(
             hook=hook,
             runs=_count(r, "n"),
             scripts=_count(r, "hooks_run"),
             total_ms=_figure(r, "duration_ms_sum"),
-            p50_ms=_ms_or_none(t := timed.get((HOOK_DONE, hook)), "p50"),
-            p90_ms=_ms_or_none(t, "p90"),
+            p50_ms=_number_or_none(r, "p50"),
+            p90_ms=_number_or_none(r, "p90"),
             slowest_ms=_figure(r, "duration_ms_max") or None,
-            slow_runs=_count(t or {}, "slow"),
-            last_run=_time_or_none(t, "last"),
-            last_slow=_time_or_none(t, "last_slow"),
+            slow_runs=_count(r, "slow"),
+            last_run=_time_or_none(r, "last"),
+            last_slow=_time_or_none(r, "last_slow"),
+            last_past_p90=_time_or_none(r, "last_past_p90"),
             blocked=_count(r, "blocked"),
             errors=_count(r, "failures"),
             repos=repos.get(hook, []),
         )
-        for hook, r in _grouped(rows, HOOK_DONE, _item).items()
+        for hook, r in _of(timed, HOOK_DONE).items()
     ]
     return sorted(lines, key=lambda h: -h.total_ms)
 
 
-def tools(rows: list[Row], timed: Timings | None = None) -> list[ToolUse]:
-    timed = timed or {}
+def tools(timed: Timings) -> list[ToolUse]:
     lines = [
         ToolUse(
             tool=tool,
             runs=_count(r, "n"),
             failed=_count(r, "failures"),
             total_ms=_figure(r, "duration_ms_sum"),
-            p50_ms=_ms_or_none(t := timed.get((TOOL_RESULT, tool)), "p50"),
-            p90_ms=_ms_or_none(t, "p90"),
+            p50_ms=_number_or_none(r, "p50"),
+            p90_ms=_number_or_none(r, "p90"),
             slowest_ms=_figure(r, "duration_ms_max") or None,
-            last_failed=_time_or_none(t, "last_failed"),
+            last_failed=_time_or_none(r, "last_failed"),
         )
-        for tool, r in _grouped(rows, TOOL_RESULT, _item).items()
+        for tool, r in _of(timed, TOOL_RESULT).items()
     ]
     return sorted(lines, key=lambda t: -t.total_ms)
 
 
-def latency(rows: list[Row], timed: Timings | None = None) -> list[ModelLatency]:
-    timed = timed or {}
+def latency(timed: Timings) -> list[ModelLatency]:
     lines = [
         ModelLatency(
             model=model,
             requests=_count(r, "n"),
-            ttft_p50_ms=_ms_or_none(
-                t := timed.get((usage_crud.API_REQUEST, model)), "first_p50"
-            ),
-            ttft_p90_ms=_ms_or_none(t, "first_p90"),
-            took_p50_ms=_ms_or_none(t, "p50"),
-            took_p90_ms=_ms_or_none(t, "p90"),
+            ttft_p50_ms=_number_or_none(r, "first_p50"),
+            ttft_p90_ms=_number_or_none(r, "first_p90"),
+            took_p50_ms=_number_or_none(r, "p50"),
+            took_p90_ms=_number_or_none(r, "p90"),
         )
-        for model, r in _grouped(rows, usage_crud.API_REQUEST, _model).items()
+        for model, r in _of(timed, usage_crud.API_REQUEST).items()
     ]
     return sorted(lines, key=lambda m: -m.requests)
 
 
-def subagents(rows: list[Row], timed: Timings | None = None) -> list[SubagentUse]:
-    timed = timed or {}
+def subagents(timed: Timings) -> list[SubagentUse]:
     lines = [
         SubagentUse(
             agent_type=kind,
             runs=_count(r, "n"),
-            avg_tokens=_mean(_figure(r, "tokens_sum"), _count(r, "n")),
-            p50_ms=_ms_or_none(t := timed.get((SUBAGENT_DONE, kind)), "p50"),
-            p90_ms=_ms_or_none(t, "p90"),
+            avg_tokens=_number_or_none(r, "tokens_mean"),
+            p50_ms=_number_or_none(r, "p50"),
+            p90_ms=_number_or_none(r, "p90"),
         )
-        for kind, r in _grouped(rows, SUBAGENT_DONE, _item).items()
+        for kind, r in _of(timed, SUBAGENT_DONE).items()
     ]
     return sorted(lines, key=lambda s: -s.runs)
 
 
-def tallies(
-    rows: list[Row],
-    name: str,
-    timed: Timings | None = None,
-    *,
-    named_only: bool = False,
-) -> list[Tally]:
-    """How often each item of event `name` happened and failed (and, with `timed`, when it last
-    failed), the most first. With `named_only`, events with no item (a plain prompt, not a slash
-    command) are left out."""
-    timed = timed or {}
+def _tallied(items: dict[str, Row]) -> list[Tally]:
     lines = [
         Tally(
             item=item,
             count=_count(r, "n"),
             failures=_count(r, "failures"),
-            last_failed=_time_or_none(timed.get((name, item)), "last_failed"),
+            last_failed=_time_or_none(r, "last_failed"),
         )
-        for item, r in _grouped(rows, name, _item).items()
-        if not (named_only and item == NONE_LABEL)
+        for item, r in items.items()
     ]
     return sorted(lines, key=lambda t: (-t.count, t.item))
+
+
+def counted(timed: Timings, name: str) -> list[Tally]:
+    """How often each item of event `name` happened and failed in the range, and when it last
+    failed, the most first."""
+    return _tallied(_of(timed, name))
+
+
+def tallies(rows: list[Row], name: str, *, named_only: bool = False) -> list[Tally]:
+    """How often each item of event `name` happened and failed by day (`rows`, the rollup's), the
+    most first. With `named_only`, events with no item (a plain prompt, not a slash command) are
+    left out."""
+    found = _grouped(rows, name)
+    if named_only:
+        found.pop(NONE_LABEL, None)
+    return _tallied(found)
 
 
 def _http_status(value: object) -> int | None:
@@ -461,121 +458,163 @@ def tool_times(
 ) -> tuple[float | None, float | None]:
     """A tool's typical (p50) and slow (p90) run today, in ms; None where unread."""
     row = None if checks is None else checks.timed.get((TOOL_RESULT, tool))
-    return _ms_or_none(row, "p50"), _ms_or_none(row, "p90")
+    return _number_or_none(row, "p50"), _number_or_none(row, "p90")
 
 
 # Today's checks are read at most this often, however many pages refresh.
 TODAY_TTL = timedelta(minutes=1)
-_today_held: list[TodayChecks] = []
-# A range's percentiles are read at most this often: over 30 days the read takes seconds, and a
-# typical or slow run barely moves in minutes.
+_today_checks: KeptRead[date, TodayChecks] = KeptRead(TODAY_TTL)
+# The context chart's one read, of every session: as often as the board is read.
+LIVE_TTL = timedelta(seconds=15)
+_live_rows: KeptRead[str, list[AgentSeries]] = KeptRead(LIVE_TTL)
+# A range's figures from the raw events are read at most this often: over 30 days the read takes
+# seconds. Today's are read as often as Today's own checks, so the page an alert links to counts
+# what the alert counted.
 TIMINGS_TTL = timedelta(minutes=5)
-_timings_held: dict[InsightRange, tuple[datetime, Timings]] = {}
 
 
-async def _range_timings(span: InsightRange, start: datetime, now: datetime) -> Timings:
-    """The percentiles over `span` ending at `now`, held TIMINGS_TTL per range; today's never
-    past its own midnight."""
-    held = _timings_held.get(span)
+class _Measured(NamedTuple):
+    """What one read of a range's raw events found, and its instant: counts, times and marks
+    are held together, so none is about runs another has not seen."""
+
+    read_at: datetime
+    timed: Timings
+    hook_repos: list[Row]
+
+
+_measured_held: dict[InsightRange, _Measured] = {}
+
+
+async def _measured(span: InsightRange, start: datetime, now: datetime) -> _Measured:
+    """The raw events' figures over `span` ending at `now`, held per range (TIMINGS_TTL; today's
+    TODAY_TTL, and never past its own midnight)."""
+    held = _measured_held.get(span)
+    is_today = span is InsightRange.TODAY
     if (
         held is not None
-        and timedelta(0) <= now - held[0] < TIMINGS_TTL
-        and (span is not InsightRange.TODAY or today(held[0]) == today(now))
+        and timedelta(0)
+        <= now - held.read_at
+        < (TODAY_TTL if is_today else TIMINGS_TTL)
+        and (not is_today or today(held.read_at) == today(now))
     ):
-        return held[1]
-    timed = timings(
-        await store.query(
-            Q_TIMINGS, {"start": start, "stop": now, "slow_ms": slow_ms()}
-        )
-    )
-    _timings_held[span] = (now, timed)
-    return timed
+        return held
+    bounds = {"start": start, "stop": now}
+    timed = timings(await store.query(Q_TIMINGS, {**bounds, **_limits()}))
+    found = _Measured(now, timed, await store.query(Q_HOOK_REPOS, bounds))
+    _measured_held[span] = found
+    return found
+
+
+def checks_kept(checks: TodayChecks, now: datetime) -> bool:
+    """Whether today's checks are an earlier read's, past their time because the read due since
+    failed or has not answered."""
+    return abs(now - checks.read_at) >= TODAY_TTL
 
 
 class InsightsCoreService:
     @staticmethod
     def forget() -> None:
-        """Drop what is held between reads (today's checks, each range's percentiles): the next
-        read reads the store."""
-        _today_held.clear()
-        _timings_held.clear()
+        """Drop what is held between reads (today's checks, the context chart's series, each
+        range's raw figures): the next read reads the store."""
+        _today_checks.forget()
+        _live_rows.forget()
+        _measured_held.clear()
+
+    @staticmethod
+    async def stop_reads() -> None:
+        """Stop the shared reads still running (app shutdown, before the store's engine
+        closes)."""
+        await _today_checks.stop()
+        await _live_rows.stop()
 
     @staticmethod
     async def today(now: datetime) -> TodayChecks | None:
-        """Today's (the display zone's day) checks, read at most every TODAY_TTL; None when the
-        store cannot be read (Today then shows no alert and no tool percentiles)."""
-        held = _today_held[0] if _today_held else None
-        if (
-            held is not None
-            and timedelta(0) <= now - held.read_at < TODAY_TTL
-            and today(held.read_at) == today(now)
-        ):
-            return held
+        """Today's (the display zone's day) checks, one read shared by every caller at most every
+        TODAY_TTL. While the store cannot be read, the day's last good ones (`checks_kept` tells
+        them by their `read_at`); None when there are none."""
         bounds = {"start": day_start(today(now)), "stop": now}
-        try:
-            timed = timings(
-                await store.query(TODAY_TIMINGS, {**bounds, "slow_ms": slow_ms()})
-            )
+
+        async def read() -> TodayChecks:
+            timed = timings(await store.query(TODAY_TIMINGS, {**bounds, **_limits()}))
             error_rows = await store.query(TODAY_ERRORS, bounds)
-            day_rows = await store.query(TODAY_EVENT_DAYS, bounds)
             repo_rows = await store.query(TODAY_HOOK_REPOS, bounds)
-        except STORE_ERRORS:
+            return TodayChecks(
+                read_at=now,
+                hooks=hooks(timed, repo_rows),
+                tools=tools(timed),
+                timed=timed,
+                mcp=counted(timed, MCP),
+                errors=errors(error_rows),
+            )
+
+        kept = await _today_checks.get(today(now), now, read)
+        return None if kept is None else kept.value
+
+    @staticmethod
+    async def live_context(
+        sessions: Collection[str], now: datetime
+    ) -> Kept[list[AgentSeries]] | None:
+        """Each agent of `sessions` (Today's active ones), its largest context per minute over
+        the last LIVE_SPAN, and when that was read: one read of every session, shared by every
+        caller at most every LIVE_TTL. While the store cannot be read, what is left in the span of
+        the last good one; None when there is none (Today then says so in the chart's place, and
+        the rest of the panel stands)."""
+        if not sessions:
+            return Kept(now, [])
+
+        async def read() -> list[AgentSeries]:
+            return series(
+                await store.query(
+                    TODAY_CONTEXT_SERIES,
+                    {
+                        "start": now - LIVE_SPAN,
+                        "stop": now,
+                        "every_s": int(LIVE_EVERY.total_seconds()),
+                        "mains_only": 0,
+                    },
+                )
+            )
+
+        kept = await _live_rows.get("live", now, read)
+        if kept is None or now - kept.read_at >= LIVE_SPAN:
             return None
-        checks = TodayChecks(
-            read_at=now,
-            hooks=hooks(day_rows, timed, repo_rows),
-            tools=tools(day_rows, timed),
-            timed=timed,
-            mcp=tallies(day_rows, MCP, timed),
-            errors=errors(error_rows),
-        )
-        _today_held[:] = [checks]
-        return checks
+        # A point carries its minute's start, so the span's first may be up to one before it.
+        since = now - LIVE_SPAN - LIVE_EVERY
+        found = [
+            a.model_copy(update={"points": points})
+            for a in kept.value
+            if a.session_id in sessions
+            and (points := [p for p in a.points if p.at >= since])
+        ]
+        return Kept(kept.read_at, found)
 
     @staticmethod
     async def live_series(
         sessions: Collection[str], now: datetime
     ) -> list[AgentSeries] | None:
-        """Each agent of `sessions` (Today's active ones), its largest context per minute over
-        the last LIVE_SPAN; None when the store cannot be read (Today then draws no chart, and
-        the rest of the panel stands)."""
-        if not sessions:
-            return []
-        try:
-            rows = await store.query(
-                TODAY_CONTEXT_SERIES,
-                {
-                    "start": now - LIVE_SPAN,
-                    "stop": now,
-                    "every_s": int(LIVE_EVERY.total_seconds()),
-                    "mains_only": 0,
-                },
-            )
-        except STORE_ERRORS:
-            return None
-        return [a for a in series(rows) if a.session_id in sessions]
+        """`live_context`'s series alone."""
+        live = await InsightsCoreService.live_context(sessions, now)
+        return None if live is None else live.value
 
     @staticmethod
     async def figures(span: InsightRange, now: datetime) -> InsightFigures:
-        """The `span` ending at `now`, its tables only (no context series, no compaction list):
-        a display's read. InsightsUnavailableError when the store cannot be read."""
+        """The `span` ending at `now`, its tables only (no context series, no compaction list),
+        all from its raw events: a display's read. InsightsUnavailableError when the store cannot
+        be read."""
         start = range_start(span, now)
-        bounds = {"start": start, "stop": now}
         try:
-            timed = await _range_timings(span, start, now)
-            error_rows = await store.query(Q_ERRORS, bounds)
-            days = {"start": day_start(today(start)), "stop": now}
-            day_rows = await store.query(Q_EVENT_DAYS, days)
-            repo_rows = await store.query(Q_HOOK_REPOS, days)
+            found = await _measured(span, start, now)
+            error_rows = await store.query(Q_ERRORS, {"start": start, "stop": now})
         except STORE_ERRORS as e:
             raise InsightsUnavailableError(type(e).__name__) from e
+        timed = found.timed
         return InsightFigures(
-            hooks=hooks(day_rows, timed, repo_rows),
-            tools=tools(day_rows, timed),
-            subagents=subagents(day_rows, timed),
-            skills=tallies(day_rows, SKILL),
-            compaction_kinds=tallies(day_rows, usage_crud.COMPACTION),
-            mcp=tallies(day_rows, MCP, timed),
+            hooks=hooks(timed, found.hook_repos),
+            tools=tools(timed),
+            subagents=subagents(timed),
+            skills=counted(timed, SKILL),
+            compaction_kinds=counted(timed, usage_crud.COMPACTION),
+            mcp=counted(timed, MCP),
             errors=errors(error_rows),
         )
 
@@ -597,13 +636,14 @@ class InsightsCoreService:
                 },
             )
             compaction_rows = await store.query(Q_COMPACTIONS, bounds)
-            timed = await _range_timings(span, start, now)
+            found = await _measured(span, start, now)
             error_rows = await store.query(Q_ERRORS, bounds)
-            days = {"start": days_from, "stop": now}
-            day_rows = await store.query(Q_EVENT_DAYS, days)
-            repo_rows = await store.query(Q_HOOK_REPOS, days)
+            day_rows = await store.query(
+                Q_EVENT_DAYS, {"start": days_from, "stop": now}
+            )
         except STORE_ERRORS as e:
             raise InsightsUnavailableError(type(e).__name__) from e
+        timed = found.timed
         return Insights(
             range=span,
             start=start,
@@ -611,13 +651,16 @@ class InsightsCoreService:
             days_from=days_from,
             series=series(context_rows),
             compactions=compactions(compaction_rows),
-            hooks=hooks(day_rows, timed, repo_rows),
-            tools=tools(day_rows, timed),
-            latency=latency(day_rows, timed),
-            subagents=subagents(day_rows, timed),
+            compactions_in_all=max(
+                (_count(r, "of") for r in compaction_rows), default=0
+            ),
+            hooks=hooks(timed, found.hook_repos),
+            tools=tools(timed),
+            latency=latency(timed),
+            subagents=subagents(timed),
             compaction_kinds=tallies(day_rows, usage_crud.COMPACTION),
             permissions=tallies(day_rows, TOOL_DECISION),
-            mcp=tallies(day_rows, MCP, timed),
+            mcp=counted(timed, MCP),
             skills=tallies(day_rows, SKILL),
             commands=tallies(day_rows, PROMPT, named_only=True),
             errors=errors(error_rows),

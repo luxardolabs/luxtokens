@@ -146,6 +146,7 @@ class DatabaseViewService:
                 health.max_connections,
             ),
             "revision": revision,
+            "rollup_missing": health.rollup_missing,
             "tables": [_table(t) for t in health.tables],
             "jobs": [_job(j) for j in health.jobs],
             "days": health.days,

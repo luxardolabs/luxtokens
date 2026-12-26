@@ -8,11 +8,17 @@ and combination of tag values, holding every measure. Any filter, split or break
 computed from the facts, with no further read.
 
 A day is read once it has settled (SETTLE after its midnight, so the last minute's points have
-arrived), kept, and read again after RECENT_TTL or SETTLED_TTL: an export can come late. A day that has not settled
-(today, and yesterday for SETTLE after midnight) is read again when its last read is older than
-LIVE_TTL. When a day's read fails its earlier one is served, marked stale. Settled days are
-read in chunks of at most CHUNK_DAYS, the newest first, so no one read spans more than two weeks
-of points and an old stretch that cannot be read keeps no newer day from being read.
+arrived), kept, and read again after RECENT_TTL or SETTLED_TTL: an export can come late. A day
+that has not settled (today, and yesterday for SETTLE after midnight) is read up to now, first,
+and again when its last read is older than LIVE_TTL. When a day's read fails its earlier one is
+served, marked stale. Settled days are read in chunks of at most CHUNK_DAYS, the newest first, so
+no one read spans more than two weeks of points and an old stretch that cannot be read keeps no
+newer day from being read.
+
+A day holds at most DAY_FACTS_MAX facts. One with more combinations of tag values, in its points
+or in its API requests, is crowded: it keeps in each dimension the values that tell the most
+(DayNames), and every other value there is REST_LABEL, in the points and the requests alike, so
+the day's totals stay exact and a kept value's figures stay together.
 
 Request counts are not part of the history: the events' daily rollup (`claude_event_daily`) counts
 them per day and every dimension the history splits by, read beside it by breakdowns_core_service.
@@ -45,10 +51,12 @@ from app.schemas.history_schema import (
     HourCell,
     HourGrid,
     Measures,
+    Names,
     Period,
     PeriodSummary,
 )
 from app.schemas.usage_schema import NONE_LABEL
+from app.services.core._usage_shared_reads import SharedRead
 from app.services.core.first_day_core_service import first_day_core_service
 from app.services.core.usage_core_service import (
     DATA_FLOOR,
@@ -92,6 +100,18 @@ _TAG_NAMES = tuple(TAGS.values())
 LINES = usage_crud.LINES
 COMMITS = usage_crud.COMMITS
 SESSIONS = usage_crud.SESSIONS
+DAY_METRICS = (usage_crud.COST, usage_crud.TOKENS, LINES, COMMITS, SESSIONS)
+# A lines row's `type` for the removed ones; any other, or none, is added.
+REMOVED = "removed"
+
+# The most facts a day holds: one per combination of tag values.
+DAY_FACTS_MAX = usage_crud.DAY_COMBINATIONS_MAX
+# The most values a crowded day keeps per dimension; fewer when their combinations are still
+# past DAY_FACTS_MAX.
+NAMES_KEPT = 1_000
+REST_LABEL = usage_crud.REST_LABEL
+# The start of the parameters that carry a crowded day's kept values, one TagIs per dimension.
+KEEP = "keep_"
 
 
 def _span(p: Params) -> tuple[datetime, datetime]:
@@ -101,7 +121,12 @@ def _span(p: Params) -> tuple[datetime, datetime]:
 
 def _day_cost(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
     return usage_crud.day_sums(
-        db, (usage_crud.COST,), _TAG_NAMES, *_span(p), p.text("zone")
+        db,
+        (usage_crud.COST,),
+        _TAG_NAMES,
+        *_span(p),
+        p.text("zone"),
+        keep=p.filters(KEEP),
     )
 
 
@@ -112,14 +137,45 @@ def _day_tokens(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
         _TAG_NAMES,
         *_span(p),
         p.text("zone"),
+        keep=p.filters(KEEP),
         kind=None if p.text("type") == OTHER_TYPES else p.text("type"),
         other_than=tuple(TOKEN_FIELDS) if p.text("type") == OTHER_TYPES else (),
+        types=() if p.text("type") == OTHER_TYPES else (p.text("type"),),
     )
 
 
 def _day_activity(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
     return usage_crud.day_sums(
-        db, (LINES, COMMITS, SESSIONS), _TAG_NAMES, *_span(p), p.text("zone")
+        db,
+        (LINES, COMMITS, SESSIONS),
+        _TAG_NAMES,
+        *_span(p),
+        p.text("zone"),
+        keep=p.filters(KEEP),
+        types=(REMOVED,),
+    )
+
+
+def _day_names(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
+    return usage_crud.day_names(
+        db,
+        DAY_METRICS,
+        _TAG_NAMES,
+        (*TOKEN_FIELDS, REMOVED),
+        *_span(p),
+        p.time("requests_from"),
+        most=NAMES_KEPT,
+    )
+
+
+def _day_combinations(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
+    return usage_crud.day_combinations(
+        db,
+        DAY_METRICS,
+        *_span(p),
+        p.time("requests_from"),
+        p.filters(KEEP),
+        most=DAY_FACTS_MAX,
     )
 
 
@@ -132,6 +188,10 @@ def _hourly_cost(db: AsyncSession, p: Params) -> Awaitable[list[Row]]:
 Q_DAY_COST = StoreRead("day cost", _day_cost, history=True)
 Q_DAY_TOKENS = StoreRead("day tokens", _day_tokens, history=True)
 Q_DAY_ACTIVITY = StoreRead("day activity", _day_activity, history=True)
+# A crowded day's values per dimension, the most telling first, and how many combinations are
+# left once the others are one.
+Q_DAY_NAMES = StoreRead("day names", _day_names, history=True)
+Q_DAY_COMBINATIONS = StoreRead("day combinations", _day_combinations, history=True)
 
 # Spend per hour over the whole span, under the viewer's filters (one TagIs per dimension,
 # `everything` where none): the hour grid has no tags to keep.
@@ -250,11 +310,6 @@ def _add(a: float | None, b: float | None, bound: float) -> float | None:
     return bounded_sum((a, b), bound)
 
 
-# A busy day of this fleet holds a few hundred combinations of tag values.
-DAY_FACTS_MAX = 5_000
-REST_LABEL = "(all others)"
-
-
 class _Fold:
     """Rows of the three queries, summed into one Measures per (day, tag values)."""
 
@@ -270,22 +325,11 @@ class _Fold:
         cell[field] = _add(cell[field], value, bound)
 
     def facts(self) -> dict[date, list[DayFact]]:
-        """Each day's facts; past DAY_FACTS_MAX of them, the smallest are one, tagged REST_LABEL
-        throughout, so a day of countless tag values is held (and added up) in bounded room."""
         out: dict[date, list[DayFact]] = {}
         for (day, tags), cell in self.cells.items():
             out.setdefault(day, []).append(
                 DayFact(day=day, tags=tags, measures=_measures(cell))
             )
-        for day, facts in out.items():
-            if len(facts) > DAY_FACTS_MAX:
-                facts.sort(key=lambda f: _usd_key(f.measures))
-                rest = add_measures(f.measures for f in facts[DAY_FACTS_MAX - 1 :])
-                tags = (REST_LABEL,) * len(_DIMENSIONS)
-                out[day] = [
-                    *facts[: DAY_FACTS_MAX - 1],
-                    DayFact(day=day, tags=tags, measures=rest),
-                ]
         return out
 
 
@@ -307,10 +351,7 @@ def _measures(sums: Mapping[str, float | None]) -> Measures:
 def _activity_field(row: Row) -> str | None:
     measurement = row.get("_measurement")
     if measurement == LINES:
-        kind = row.get("type")
-        if kind == "added":
-            return "lines_added"
-        return "lines_removed" if kind == "removed" else None
+        return "lines_removed" if row.get("type") == REMOVED else "lines_added"
     if measurement == COMMITS:
         return "commits"
     return "sessions" if measurement == SESSIONS else None
@@ -320,7 +361,7 @@ def fold(
     cost: list[Row], tokens: list[Row], activity: list[Row]
 ) -> dict[date, list[DayFact]]:
     """The three queries' rows as day facts. A token row of a type TOKEN_FIELDS does not
-    name is other_tokens; a lines row that is neither added nor removed is not counted."""
+    name is other_tokens; a lines row that is not removed is added, as Today counts it."""
     folded = _Fold()
     for row in cost:
         folded.add(row, "usd")
@@ -466,8 +507,9 @@ def breakdown(
 
 def filterable(name: str) -> bool:
     """Whether a tag value can be a filter. A longer one is drawn with no link: the page the
-    link opened would drop the filter and show every value's figures."""
-    return len(name) <= FILTER_LENGTH_MAX
+    link opened would drop the filter and show every value's figures. So is one holding a
+    carriage return, which a form's field does not carry as it is."""
+    return len(name) <= FILTER_LENGTH_MAX and "\r" not in name
 
 
 def filter_values(
@@ -501,10 +543,19 @@ def filter_values(
     return offered
 
 
+def days_before(period: Period) -> Period:
+    """As many days as the period has, ending the day before it starts."""
+    length = (period.last - period.first).days + 1
+    return Period(
+        first=period.first - timedelta(days=length),
+        last=period.first - timedelta(days=1),
+    )
+
+
 def previous_period(period: Period) -> Period:
-    """The period to compare with: the month before for a whole calendar month, the same days
-    of the month before for a month to date of two days or more (cut at that month's end), and
-    otherwise the same number of days just before (a single day: the day before)."""
+    """The period that days picked by hand compare with: the month before for a whole calendar
+    month, the same days of the month before for a month to date of two days or more (cut at that
+    month's end), and otherwise days_before (a single day: the day before)."""
     first, last = period.first, period.last
     if (
         first.day == 1
@@ -520,68 +571,172 @@ def previous_period(period: Period) -> Period:
             first=prev_first,
             last=prev_first.replace(day=min(last.day, prev_last_day.day)),
         )
-    length = (last - first).days + 1
-    return Period(first=first - timedelta(days=length), last=first - timedelta(days=1))
+    return days_before(period)
 
 
 def change(current: float | None, previous: float | None) -> Change:
+    """A figure against the period before's. No percentage of zero or less (what caching saved
+    can be a loss): it would say nothing, or call a rise a fall."""
     delta = None if current is None or previous is None else current - previous
-    percent = None if delta is None or not previous else delta / previous * 100
+    percent = (
+        None
+        if delta is None or previous is None or previous <= 0
+        else delta / previous * 100
+    )
     return Change(current=current, previous=previous, delta=delta, percent=percent)
 
 
 def month_run_rate(month_usd: float | None, now: datetime) -> float | None:
-    """The month's spend so far, carried at its pace to the month's end: the spend divided by
-    the share of the month (in the display zone, to the second) that has passed. None in the
-    month's first hour, when the pace says nothing yet."""
+    """The month's spend so far, carried at its pace to the month's end: the spend per second
+    since the month started in the display zone (or the data did, later in it) over every second
+    from there to the month's end. None in the first hour, when the pace says nothing yet."""
     if month_usd is None:
         return None
     local = now.astimezone(_zone())
-    start = day_start(local.date().replace(day=1))
+    start = max(day_start(local.date().replace(day=1)), first_day_core_service.first())
     days_in_month = calendar.monthrange(local.year, local.month)[1]
     end = day_start(local.date().replace(day=days_in_month) + timedelta(days=1))
     elapsed = now - start
     if elapsed < timedelta(hours=1):
         return None
-    return month_usd / (elapsed / (end - start))
+    return month_usd * ((end - start) / elapsed)
 
 
 # Numbers each state of every history held in this process: a new one after every read from
 # the store, so two facts of one version, for the same days, hold the same figures.
 _VERSIONS = itertools.count(1)
-_NEVER = datetime.min.replace(tzinfo=UTC)
+# What an hour grid is held by: its days and its filters.
+type HourKey = tuple[date, date, tuple[tuple[HistoryDimension, tuple[str, ...]], ...]]
 
 
 # The spans whose last failure is remembered, for the calls that waited meanwhile.
 FAILED_SPANS = 64
 
 
-class HistoryCoreService:
-    """Holds every settled day read so far (each read again after RECENT_TTL or SETTLED_TTL),
-    and the latest read of the days that have not settled. One read runs at a time; a caller that
-    needs a span another call is reading waits for it, and shares its failure where it needs one
-    of the days that failed: while the store hangs, each waiting caller would otherwise add a
-    read's whole timeout to the next one's wait."""
+def rollup_start(first: date) -> datetime:
+    """Where the rollup's days of a span that starts on `first` begin. The first day with data is
+    read whole, so for it: just past the midnight before, where a rollup in DEFAULT_TIMEZONE has
+    no other day, and one in another zone has the day that holds the data's start."""
+    if first == first_day():
+        return day_start(first - timedelta(days=1)) + timedelta(microseconds=1)
+    return day_start(first)
+
+
+def keep_params(names: Names) -> dict[str, object]:
+    """A crowded day's kept values as a read's parameters."""
+    return {
+        f"{KEEP}{d.value}": TagIs(TAGS[d], tuple(sorted(kept - {NONE_LABEL})))
+        for d, kept in zip(_DIMENSIONS, names, strict=True)
+    }
+
+
+def folded_tags(tags: tuple[str, ...], names: Names) -> tuple[str, ...]:
+    """The tags with every value `names` does not keep as REST_LABEL."""
+    return tuple(
+        t if t in kept else REST_LABEL for t, kept in zip(tags, names, strict=True)
+    )
+
+
+def fold_names(facts: Iterable[DayFact], names: Names) -> list[DayFact]:
+    """A day's facts with only `names` kept apart: facts whose tags are then the same are one."""
+    groups: dict[tuple[str, ...], list[DayFact]] = {}
+    for fact in facts:
+        groups.setdefault(folded_tags(fact.tags, names), []).append(fact)
+    return [
+        DayFact(
+            day=parts[0].day,
+            tags=tags,
+            measures=add_measures(f.measures for f in parts),
+        )
+        for tags, parts in groups.items()
+    ]
+
+
+# How many crowded days' kept values are held.
+CROWDED_HELD = 64
+
+
+class DayNames:
+    """The values each crowded day keeps per dimension, one set for its points and its API
+    requests: those with the largest share of any one of the day's figures (spend, each token
+    type, lines, commits, sessions, requests), at most NAMES_KEPT, and fewer (halved until they
+    fit) while the points or the requests still have more than DAY_FACTS_MAX combinations of
+    them. NONE_LABEL is always kept. Read once per day by whichever read finds it crowded, and
+    held for RECENT_TTL, or until its values make more than DAY_FACTS_MAX again (`drop`)."""
 
     def __init__(self) -> None:
-        self._settled: dict[date, list[DayFact]] = {}
-        self._settled_read_at: dict[date, datetime] = {}
-        self._live: dict[date, list[DayFact]] = {}
-        self._live_read_at = _NEVER
+        self._held: dict[date, tuple[datetime, Names]] = {}
+        self._reads: SharedRead[date, Names] = SharedRead(0)
+
+    async def of(self, day: date, now: datetime) -> Names:
+        """The day's kept values. Raises what the store's reads raise."""
+        held = self._held.get(day)
+        if held is not None and now - held[0] < RECENT_TTL:
+            return held[1]
+        return await self._reads.get(day, lambda: self._read(day, now))
+
+    def drop(self, day: date) -> None:
+        self._held.pop(day, None)
+
+    async def _read(self, day: date, now: datetime) -> Names:
+        span = {
+            "start": max(day_start(day), DATA_FLOOR),
+            "stop": day_start(day + timedelta(days=1)),
+            "requests_from": rollup_start(day),
+        }
+        ranked: dict[str, list[str]] = {tag: [] for tag in _TAG_NAMES}
+        for row in await store.query(Q_DAY_NAMES, span):
+            ranked[str(row["tag"])].append(str(row["value"]))
+        shown = NAMES_KEPT
+        while True:
+            names = tuple(
+                frozenset((*ranked[tag][:shown], NONE_LABEL)) for tag in _TAG_NAMES
+            )
+            (left,) = await store.query(
+                Q_DAY_COMBINATIONS, {**span, **keep_params(names)}
+            )
+            sizes = (left["metrics"], left["requests"])
+            if shown == 0 or all(
+                isinstance(n, int) and n <= DAY_FACTS_MAX for n in sizes
+            ):
+                break
+            shown //= 2
+        self.drop(day)
+        self._held[day] = (now, names)
+        while len(self._held) > CROWDED_HELD:
+            del self._held[next(iter(self._held))]
+        return names
+
+
+class HistoryCoreService:
+    """Holds the latest read of every day read so far: a settled one is read again after
+    RECENT_TTL or SETTLED_TTL, one that has not settled after LIVE_TTL. One read runs at a time; a
+    caller that needs a span another call is reading waits for it, and shares its failure where it
+    needs one of the days that failed. A call whose read failed starts no other: while the store
+    hangs, each would otherwise add a read's whole timeout to the wait."""
+
+    def __init__(self) -> None:
+        self._held: dict[date, list[DayFact]] = {}
+        self._read_at: dict[date, datetime] = {}
+        # The values each held day that is crowded keeps.
+        self._names: dict[date, Names] = {}
+        self.day_names = DayNames()
         # How many reads have failed, the last failure of each span of days read, by its number,
         # and what the latest one raised.
         self._failures = 0
         self._failed_spans: dict[tuple[date, date], int] = {}
         self._failed_with = ""
         self._lock = asyncio.Lock()
-        self._hourly: dict[object, HourGrid] = {}
+        self._hourly: dict[HourKey, HourGrid] = {}
+        self._hourly_reads: SharedRead[HourKey, HourGrid] = SharedRead(0)
         self._version = next(_VERSIONS)
 
     async def facts(self, period: Period, now: datetime | None = None) -> HistoryFacts:
         """Every fact of the period's days that have data (none before the first day with data,
         none after today). Raises HistoryUnavailableError when a day the history does not hold
-        yet cannot be read. When a read fails, or failed while this call waited, the days it was
-        for are served as held: `stale`, `read_at` the oldest read among them."""
+        yet cannot be read. When a read fails, or failed while this call waited, it and every
+        read still due are left, and those days served as held: `stale`, `read_at` the oldest
+        read among them."""
         now = now or utc_now()
         first = max(period.first, first_day())
         last = min(period.last, today(now))
@@ -589,68 +744,55 @@ class HistoryCoreService:
         held_from: list[datetime] = []
         failures = self._failures
         async with self._lock:
-            due = [d for d in wanted if settled(d, now) and self._settled_due(d, now)]
-            for run_first, run_last in reversed(_runs(due, CHUNK_DAYS)):
-                run = _days(run_first, run_last)
-                try:
-                    read = await self._read_or_share(run_first, run_last, failures)
-                except HistoryUnavailableError:
-                    unread = [d for d in due if d <= run_last]
-                    # A day that has just settled is still held from its live read: kept with
-                    # that read's time, and still due, as it was read before it settled.
-                    for day in unread:
-                        if day in self._live and day not in self._settled:
-                            self._settled[day] = self._live[day]
-                            self._settled_read_at[day] = self._live_read_at
-                    if not all(d in self._settled for d in unread):
-                        raise
-                    held_from += [self._settled_read_at[d] for d in unread]
-                    break
-                changed = any(self._settled.get(d) != read.get(d, []) for d in run)
-                for day in run:
-                    self._settled[day] = read.get(day, [])
-                    self._settled_read_at[day] = now
-                if changed:
-                    self._version = next(_VERSIONS)
+            due = [d for d in wanted if self._due(d, now)]
+            # The days that have not settled first, as one read, whichever of them is due.
             live = [d for d in wanted if not settled(d, now)]
-            if live and self._live_due(live, now):
+            runs = [(live[0], live[-1])] if any(d in due for d in live) else []
+            runs += reversed(_runs([d for d in due if settled(d, now)], CHUNK_DAYS))
+            for n, (run_first, run_last) in enumerate(runs):
                 try:
-                    read = await self._read_or_share(live[0], live[-1], failures)
+                    read, names = await self._read_or_share(
+                        run_first, run_last, failures, now
+                    )
                 except HistoryUnavailableError:
-                    if not all(d in self._live for d in live):
+                    unread = [d for run in runs[n:] for d in _days(*run)]
+                    if not all(d in self._held for d in unread):
                         raise
-                    held_from.append(self._live_read_at)
-                else:
-                    self._live = {d: read.get(d, []) for d in live}
-                    self._live_read_at = now
+                    held_from = [self._read_at[d] for d in unread]
+                    break
+                run = _days(run_first, run_last)
+                if any(self._held.get(d) != read.get(d, []) for d in run):
                     self._version = next(_VERSIONS)
-            days = {
-                d: self._settled[d] if d in self._settled else self._live.get(d, [])
-                for d in wanted
-            }
+                for day in run:
+                    self._held[day] = read.get(day, [])
+                    self._read_at[day] = now
+                    self._names.pop(day, None)
+                self._names.update(names)
+            days = {d: self._held[d] for d in wanted}
+            kept = {d: self._names[d] for d in wanted if d in self._names}
         return HistoryFacts(
             days=days,
             read_at=min(held_from, default=now),
             stale=bool(held_from),
             version=self._version,
+            names=kept,
         )
 
-    def _settled_due(self, day: date, now: datetime) -> bool:
-        read_at = self._settled_read_at.get(day)
-        if read_at is None or not settled(day, read_at):
+    def _due(self, day: date, now: datetime) -> bool:
+        read_at = self._read_at.get(day)
+        if read_at is None:
+            return True
+        if not settled(day, now):
+            return now - read_at >= LIVE_TTL
+        if not settled(day, read_at):
             return True
         recent = today(now) - day <= timedelta(days=RECENT_DAYS)
         return now - read_at >= (RECENT_TTL if recent else SETTLED_TTL)
 
-    def _live_due(self, live: list[date], now: datetime) -> bool:
-        if any(d not in self._live for d in live):
-            return True
-        return now - self._live_read_at >= LIVE_TTL
-
     async def _read_or_share(
-        self, first: date, last: date, since: int
-    ) -> dict[date, list[DayFact]]:
-        """The days' facts; or, in place of a read, the failure of one that failed after the
+        self, first: date, last: date, since: int, now: datetime
+    ) -> tuple[dict[date, list[DayFact]], dict[date, Names]]:
+        """The days' facts and the crowded ones' kept values; or, in place of a read, the failure of one that failed after the
         `since`-th and was for any of them."""
         if any(
             number > since and first <= failed_last and failed_first <= last
@@ -658,7 +800,7 @@ class HistoryCoreService:
         ):
             raise HistoryUnavailableError(self._failed_with)
         try:
-            return await self._read(first, last)
+            return await self._read(first, last, now)
         except HistoryUnavailableError as e:
             self._failures += 1
             self._failed_spans.pop((first, last), None)
@@ -668,11 +810,43 @@ class HistoryCoreService:
             self._failed_with = str(e)
             raise
 
-    async def _read(self, first: date, last: date) -> dict[date, list[DayFact]]:
+    async def _read(
+        self, first: date, last: date, now: datetime
+    ) -> tuple[dict[date, list[DayFact]], dict[date, Names]]:
+        """The days' facts, each day of at most DAY_FACTS_MAX, and the crowded ones' names."""
+        try:
+            facts, crowded = await self._read_days(first, last, now, {})
+            names: dict[date, Names] = {}
+            for day in crowded:
+                facts[day], names[day] = await self._read_crowded(day, now)
+        except _READ_ERRORS as e:
+            raise HistoryUnavailableError(type(e).__name__) from e
+        return facts, names
+
+    async def _read_crowded(
+        self, day: date, now: datetime
+    ) -> tuple[list[DayFact], Names]:
+        """A crowded day's facts by its kept values: those held, or, once they make too many
+        combinations, new ones."""
+        for _ in range(2):
+            names = await self.day_names.of(day, now)
+            facts, past = await self._read_days(day, day, now, keep_params(names))
+            if not past:
+                return facts.get(day, []), names
+            self.day_names.drop(day)
+        raise HistoryUnavailableError("a day's tag values grew faster than its reads")
+
+    async def _read_days(
+        self, first: date, last: date, now: datetime, keep: Mapping[str, object]
+    ) -> tuple[dict[date, list[DayFact]], list[date]]:
+        """The days' facts up to now, and the days with more than DAY_FACTS_MAX of them, whose
+        facts are not all there. A point stamped ahead of now counts once its time has come, as
+        on Today."""
         params = {
             "zone": settings.default_timezone,
             "start": max(day_start(first), DATA_FLOOR),
-            "stop": day_start(last + timedelta(days=1)),
+            "stop": min(day_start(last + timedelta(days=1)), now),
+            **keep,
         }
         reads = [
             store.query(Q_DAY_COST, params),
@@ -687,18 +861,28 @@ class HistoryCoreService:
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(read) for read in reads]
         except* _READ_ERRORS as failed:
-            first_error = failed.exceptions[0]
-            raise HistoryUnavailableError(type(first_error).__name__) from first_error
+            raise failed.exceptions[0] from None
         cost, activity, *by_type = (task.result() for task in tasks)
-        return fold(cost, [row for rows in by_type for row in rows], activity)
+        # Off the event loop: two weeks of full days are seconds of adding up.
+        facts = await asyncio.to_thread(
+            fold, cost, [row for rows in by_type for row in rows], activity
+        )
+        return facts, [d for d, found in facts.items() if len(found) > DAY_FACTS_MAX]
 
     async def hourly(
-        self, period: Period, filters: Filters, now: datetime | None = None
+        self,
+        period: Period,
+        filters: Filters,
+        now: datetime | None = None,
+        *,
+        read: bool = True,
     ) -> HourGrid:
         """Spend per weekday and hour of the display zone over the period's last
         HOURLY_REACH_DAYS days with data, under the filters. Held for HOURLY_TTL per period and
-        filters (the HOURLY_HELD latest). When the store cannot be read, the held grid however
-        old (its read_at says when); HistoryUnavailableError when none is held."""
+        filters (the HOURLY_HELD latest); callers that ask while it is read share that read, its
+        failure too. When the store cannot be read, or with `read` off (the caller's other read
+        has just failed), the held grid however old (its read_at says when);
+        HistoryUnavailableError when none is held."""
         now = now or utc_now()
         last = min(period.last, today(now))
         first = max(
@@ -715,24 +899,45 @@ class HistoryCoreService:
             return held
         if first > last:
             return HourGrid(period=reach, cells=[], read_at=now, clipped=False)
+        try:
+            if not read:
+                raise HistoryUnavailableError("the usage database could not be read")
+            grid = await self._hourly_reads.get(
+                key, lambda: self._read_hours(reach, filters, now)
+            )
+        except HistoryUnavailableError:
+            if held is not None:
+                return held
+            raise
+        grid = grid.model_copy(
+            update={"clipped": reach.first > max(period.first, first_day())}
+        )
+        self._hourly.pop(key, None)
+        self._hourly[key] = grid
+        while len(self._hourly) > HOURLY_HELD:
+            self._hourly.pop(next(iter(self._hourly)))
+        return grid
+
+    async def _read_hours(
+        self, reach: Period, filters: Filters, now: datetime
+    ) -> HourGrid:
         params: dict[str, object] = {
             "zone": settings.default_timezone,
-            "start": max(day_start(first), DATA_FLOOR),
-            "stop": day_start(last + timedelta(days=1)),
+            "start": max(day_start(reach.first), DATA_FLOOR),
+            "stop": min(day_start(reach.last + timedelta(days=1)), now),
         }
         for dimension in HistoryDimension:
             values = tuple(filters.get(dimension, ()))
+            # NONE_LABEL is a missing tag, and also a value a tag can hold: the facts name both so.
             params[f"f_{dimension.value}"] = TagIs(
                 TAGS[dimension],
-                tuple(v for v in values if v != NONE_LABEL),
+                values,
                 missing=NONE_LABEL in values,
                 everything=not values,
             )
         try:
             rows = await store.query(Q_HOURLY_COST, params)
         except _READ_ERRORS as e:
-            if held is not None:
-                return held
             raise HistoryUnavailableError(type(e).__name__) from e
         sums: dict[tuple[int, int], float | None] = {}
         for row in rows:
@@ -743,18 +948,14 @@ class HistoryCoreService:
             cell = (local.weekday(), local.hour)
             value = _value(row.get("_value"), MAX_USD, count=False)
             sums[cell] = _add(sums.get(cell, 0.0), value, MAX_USD)
-        grid = HourGrid(
+        return HourGrid(
             period=reach,
             cells=[
                 HourCell(weekday=w, hour=h, usd=v) for (w, h), v in sorted(sums.items())
             ],
             read_at=now,
-            clipped=reach.first > max(period.first, first_day()),
+            clipped=False,
         )
-        self._hourly[key] = grid
-        while len(self._hourly) > HOURLY_HELD:
-            self._hourly.pop(next(iter(self._hourly)))
-        return grid
 
     async def summary(
         self, period: Period, filters: Filters, now: datetime | None = None

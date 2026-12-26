@@ -1,6 +1,7 @@
 """The agents' context over time, as a chart: one line per agent (x by time over the chart's
 span, y by tokens on a scale from 0 to a round value at or above the highest point), a mark
-where each compaction left its session's context, gridlines at the scale's top and middle, and
+where each compaction left its session's context (where it was, when what it left is not known),
+gridlines at the scale's top and middle, and
 the fleet's warning level when the scale reaches it. Pure: series in, SVG units out."""
 
 from datetime import datetime, timedelta
@@ -12,7 +13,7 @@ from app.schemas.context_chart_schema import (
     ContextMark,
 )
 from app.schemas.insights_schema import AgentSeries, CompactionRow, ContextPoint
-from app.services.core.usage_order_core_service import model_color
+from app.services.core.usage_order_core_service import host_names, model_color
 from app.services.views.chart_view_service import nice_ceiling
 
 # How a compaction started, in words: Claude Code's `trigger` values.
@@ -100,8 +101,9 @@ class ContextChartViewService:
         gap: timedelta,
     ) -> ContextChart:
         """The chart of `series` over `[start, stop)`, with each compaction of the span marked
-        at the context it left (its session's line, at its time). A line breaks where more
-        than `gap` passes between two of its points."""
+        at the context it left (its session's line, at its time), or the one it started from when
+        it did not say what it left; one that said neither has no place and no mark. A line breaks
+        where more than `gap` passes between two of its points."""
         return _chart(series, compactions, start, stop, width, height, gap)
 
 
@@ -120,6 +122,7 @@ def _chart(
         a.session_id for a in drawn
     }
     series = drawn
+    names = host_names(a.host for a in series)
     peak = max((p.tokens for a in series for p in a.points), default=0)
     top = nice_ceiling(max(peak, MIN_TOP))
     lines = [
@@ -135,7 +138,7 @@ def _chart(
             ),
             color=model_color(a.model),
             main=a.main,
-            host_short=a.host.split(".", 1)[0],
+            host_short=names[a.host],
             repo=a.repo,
             label=a.label,
             peak=max(p.tokens for p in a.points),
@@ -145,13 +148,15 @@ def _chart(
     marks = [
         ContextMark(
             x=_x(c.at, start, stop, width),
-            y=_y(c.after or 0, top, height),
+            y=_y(level, top, height),
             trigger=trigger_label(c.trigger),
             before=c.before,
             after=c.after,
         )
         for c in compactions
-        if start <= c.at < stop and c.session_id not in left_out
+        if start <= c.at < stop
+        and c.session_id not in left_out
+        and (level := c.before if c.after is None else c.after) is not None
     ]
     return ContextChart(
         width=width,

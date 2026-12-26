@@ -233,8 +233,10 @@ class DashboardView(BaseModel):
     donut_label: str = "today's spend"
     active: list[ActiveRow]
     active_more: int = 0
-    # The active sessions' agents' context over the last hour; None when it could not be read.
+    # The active sessions' agents' context over the last hour; None when it could not be read, and
+    # when an earlier read's stands in for one that failed, the time of that read.
     context: ContextChart | None = None
+    context_kept_at: datetime | None = None
     requests: list[TickerRow]
     tokens: TokenTotals
     activity: Activity
@@ -254,8 +256,11 @@ class DashboardView(BaseModel):
     tools: list[ToolLine] | None = None
     hooks: HookTotals | None = None
     # Each thing past a threshold today (settings.thresholds), drawn as its own section; empty
-    # when nothing is, or when today's checks could not be read.
+    # when nothing is, or when today's checks could not be read (`alerts_unread`). When an earlier
+    # read's stand in for one that failed, the time of that read.
     alerts: list[AlertRow] = []
+    alerts_unread: bool = False
+    alerts_kept_at: datetime | None = None
     # Today's code output per repo, the most lines first.
     code: list[RepoCode] = []
 

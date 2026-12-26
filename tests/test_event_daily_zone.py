@@ -233,10 +233,10 @@ async def test_the_first_days_requests_count_when_the_rollup_is_another_zones(
     await service.read()
     period = Period(first=DAY - timedelta(days=30), last=DAY + timedelta(days=2))
 
-    facts = await BreakdownsCoreService().requests(period)
+    counts = await BreakdownsCoreService().requests(period)
 
-    assert facts is not None
-    assert total_requests(facts, Period(first=DAY, last=period.last)) == 2
+    assert counts is not None
+    assert total_requests(counts.facts, Period(first=DAY, last=period.last)) == 2
 
 
 @pytest.mark.parametrize("name", ["CET", "EET", "MET", "WET"])

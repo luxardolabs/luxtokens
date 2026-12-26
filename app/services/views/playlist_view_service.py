@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData
 
@@ -18,6 +17,7 @@ from app.services.core.device_core_service import (
     DEFAULT_PAGE_SECONDS,
     DEFAULT_ROTATE_SECONDS,
     NAME_MAX,
+    PAGE_SECONDS_RANGE,
     offered_pages,
     standard_pages,
 )
@@ -29,6 +29,7 @@ from app.services.views.admin_view_service import (
     CONFIRM_ERROR,
     FORM_VALUE_MAX,
     PAGE_LABELS,
+    refusals,
 )
 
 NO_SCREEN_ERROR = "Add at least one screen"
@@ -47,13 +48,6 @@ DONE_NOTICES = {
     "saved": "Saved: every display showing it reads it within five minutes.",
     "created": "Created. Pick it for a display on that display's Edit page.",
 }
-
-
-def _refusals(refused: ValueError) -> list[str]:
-    """A refused value's messages, one per field, as the page shows them."""
-    if isinstance(refused, ValidationError):
-        return [str(e["msg"]).removeprefix("Value error, ") for e in refused.errors()]
-    return [str(refused)]
 
 
 def _fields(form: FormData) -> dict[str, str]:
@@ -110,16 +104,22 @@ def _no_playlist() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "no such playlist")
 
 
-def _number(raw: str, label: str, errors: list[str]) -> int | None:
-    """A whole number the admin typed; None for a blank, an error for anything else."""
+def _number(raw: str, label: str, low: int, errors: list[str]) -> int | None:
+    """A whole number of seconds the admin typed, from `low` to the longest a screen's time may
+    be; None for a blank, an error naming its field for anything else."""
     raw = raw.strip()
     if not raw:
         return None
+    longest = PAGE_SECONDS_RANGE[1]
     try:
-        return int(raw)
+        seconds = int(raw)
     except ValueError:
         errors.append(f"{label}: enter a whole number")
         return None
+    if not low <= seconds <= longest:
+        errors.append(f"{label}: enter {low} to {longest} seconds")
+        return None
+    return seconds
 
 
 def read_playlist(form: FormData, errors: list[str]) -> PlaylistSettings | None:
@@ -135,15 +135,16 @@ def read_playlist(form: FormData, errors: list[str]) -> PlaylistSettings | None:
     for page in pages:
         label = PAGE_LABELS[page]
         refresh = _number(
-            fields.get(f"seconds_{page.value}", ""), f"{label} refresh", errors
+            fields.get(f"seconds_{page.value}", ""), f"{label} refresh", 1, errors
         )
         cadence[page] = DEFAULT_PAGE_SECONDS[page] if refresh is None else refresh
         shows = _number(
-            fields.get(f"show_for_{page.value}", ""), f"{label} shows for", errors
+            fields.get(f"show_for_{page.value}", ""), f"{label} shows for", 1, errors
         )
         if shows is not None:
             show_for[page] = shows
-    rotate = _number(fields.get("rotate_seconds", ""), "Default show time", errors)
+    # 0: each screen stays until swiped.
+    rotate = _number(fields.get("rotate_seconds", ""), "Default show time", 0, errors)
     name = fields.get("name", "").strip()
     if not name:
         errors.append(NAME_REQUIRED)
@@ -160,7 +161,7 @@ def read_playlist(form: FormData, errors: list[str]) -> PlaylistSettings | None:
             show_countdown="show_countdown" in fields,
         )
     except ValueError as refused:
-        errors.extend(_refusals(refused))
+        errors.extend(refusals(refused, {}))
         return None
 
 

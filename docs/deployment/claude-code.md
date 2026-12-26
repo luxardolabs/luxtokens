@@ -37,7 +37,9 @@ The script writes Claude Code's system-wide managed settings, which outrank ever
 | macOS  | `/Library/Application Support/ClaudeCode/managed-settings.json` |
 | Linux  | `/etc/claude-code/managed-settings.json`                        |
 
-If the file exists, the script backs it up beside itself, replaces every `OTEL_` key in its `env`, and keeps everything else. A new file is readable by every user of the machine, because Claude Code runs as the user. The token in it only lets a machine send usage; it reads nothing.
+Claude Code reads every `managed-settings.d/*.json` in the same folder over that file. While one of them sets an `OTEL_` key, `CLAUDE_CODE_ENABLE_TELEMETRY` or `otelHeadersHelper`, `set` changes nothing and names it: take those lines out of it, then run `set` again. `check` reads these files too, and says which one is over the managed file.
+
+If the file exists, the script backs it up beside itself, replaces every `OTEL_` key in its `env`, sets `otelHeadersHelper` to `""`, and keeps everything else. `otelHeadersHelper` names a command whose headers replace the token, even when it is in a user's own settings; empty here, none runs. A file that is not JSON (a comment, a comma too many) is left as it is and named. A new file is readable by every user of the machine, because Claude Code runs as the user. The token in it only lets a machine send usage; it reads nothing.
 
 ## By hand
 

@@ -13,7 +13,6 @@ The mechanical subset is held by luxarch's `fw.design_*` rules (`[design]` in `.
 - **Wathan & Schoger, _Refactoring UI_** (2018): hierarchy from size, weight and contrast before colour; fewer borders; space before lines; actions aligned to where the eye ends.
 - **Nielsen Norman Group**: "Confirmation Dialogs Can Prevent User Errors (If Not Overused)" (2018) and "Place Buttons Where Users Expect Them" (the primary action at the end of the reading path).
 - **Apple Human Interface Guidelines, Layout**: content fits the device's width, scrolls in one direction, and keeps the controls people use most within reach at the top.
-- **luxcapital `docs/DESIGN.md`**: the fleet app these rules are taken from, with its tests (`tests/unit/test_palette.py`, `test_colour_meaning.py`, `test_design_figures.py`, `test_card_macros.py`, `test_arm_fire_buttons.py`).
 
 ## 1. One neutral family, the reader's theme
 
@@ -63,7 +62,7 @@ A page that is about one thing (a display, a playlist) puts its name in the titl
 
 ## 8. Destructive and irreversible actions: press again to confirm
 
-A destructive action (delete, a new key that cuts a display off, revoke) is one button that arms on the first press and acts on the second: the first press turns it solid red and reads "Press again to confirm"; a second press within 4 s submits; otherwise it disarms. A confirmed press fires once. No confirming checkbox, no browser `confirm()` dialog, no modal: the confirmation is in place, on the thing pressed, and costs one extra press only for what cannot be undone. (`arm_button` in `macros/buttons.html`, `app/static/js/arm.js`, a page script under `script-src 'self'`.) Without JavaScript the button submits on its first press with a hidden `confirmed` field set by the script only, so the server refuses it and says why. *(NN/g, confirmation in proportion to the cost; luxcapital `delete_icon_button`)*
+A destructive action (delete, a new key that cuts a display off, revoke) is one button that arms on the first press and acts on the second: the first press turns it solid red and reads "Press again to confirm"; a second press within 4 s submits; otherwise it disarms. A confirmed press fires once. No confirming checkbox, no browser `confirm()` dialog, no modal: the confirmation is in place, on the thing pressed, and costs one extra press only for what cannot be undone. (`arm_button` in `macros/buttons.html`, `app/static/js/arm.js`, a page script under `script-src 'self'`.) Without JavaScript the button submits on its first press with a hidden `confirmed` field set by the script only, so the server refuses it and says why. *(NN/g, confirmation in proportion to the cost)*
 
 A reversible action (turn a display off and on) is a plain button: it asks for nothing.
 

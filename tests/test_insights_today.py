@@ -1,6 +1,6 @@
 """Insights over today (`/insights?range=today`): the display zone's day so far, the span Today's
 alerts count, so an alert's "Insights →" opens a page that counts what the alert counted. The
-last 24 hours' by-day tables reach back to yesterday's midnight; today's start at today's."""
+last 24 hours reach into yesterday; today starts at its midnight."""
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -59,7 +59,7 @@ async def test_today_counts_from_today_s_midnight(db: AsyncSession) -> None:
     assert thresholds.mcp_hot(found.mcp)
 
 
-async def test_the_last_24_hours_by_day_reach_back_to_yesterday(
+async def test_the_last_24_hours_reach_into_yesterday(
     db: AsyncSession,
 ) -> None:
     """Why Today's alert needs today's page: yesterday's tries dilute the share under 5%."""

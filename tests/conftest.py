@@ -18,7 +18,11 @@ from app.clients.influx_client import Row, render
 from app.db.database import async_session_maker
 from app.models.enum_model import BreakdownDimension
 from app.schemas.usage_schema import UsageSnapshot
-from app.services.core import insights_core_service, usage_store_core_service
+from app.services.core import (
+    _usage_shared_reads,
+    insights_core_service,
+    usage_store_core_service,
+)
 from app.services.core import usage_core_service as core
 from app.services.core.usage_store_core_service import StoreRead
 from tests import WORKER_DATABASE_URL
@@ -132,6 +136,9 @@ def use_reader(
     monkeypatch.setattr(svc, "_day", None)
     monkeypatch.setattr(svc, "_day_read", None)
     for name, value in (
+        ("_base_failed", False),
+        ("_base_back", None),
+        ("_day_reread", None),
         ("_board", None),
         ("_board_stale", False),
         ("_defect", None),
@@ -159,7 +166,9 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeReader]:
 
 
 async def stop_usage_reads() -> None:
-    """Stop the usage service's loop and Today's day read, each only once it has ended."""
+    """Stop the usage service's loop, Today's day read and its checks' and context chart's shared
+    reads, each only once it has ended."""
+    await insights_core_service.InsightsCoreService.stop_reads()
     day_read = core.usage_core_service._day_read
     for task in (core.usage_core_service._loop, day_read and day_read[1]):
         if task is not None and not task.done():
@@ -203,9 +212,11 @@ def _one_read_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _no_insights_reads_held() -> None:
+def _no_insights_reads_held(monkeypatch: pytest.MonkeyPatch) -> None:
     """Today's checks and each range's percentiles are held between reads: each test reads its
-    own."""
+    own, and waits for it however slow the machine (one left running would use the test's one
+    connection beside its own statements)."""
+    monkeypatch.setattr(_usage_shared_reads, "KEPT_WAIT_S", 60.0)
     insights_core_service.InsightsCoreService.forget()
 
 

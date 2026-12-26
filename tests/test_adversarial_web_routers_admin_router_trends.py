@@ -238,7 +238,8 @@ async def test_a_day_with_an_unknown_sum_is_unknown_however_it_is_stacked(
         db,
         cost(YESTERDAY, 5.0, repo="luxpm", model=OPUS),
         cost(YESTERDAY, 1e300, repo="broken", model=OPUS),
-        cost(NOW, 1.0, repo="luxpm", model=OPUS),  # a known bar, so the chart draws
+        # A known bar, so the chart draws.
+        cost(NOW - timedelta(minutes=1), 1.0, repo="luxpm", model=OPUS),
     )
     r = await client.get("/trends", params={"range": "7d", "stack": stack})
     assert _bar(r.text, "Wed Dec 2") == "–"

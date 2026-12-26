@@ -69,7 +69,7 @@
     {{ bar_chart(view.tokens.per_dollar_chart) }}
   {% endcall %}
   {% for t in view.tokens.tables %}
-  {% call section(t.title, "a name filters the page to it", move=t.title | replace(" ", "-")) %}
+  {% call section(t.title, "the " ~ view.tokens.table_rows ~ " largest at most; a name filters the page to it", move=t.title | replace(" ", "-")) %}
     {% if t.rows %}
     <div class="token-table">
       <ul class="rows token-rows">

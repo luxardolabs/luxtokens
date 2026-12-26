@@ -5,6 +5,7 @@ Every choice lives in the URL (`range`, `from`, `to`, `measure`, `group`, `stack
 parameter per filter dimension, repeated per value), so a view can be bookmarked, shared and gone
 back to. Each link on the page is the current URL with one choice changed."""
 
+import asyncio
 import calendar
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
@@ -61,6 +62,7 @@ from app.services.core.trends_core_service import (
     chart_parts,
     clean_filters,
     day_label,
+    earlier_period,
     figure,
     measure_value,
     moving_average,
@@ -602,7 +604,8 @@ def _tokens_view(
             ],
             [PER_DOLLAR_SERIES],
             COUNT,
-        ),
+        ).model_copy(update={"empty": True} if totals.tokens == 0 else {}),
+        table_rows=tokens.TABLE_ROWS,
         tables=[
             TokenTable(
                 title=title,
@@ -646,7 +649,7 @@ class TrendsViewService:
         now = now or utc_now()
         today = history.today(now)
         period = resolve(choice, today)
-        previous = history.previous_period(period)
+        previous = earlier_period(choice, period)
         pulse = pulse_span(today)
         span = Period(
             first=min(previous.first, pulse.first), last=max(period.last, pulse.last)
@@ -658,76 +661,92 @@ class TrendsViewService:
             return TrendsUnavailable(reason=str(e))
         try:
             grid: HourGrid | None = await history.history_core_service.hourly(
-                period, filters, now
+                period, filters, now, read=not facts.stale
             )
         except HistoryUnavailableError:
             grid = None
-        previous_totals = (
-            history.totals(facts, previous, filters)
-            if history.comparable(previous)
+        # Off the event loop: half a year of days takes seconds to add up.
+        return await asyncio.to_thread(
+            _view, request, choice, period, previous, facts, grid, now
+        )
+
+
+def _view(
+    request: Request,
+    choice: HistoryChoice,
+    period: Period,
+    previous: Period,
+    facts: HistoryFacts,
+    grid: HourGrid | None,
+    now: datetime,
+) -> TrendsView:
+    """The page for `choice` from what was read."""
+    today = history.today(now)
+    filters = dict(choice.filters)
+    previous_totals = (
+        history.totals(facts, previous, filters)
+        if history.comparable(previous)
+        else None
+    )
+    totals = history.totals(facts, period, filters)
+    points, series, values = chart_parts(facts, period, choice)
+    unit = USD if choice.measure is TrendMeasure.USD else COUNT
+    daily_bars = choice.group is TrendGroup.DAY
+    ranges, measures, groups, stacks = _options(request, choice)
+    link = trends_link(request)
+    hour_values = (
+        {} if grid is None else {(c.weekday, c.hour): c.usd for c in grid.cells}
+    )
+    return TrendsView(
+        period_label=span_label(period),
+        compare_label=compare_label(previous),
+        coverage_note=coverage_note(history.coverage(period)),
+        range_options=ranges,
+        custom=custom_range(request.url_for("web.trends").path, choice, period, today),
+        chips=chips(link, choice),
+        clear_url=page_url(request, choice._replace(filters={})),
+        repo_filter=repo_filter(link, choice, facts, period),
+        filter_groups=filter_groups(link, choice, facts, period),
+        filters_open=any(d in choice.filters for d in MENU_DIMENSIONS),
+        stats=stats(totals, previous_totals),
+        run_rate=(
+            history.month_run_rate(totals.usd, now)
+            if choice.range is RangePreset.MTD
             else None
-        )
-        totals = history.totals(facts, period, filters)
-        points, series, values = chart_parts(facts, period, choice)
-        unit = USD if choice.measure is TrendMeasure.USD else COUNT
-        daily_bars = choice.group is TrendGroup.DAY
-        ranges, measures, groups, stacks = _options(request, choice)
-        link = trends_link(request)
-        hour_values = (
-            {} if grid is None else {(c.weekday, c.hour): c.usd for c in grid.cells}
-        )
-        return TrendsView(
-            period_label=span_label(period),
-            compare_label=compare_label(previous),
-            coverage_note=coverage_note(history.coverage(period)),
-            range_options=ranges,
-            custom=custom_range(
-                request.url_for("web.trends").path, choice, period, today
-            ),
-            chips=chips(link, choice),
-            clear_url=page_url(request, choice._replace(filters={})),
-            repo_filter=repo_filter(link, choice, facts, period),
-            filter_groups=filter_groups(link, choice, facts, period),
-            filters_open=any(d in choice.filters for d in MENU_DIMENSIONS),
-            stats=stats(totals, previous_totals),
-            run_rate=(
-                history.month_run_rate(totals.usd, now)
-                if choice.range is RangePreset.MTD
-                else None
-            ),
-            measure_options=measures,
-            group_options=groups,
-            stack_options=stacks,
-            chart_title=(
-                f"{MEASURE_LABELS[choice.measure]} per {GROUP_LABELS[choice.group]}"
-            ),
-            chart=ChartViewService.bar_chart(
-                bar_columns(points, values, choice.group, today),
-                series,
-                unit,
-                line=moving_average(points, values) if daily_bars else (),
-                line_label=f"{AVERAGE_DAYS}-day average" if daily_bars else "",
-            ),
-            pulse=_pulse(facts, filters, today),
-            calendar_title=f"{MEASURE_LABELS[choice.measure]} by day",
-            calendar=_calendar(request, choice, points),
-            hours=ChartViewService.hour_grid(hour_values, USD),
-            hours_note=_hours_note(grid),
-            hours_held_at=_hours_held_at(grid, now),
-            tokens=(
-                _tokens_view(
-                    request,
-                    choice,
-                    facts,
-                    period,
-                    previous,
-                    totals,
-                    previous_totals,
-                    today,
-                )
-                if choice.measure is TrendMeasure.TOKENS
-                else None
-            ),
-            read_at=facts.read_at,
-            stale=facts.stale,
-        )
+        ),
+        measure_options=measures,
+        group_options=groups,
+        stack_options=stacks,
+        chart_title=(
+            f"{MEASURE_LABELS[choice.measure]} per {GROUP_LABELS[choice.group]}"
+        ),
+        chart=ChartViewService.bar_chart(
+            bar_columns(points, values, choice.group, today),
+            series,
+            unit,
+            line=moving_average(points, values) if daily_bars else (),
+            line_label=f"{AVERAGE_DAYS}-day average" if daily_bars else "",
+        ),
+        pulse=_pulse(facts, filters, today),
+        calendar_title=f"{MEASURE_LABELS[choice.measure]} by day",
+        calendar=_calendar(request, choice, points),
+        hours=ChartViewService.hour_grid(hour_values, USD),
+        hours_note=_hours_note(grid),
+        hours_held_at=_hours_held_at(grid, now),
+        tokens=(
+            _tokens_view(
+                request,
+                choice,
+                facts,
+                period,
+                previous,
+                totals,
+                previous_totals,
+                today,
+            )
+            if choice.measure is TrendMeasure.TOKENS
+            else None
+        ),
+        read_at=facts.read_at,
+        stale=facts.stale,
+    )

@@ -1,6 +1,6 @@
 """The Insights page: the agents' context over time with their compactions, and the events'
 figures per hook, tool, model, agent type, permission decision, MCP transport, skill and slash
-command, over the last day, week or month."""
+command, over today, the last day, week or month."""
 
 from collections.abc import Callable
 from datetime import datetime
@@ -54,9 +54,13 @@ RANGE_LABELS: dict[InsightRange, str] = {
     InsightRange.MONTH: "30 days",
 }
 # Rows per table: the most of each first. A hook or tool an alert names is in its table too,
-# after them.
+# after them, and so is the last error an alert counts.
 SHOWN = 12
 COMPACTIONS_SHOWN = 25
+# A time's day: its weekday tells the two days a day-long range touches apart, and only a date
+# tells a longer one's.
+DAY_FORMAT = "%a"
+DATE_FORMAT = "%a %b %-d"
 # A permission decision in words: Claude Code's tool_decision `decision` and `source` values.
 DECISION_LABELS = {"accept": "allowed", "reject": "refused"}
 DECIDED_BY_LABELS = {
@@ -168,7 +172,7 @@ def _latency(m: ModelLatency) -> LatencyLine:
 
 
 def _context_note(found: Insights) -> str:
-    """What the chart draws, and how many agents it leaves out."""
+    """What the chart draws, and how many agents and compactions it leaves out."""
     agents = (
         "each agent, subagents dashed"
         if found.range in DAY_LONG
@@ -176,7 +180,12 @@ def _context_note(found: Insights) -> str:
     )
     if len(found.series) > LINES_SHOWN:
         agents += f", {LINES_SHOWN} of {len(found.series):,}, main agents first"
-    return f"{agents}; a dot is a compaction"
+    dots = "a dot is a compaction"
+    if found.compactions_in_all > len(found.compactions):
+        dots += (
+            f", the latest {len(found.compactions):,} of {found.compactions_in_all:,}"
+        )
+    return f"{agents}; {dots}"
 
 
 def _with_named[LineT](rows: list[LineT], named: list[LineT]) -> list[LineT]:
@@ -185,9 +194,24 @@ def _with_named[LineT](rows: list[LineT], named: list[LineT]) -> list[LineT]:
     return shown + [r for r in rows[SHOWN:] if r in named]
 
 
+def _errors_named(errors: list[ErrorLine], alerts: list[Alert]) -> list[ErrorLine]:
+    """The last error each alert about errors counts: the one its time is of."""
+    lasts = {a.last for a in alerts if a.section == thresholds.ERRORS_SECTION}
+    return [e for e in errors if e.last in lasts]
+
+
 def view(request: Request, found: Insights) -> InsightsView:
+    alerts = thresholds.findings(
+        found.hooks,
+        found.tools,
+        found.mcp,
+        found.errors,
+        span_days(found.range),
+        span=found.range,
+    )
     return InsightsView(
         span_label=span_label(found.range),
+        day_format=DAY_FORMAT if found.range in DAY_LONG else DATE_FORMAT,
         days_from=found.days_from,
         range_options=[
             LinkOption(
@@ -217,24 +241,17 @@ def view(request: Request, found: Insights) -> InsightsView:
         mcp=_relabel(found.mcp[:SHOWN], lambda t: TRANSPORT_LABELS.get(t, _words(t))),
         skills=found.skills[:SHOWN],
         commands=found.commands[:SHOWN],
-        errors=[error_shown(e) for e in found.errors[:SHOWN]],
+        errors=[
+            error_shown(e)
+            for e in _with_named(found.errors, _errors_named(found.errors, alerts))
+        ],
         hot_hooks={h.hook for h in found.hooks if thresholds.hook_hot(h)},
         hot_tools={
             t.tool for t in found.tools if thresholds.failure_hot(t.runs, t.failed)
         },
         mcp_hot=thresholds.mcp_hot(found.mcp),
         slow_run_s=settings.thresholds.hook_run_s,
-        alerts=alert_rows(
-            thresholds.findings(
-                found.hooks,
-                found.tools,
-                found.mcp,
-                found.errors,
-                span_days(found.range),
-                span=found.range,
-            ),
-            lambda section: f"#{section}",
-        ),
+        alerts=alert_rows(alerts, lambda section: f"#{section}"),
     )
 
 

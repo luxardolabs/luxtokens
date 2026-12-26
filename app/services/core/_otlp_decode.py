@@ -40,6 +40,7 @@ from opentelemetry.proto.metrics.v1.metrics_pb2 import (
 )
 
 from app.core.otlp_types import AttributeValue, OtlpDecodeError
+from app.crud.usage_crud import spelled_number
 from app.models.enum_model import OtlpEncoding
 from app.schemas.telemetry_schema import DecodedExport, EventRecord, MetricPointRecord
 
@@ -100,6 +101,14 @@ TAGS = frozenset(
         "source",
     }
 )
+
+
+# An event's times, in ms, and the longest that is one (11.6 days): past it a time is a sender's
+# mistake, and no figure counts it.
+TIMES = frozenset({"duration_ms", "total_duration_ms", "ttft_ms"})
+MAX_MS = 10**9
+# A time spelled as every read takes it.
+_PLAIN_MS = re.compile(r"[0-9]{1,10}(\.[0-9]{1,6})?", re.ASCII)
 
 
 class Span(NamedTuple):
@@ -336,6 +345,24 @@ def _cut_tag(value: AttributeValue) -> AttributeValue:
     return cut(value) if isinstance(value, str) else value
 
 
+def bound_times(attrs: dict[str, AttributeValue]) -> dict[str, AttributeValue]:
+    """An event's attributes as stored: each of TIMES to a millionth of a ms and in [0, MAX_MS],
+    one outside it left out, so a read of the event and the daily rollup, which takes a plain
+    decimal of six places at most, count the same time. One that is no number is kept as sent:
+    no read takes it."""
+    out = dict(attrs)
+    for key in TIMES & attrs.keys():
+        value = attrs[key]
+        ms = spelled_number(value) if isinstance(value, str) else value
+        if isinstance(ms, bool) or not isinstance(ms, int | float):
+            continue
+        if not 0 <= ms <= MAX_MS:
+            del out[key]
+        elif not (isinstance(value, str) and _PLAIN_MS.fullmatch(value)):
+            out[key] = round(ms, 6)
+    return out
+
+
 def _text_size(attrs: dict[str, AttributeValue]) -> int:
     return len(json.dumps(attrs, default=str))
 
@@ -558,7 +585,7 @@ def event(
         repository=_text(attrs, REPOSITORY),
         model=_text(attrs, MODEL),
         body=body,
-        attributes=cut_tags(attrs),
+        attributes=bound_times(cut_tags(attrs)),
         series_key=series_key(name, body, attrs),
     )
 

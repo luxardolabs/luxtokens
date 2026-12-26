@@ -25,6 +25,7 @@ from app.db.db_wait import wait_for_database
 from app.schemas.envelope_schema import ERROR_RESPONSES
 from app.services.core.database_core_service import DatabaseCoreService
 from app.services.core.first_day_core_service import first_day_core_service
+from app.services.core.insights_core_service import InsightsCoreService
 from app.services.core.usage_core_service import usage_core_service
 from app.utils.exception_handlers import install_error_handlers
 from app.web.routers import (
@@ -42,10 +43,14 @@ from app.web.routers import (
 from app.web.session_gate import SessionGateMiddleware, signed_in
 from app.web.templates import templates
 
+# The line that carries the one-time setup token is a WARNING: written at any LOG_LEVEL.
+LOG_LEVELS = {"app.services.core.admin_bootstrap_core_service": "WARNING"}
+
 configure_logging(
     service="luxtokens",
     version=settings.build_version,
     environment=settings.environment,
+    levels=LOG_LEVELS,
     redact=scrub,
 )
 
@@ -75,6 +80,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     finally:
         # The shared cache read first: it must not query, or reopen, a closed client.
         await usage_core_service.close()
+        await InsightsCoreService.stop_reads()
         await first_day_core_service.close()
         await influx.close()
         await dispose_engine()
@@ -156,6 +162,7 @@ def main() -> None:
         service="luxtokens",
         version=settings.build_version,
         environment=settings.environment,
+        levels=LOG_LEVELS,
         redact=scrub,
     )
     uvicorn.run(
