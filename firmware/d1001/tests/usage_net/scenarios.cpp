@@ -1,6 +1,7 @@
 // What a slow, stalled, trickling or reset connection does to the usage reads: every one ends, says so,
 // and lets the read behind it go on. The client's timeout and the worker's deadline are shortened.
 #define USE_ESP32
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -208,8 +209,14 @@ int main() {
   int unanswered = 0;
   for (int64_t t = ms(), n = 0; ms() - t < 8000; n++) {
     bool done = false;
-    usage_fetch("http://127.0.0.1:" + std::to_string(timed) + "/" + std::to_string(18 + n % 6), "k", 64, [](const UsageResult &) {});
-    usage_fetch("http://127.0.0.1:" + std::to_string(timed) + "/0", "k", 64, [&](const UsageResult &r) { done = true, unanswered += !r.ok(); });
+    // The read behind has the same deadline, which a busy machine can pass honestly. The first takes
+    // `first` ms or is cut at the deadline, so one unanswered sooner than that and a deadline more
+    // after both were asked for was cut before its own time.
+    const int64_t asked = ms(), first = 18 + n % 6, deadline = usage_worker().deadline_ms;
+    usage_fetch("http://127.0.0.1:" + std::to_string(timed) + "/" + std::to_string(first), "k", 64, [](const UsageResult &) {});
+    usage_fetch("http://127.0.0.1:" + std::to_string(timed) + "/0", "k", 64, [&, asked, first, deadline](const UsageResult &r) {
+      done = true, unanswered += !r.ok() && ms() - asked < std::min(first, deadline) + deadline;
+    });
     while (!done) usage_deliver(), std::this_thread::sleep_for(std::chrono::microseconds(100));
   }
   stop = true;

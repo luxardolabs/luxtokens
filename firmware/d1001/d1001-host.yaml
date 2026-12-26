@@ -108,6 +108,7 @@ esphome:
     - common/d1001/band_rows.h
     - common/d1001/columns.h
     - common/d1001/motion_queue.h
+    - common/d1001/page_frames.h
     - common/d1001/paint_timing.h
     - common/d1001/host_bench.h
     - common/d1001/host_redraws.h

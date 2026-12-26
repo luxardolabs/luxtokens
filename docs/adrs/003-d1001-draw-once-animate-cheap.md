@@ -46,7 +46,7 @@ The memory side (LUXTOKENS-123) matters too:
    A page is done when the device's "first frame" and "entry" log lines, or its telemetry `page_frames`, show it within budget on a dev display. The simulator's estimate ranks changes and never stands in for the device.
 
    - An entry left before its animations end (a swipe) is logged as such, over the time the page was shown: the next page's frames are never counted as its motion.
-   - A paint runs on the loop. TRENDS, TODAY and ACTIVE NOW log each paint's sections (`paint N ms on screen S: cards …, chart …`), so the part that holds the loop is named before it is changed.
+   - A paint runs on the loop, and every paint script times itself (`page_frames.h` `PaintHold`): `page_frames` carries each screen's `paint_ms` (its latest show's) and `paint_longest_ms` (the longest of any paint while it was up), and `gap_ms`, the longest time between two frames of its motion, which a frame's own drawing time does not show. TRENDS, TODAY and ACTIVE NOW log each paint's sections (`paint N ms on screen S: cards …, chart …`), so the part that holds the loop is named before it is changed.
    - A paint that fills several pages (TRENDS, WHEN and DAYS share one) draws only the page on screen while one of them is shown (`trends_paints`): each is painted again as it comes up.
 
 1. **The documented settings first.** Before any drawing change, the build takes the settings Espressif and LVGL document for the P4, each measured on the device:

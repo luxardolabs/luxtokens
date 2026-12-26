@@ -130,17 +130,19 @@ struct ShowTiming {
   uint32_t asked = 0;     // the read asked for
 };
 
-// The frames LVGL draws while a page's entry animations run (rotation_show opens the window at the
-// flush, for their span): how many, how long the longest took, and how long drawing took in all
-// (each frame from LVGL's refresh start to its refresh end, the flush included). rotation_tick logs
-// it once the window closes: "screen 19: entry 1100 ms, 9 frames (8 fps), longest 180 ms, drawing
-// 1020 ms". A window with no animations stays shut.
+// The frames LVGL draws while a page's entry animations run (page_settle opens the window at the
+// flush, for their span): how many, how long the longest took, how long drawing took in all (each
+// frame from LVGL's refresh start to its refresh end, the flush included), and the longest time
+// from one frame drawn to the next. entry_log logs it once the window closes: "screen 19: entry
+// 1100 ms, 9 frames (8 fps), longest 180 ms, drawing 1020 ms, longest gap 190 ms". A window with no
+// animations stays shut.
 struct FrameWindow {
   bool open = false;
   int screen = 0;
   uint32_t from = 0, span = 0;
   uint32_t frames = 0, longest = 0, busy = 0;
-  uint32_t frame_at = 0;
+  uint32_t gap = 0;  // drawing and waiting both: what the eye sees as a pause
+  uint32_t frame_at = 0, drawn_at = 0;
   bool in_frame = false;
   // What the frames redraw: the pixels of the areas LVGL marked, summed over the window, and the
   // frame that redrew the most, with the box around its areas.
@@ -157,7 +159,7 @@ struct FrameWindow {
     screen = on_screen;
     from = now;
     span = span_ms;
-    frames = longest = busy = 0;
+    frames = longest = busy = gap = 0;
     in_frame = false;
     redrawn_px = 0;
     most_px = 0;
@@ -181,6 +183,8 @@ struct FrameWindow {
     if (!open || !in_frame) return;
     in_frame = false;
     uint32_t took = now - frame_at;
+    if (frames > 0 && now - drawn_at > gap) gap = now - drawn_at;
+    drawn_at = now;
     frames++;
     busy += took;
     if (took > longest) longest = took;

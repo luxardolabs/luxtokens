@@ -269,9 +269,10 @@ class DeviceTelemetry(Base):
     current_page: Mapped[str | None] = mapped_column(Text)
     # [{"code": ..., "detail": ..., "at": ISO-8601 or null}] as the device sent them, at most 20.
     errors: Mapped[list[dict[str, str | None]]] = mapped_column(JSONB)
-    # Each screen's frame timings since boot ([{"screen", "page", "first_ms", "entry_ms",
-    # "frames", "longest_ms", "drawing_ms", "flip_ms", "flip_frames", "flip_longest_ms",
-    # "flip_drawing_ms"}], docs/API.md); SQL NULL when the report had none.
+    # Each screen's frame timings since boot ([{"screen", "page", "first_ms", "paint_ms",
+    # "paint_longest_ms", "entry_ms", "frames", "longest_ms", "drawing_ms", "gap_ms", "flip_ms",
+    # "flip_frames", "flip_longest_ms", "flip_drawing_ms"}], docs/API.md); SQL NULL when the
+    # report had none.
     page_frames: Mapped[list[dict[str, int | str | None]] | None] = mapped_column(
         JSONB(none_as_null=True)
     )

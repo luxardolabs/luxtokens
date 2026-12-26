@@ -50,6 +50,10 @@ def frames(screen: int, page: object = "trends", **extra: Any) -> dict[str, Any]
         "frames": 65,
         "longest_ms": 171,
         "drawing_ms": 2553,
+        # From a display that sends no paint times (tests/test_device_paint_frames.py).
+        "gap_ms": None,
+        "paint_ms": None,
+        "paint_longest_ms": None,
         # No flip has run (the flip clock's timings, tests/test_device_flip_frames.py).
         "flip_ms": None,
         "flip_frames": None,

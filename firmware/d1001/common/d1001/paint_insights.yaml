@@ -7,6 +7,8 @@ mode: restart
 then:
   - lambda: |-
       using namespace luxtokens_ui;
+      // The loop's time this paint takes, for telemetry (page_frames.h).
+      PaintHold hold(id(active_screen), millis);
       const InsightsRead &in = insights_read();
       // Where this paint's time goes, logged at its end (paint_timing.h).
       PaintTiming pt(millis());

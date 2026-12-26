@@ -201,12 +201,17 @@ class PageFrames(BaseModel):
     page: DevicePage | None = None
     # The first full draw, timed before the page's animations start.
     first_ms: FrameCount
-    # The entry window: its length, frames drawn, longest frame, and time spent drawing. The
-    # display sends them once the window has closed; a page with no entry motion never opens one.
+    # What painting it holds the display's loop for, touch and drawing waiting: the paint of its
+    # latest show, and the longest of any paint while it was up.
+    paint_ms: FrameCount | None = None
+    paint_longest_ms: FrameCount | None = None
+    # The entry window: its length, frames drawn, longest frame, time spent drawing, and longest
+    # time from one frame drawn to the next (0 with fewer than two). The display sends them once the window has closed; a page with no entry motion never opens one.
     entry_ms: FrameCount | None = None
     frames: FrameCount | None = None
     longest_ms: FrameCount | None = None
     drawing_ms: FrameCount | None = None
+    gap_ms: FrameCount | None = None
     # The latest flip of the flip clock (the clock page with clock_flip on): its window, frames
     # drawn, longest frame, and time spent drawing. Sent once a flip has run.
     flip_ms: FrameCount | None = None

@@ -137,6 +137,9 @@ int main() {
   expect(did, "painted, coming up, drawn whole, motion starts", "a split read ahead: no read, one paint");
   expect(std::to_string(frame_window().screen) + " " + std::to_string(frame_window().from == clock_ms), "17 1",
          "its sweep's whole time is from its start, and its frames are counted");
+  const PageFrame &sent = page_frames().pages.at(0);
+  expect(std::to_string(sent.first_ms) + " " + std::to_string(sent.paint_ms) + " " + std::to_string(sent.paint_longest_ms),
+         "170 60 60", "its first frame and its paint are kept for telemetry");
 
   expect(std::to_string(deliveries()), "0", "an answer waits while the sweep runs");
   clock_ms += 599;

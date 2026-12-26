@@ -1739,6 +1739,19 @@
             ],
             "title": "Frames"
           },
+          "gap_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Ms"
+          },
           "longest_ms": {
             "anyOf": [
               {
@@ -1761,6 +1774,32 @@
                 "type": "null"
               }
             ]
+          },
+          "paint_longest_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paint Longest Ms"
+          },
+          "paint_ms": {
+            "anyOf": [
+              {
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paint Ms"
           },
           "screen": {
             "maximum": 255.0,

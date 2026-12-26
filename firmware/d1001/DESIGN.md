@@ -233,9 +233,10 @@ shown with figures under twice its cadence old shows them at once, reads nothing
 reads again no sooner than 5 s after. One with older figures, or none, is read first, for up to 1.5 s,
 and its animations start with the answer. An answer that comes while animations run is painted after
 them. And each page logs the frames they draw (`screen N: entry X ms, F frames (fps),
-longest L ms, drawing B ms`). The display keeps each screen's latest first frame and entry window (`page_frames.h`) and
+longest L ms, drawing B ms, longest gap G ms`: the gap is from one frame drawn to the next). The display keeps each screen's latest first frame and entry window, its
+latest show's paint and the longest any paint held the loop while it was up (`page_frames.h`), and
 sends them in its telemetry as `page_frames`: the only timings that are the device's. `make
-host-bench` logs the same lines for every usage page in the simulator, then times full redraws of
+host-bench` logs the same lines, without the gap, for every usage page in the simulator, then times full redraws of
 the still page with the glow and without (`host_bench.h`). The build machine draws some 20 to 25
 times faster than the P4, so its times are not the device's: `make bench-calibrate FW=<build>
 DEVICE_FRAMES=<json>` (what `make device-frames` prints, at the repository's root) runs the bench on a released build's commit and divides that release's

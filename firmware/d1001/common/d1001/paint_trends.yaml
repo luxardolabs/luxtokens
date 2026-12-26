@@ -10,6 +10,8 @@ mode: restart
 then:
   - lambda: |-
       using namespace luxtokens_ui;
+      // The loop's time this paint takes, for telemetry (page_frames.h).
+      PaintHold hold(id(active_screen), millis);
       // Each page's section animates only when that page is the one coming up (motion_queue.h).
       EntryScope entry;
       // Where this paint's time goes, logged at its end (paint_timing.h).

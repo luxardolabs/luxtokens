@@ -42,6 +42,31 @@ static void frame_window_cases() {
   expect(!w.due(1999) && w.due(2000), "due at the end of the span");
   expect(w.fps() == 2, "2 frames over 1 s is 2 fps");
 
+  // The longest time from one frame drawn to the next, the wait and the drawing both in it.
+  expect(w.gap == 80, "1180 to 1260 is the longest gap");
+  w.start(19, 5000, 1000);
+  expect(w.gap == 0, "a new window has no gap");
+  w.frame_start(5300);
+  w.frame_end(5310);
+  expect(w.gap == 0, "one frame has no gap: the wait before it is not between two frames");
+  w.frame_start(5320);
+  w.frame_end(5330);
+  w.frame_start(5450);
+  w.frame_end(5460);
+  w.frame_start(5470);
+  w.frame_end(5480);
+  expect(w.gap == 130, "the longest kept, 5330 to 5460");
+  w.left(5500);
+  w.frame_start(5900);
+  w.frame_end(5910);
+  expect(w.gap == 130, "the next page's first frame is no gap of this one's");
+  w.start(12, 0xFFFFFF00u, 1000);
+  w.frame_start(0xFFFFFFE0u);
+  w.frame_end(0xFFFFFFF0u);
+  w.frame_start(0x10u);
+  w.frame_end(0x20u);
+  expect(w.gap == 48, "a gap across the wrap");
+
   w.start(12, 0xFFFFFF00u, 1000);  // across millis() wrapping
   expect(!w.due(0x100u) && w.due(0x2F0u), "due across the wrap");
 

@@ -51,7 +51,7 @@ throughout, in one change, if you rename them at all.
 | `rotation.h`, `read_ahead.h`, `rotation_start.yaml`, `rotation_show.yaml`, `page_settle.yaml`, `rotation_tick.yaml`, `rotation_read.yaml`, `source_fetch.yaml` | The playlist: the pages `/config` names, in order, each for its show time; swipes; the pause. `source_fetch.yaml` maps each read to its fetch script: give it your pages. |
 | `chrome.h`, `refresh_chrome.yaml` | The page dots, the countdown line, the pause button, the WiFi and battery glyphs, the clock, the error pill. |
 | `motion.h`, `motion_queue.h`, `entry_log.yaml` | A page's entry animations, held until the page is ready, and their frames logged. |
-| `page_frames.h`, `paint_timing.h` | Each page's first frame and entry window, sent in telemetry as `page_frames`, and each paint's sections in the log. These are the numbers ADR-003 is judged by. |
+| `page_frames.h`, `paint_timing.h` | Each page's first frame, entry window and time painting, sent in telemetry as `page_frames`, and each paint's sections in the log. These are the numbers ADR-003 is judged by. |
 | `picture.h`, `area_render.h`, `area_levels.h`, `area_chart.h`, `context_render.h`, `context_chart.h`, `donut_render.h`, `donut_chart.h`, `lv_charts.h` | Charts drawn once into a picture; the stacked area chart; the line chart of several agents over one hour; the donut of a whole's parts; LVGL's chart widget for bars and lines. |
 | `table_widgets.h`, `columns.h`, `band_rows.h` | Tables made once and refilled, columns sized from what they hold, rows that stretch to fill. |
 | `usage_worker.h`, `usage_client.h` | The requests to the server off the loop, over one connection held open. Rename to suit; the mechanism is the point. |

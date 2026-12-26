@@ -22,10 +22,10 @@ then:
       FrameWindow &fw = frame_window();
       if (!fw.due(millis())) return;
       fw.open = false;
-      ESP_LOGD("rotation", "screen %d: entry %u ms%s, %u frames (%u fps), longest %u ms, drawing %u ms", fw.screen,
+      ESP_LOGD("rotation", "screen %d: entry %u ms%s, %u frames (%u fps), longest %u ms, drawing %u ms, longest gap %u ms", fw.screen,
                (unsigned)fw.span, fw.cut ? " (left before its animations ended)" : "", (unsigned)fw.frames,
-               (unsigned)fw.fps(), (unsigned)fw.longest, (unsigned)fw.busy);
-      page_frames().entry(fw.screen, fw.span, fw.frames, fw.longest, fw.busy);
+               (unsigned)fw.fps(), (unsigned)fw.longest, (unsigned)fw.busy, (unsigned)fw.gap);
+      page_frames().entry(fw.screen, fw.span, fw.frames, fw.longest, fw.busy, fw.gap);
       ESP_LOGD("rotation", "screen %d: a frame redraws %u px on average, the most %u px within %dx%d at %d,%d, %u ms in",
                fw.screen, (unsigned)fw.px_per_frame(), (unsigned)fw.most_px, (int)fw.most_w, (int)fw.most_h,
                (int)fw.most_x, (int)fw.most_y, (unsigned)fw.most_at);

@@ -33,6 +33,7 @@ then:
       t.first_ms = millis() - drawn_at;
       luxtokens_ui::page_frames().first(id(active_screen),
                                         luxtokens_ui::current_page(luxtokens_ui::rotation(), id(active_screen)), t.first_ms);
+      luxtokens_ui::page_frames().paint(id(active_screen), t.paint_ms);
       t.asked = millis();
   # The page's read, on the usage task (usage_worker.h): the loop draws and takes touch while it is
   # in flight. Its answer is painted as it arrives, the animations still held at their start, and

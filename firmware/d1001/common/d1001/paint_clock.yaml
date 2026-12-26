@@ -14,6 +14,8 @@ then:
   - lambda: |-
       using namespace luxtokens_ui;
       if (id(active_screen) != 25) return;
+      // The loop's time this paint takes, for telemetry (page_frames.h).
+      PaintHold hold(id(active_screen), millis);
       Rotation &r = rotation();
       bool night = r.night_clock;
       bool red = night && r.clock_red;

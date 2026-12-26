@@ -8,6 +8,8 @@ mode: restart
 then:
   - lambda: |-
       using namespace luxtokens_ui;
+      // The loop's time this paint takes, for telemetry (page_frames.h).
+      PaintHold hold(id(active_screen), millis);
       uint32_t painted_at = millis();
       const HostsRead &read = hosts_read();
       const std::string &pal = id(palette_json);
