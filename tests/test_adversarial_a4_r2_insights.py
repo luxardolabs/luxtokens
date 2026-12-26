@@ -339,14 +339,11 @@ async def test_every_kind_of_row_is_the_events_own(
     for name, (item_key, ms_key) in KINDS.items():
         inside = [(t, a) for t, k, a in rows if k == name and start <= t < NOON]
         for item in ("A", "B", "(none)"):
-            own = [
-                (t, a) for t, a in inside if (a.get(item_key) or "(none)") == item
-            ]
+            own = [(t, a) for t, a in inside if (a.get(item_key) or "(none)") == item]
             times = [
                 (t, ms)
                 for t, a in own
-                if ms_key is not None
-                and (ms := _num(a.get(ms_key), 10**9)) is not None
+                if ms_key is not None and (ms := _num(a.get(ms_key), 10**9)) is not None
             ]
             p50 = _share([m for _, m in times], "0.5")
             p90 = _share([m for _, m in times], "0.9")
@@ -363,7 +360,9 @@ async def test_every_kind_of_row_is_the_events_own(
                     days: dict[datetime, list[bool]] = {}
                     for t, m in times:
                         days.setdefault(day_start(today(t)), []).append(m > 3_000)
-                    slow_days = [d for d, over in days.items() if 10 * sum(over) > len(over)]
+                    slow_days = [
+                        d for d, over in days.items() if 10 * sum(over) > len(over)
+                    ]
                     assert (h.slow_runs, h.last_slow) == (
                         len(slow),
                         max(slow, default=None),
@@ -375,7 +374,9 @@ async def test_every_kind_of_row_is_the_events_own(
                         (h.blocked, "num_blocking"),
                     ):
                         counts = [_num(a.get(key), 10**15) for _, a in own]
-                        want = int(sum((c for c in counts if c is not None), Decimal(0)))
+                        want = int(
+                            sum((c for c in counts if c is not None), Decimal(0))
+                        )
                         assert abs(got - want) <= 1, (where, key, got, want)
                     assert _close(sum(r.total_ms for r in h.repos), total), where
                 case "tool_result":

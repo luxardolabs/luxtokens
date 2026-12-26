@@ -231,7 +231,9 @@ async def test_one_strangers_request_never_stops_the_server(
         server.terminate()
         await server.wait()
     assert alive.status_code == 200
-    assert b" 200 " in status and took < 1.0, f"{status!r}, the probe waited {took:.2f} s"
+    assert b" 200 " in status and took < 1.0, (
+        f"{status!r}, the probe waited {took:.2f} s"
+    )
 
 
 @pytest.mark.parametrize(
