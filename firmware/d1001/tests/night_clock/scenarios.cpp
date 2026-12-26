@@ -70,15 +70,20 @@ struct Source {
   int runs = 0;
   std::string asked;
   void execute(const std::string &source) { runs++, asked += source + " "; }
-  void execute(int) { runs++, asked += breakdown_read().by + " "; }
 };
-static Source source_fetch, breakdown_go;
+static Source source_fetch;
 namespace luxtokens_net {
 static bool usage_idle() { return true; }
 }  // namespace luxtokens_net
 static lv_obj_t *settings_modal = nullptr, *wifi_modal = nullptr, *error_modal = nullptr;
 static bool device_disabled = false;
 static int active_screen = 12;
+static int over_clock = 0;  // pages and splits shown while the night clock is up
+struct Go {
+  std::string asked;
+  void execute(int) { over_clock += rotation().night_clock, asked += breakdown_read().by + " "; }
+};
+static Go breakdown_go;
 static long long day_start = 1796774400;  // 2026-12-09T00:00:00Z
 static int start_hour = 23;
 struct Now {
@@ -104,6 +109,7 @@ static Backlight backlight;
 struct Show {
   void execute(int slot) {
     Rotation &r = rotation();
+    over_clock += r.night_clock;
     r.index = (size_t)slot % r.slots.size();
     r.shown_at = r.read_at = millis();
     active_screen = r.slots[r.index].screen;
@@ -200,6 +206,20 @@ int main() {
   expect(std::to_string(slider_sets_night()), "1", "the slider is the night's again");
   run(3600);
   expect(look(), "screen 25 at 20%", "... and it stays");
+
+  // The night starts in the very second a page would turn, or TODAY BY step: the clock comes up and
+  // neither is shown over it, whichever second of its half minute the page stands at.
+  over_clock = 0;
+  for (int offset = 0; offset < 30; offset++) {
+    begin("breakdown,hosts", 21, NightMode::Clock, 20);
+    breakdown_step_start(millis());
+    run(offset);
+    for (int s = 0; s < 3700 && !rotation().night_clock; s++) run(1);
+    expect(std::to_string(active_screen), "25", "the night starts: the clock at once");
+    run(1);
+    expect(look(), "screen 25 at 20%", "... and alone, its next second");
+  }
+  expect(std::to_string(over_clock), "0", "no page and no split is shown over the clock as the night starts");
 
   // Each touch puts the clock's return off.
   tap();

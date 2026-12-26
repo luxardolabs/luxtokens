@@ -56,10 +56,12 @@ static void usage_deliver() { delivered++; }
 
 #define id(x) x
 static int active_screen = 17;
-struct Script {
-  void execute() {}
+struct Log {
+  void execute() {
+#include "entry_log.inc"
+  }
 };
-static Script entry_log;
+static Log entry_log;
 static int donut = 0;
 static void sweep(void *, int32_t) {}
 static void paint() {
@@ -146,6 +148,20 @@ int main() {
   expect(std::to_string(deliveries()), "0", "... to its last frame");
   clock_ms += 1;
   expect(std::to_string(deliveries()), "1", "... and is delivered after it");
+  // Its window logged and kept for telemetry, each figure in its own place.
+  frame_window().start(17, clock_ms, 600);
+  for (int wait : {10, 50}) {
+    clock_ms += wait;
+    frame_window().frame_start(clock_ms);
+    clock_ms += 7;
+    frame_window().frame_end(clock_ms);
+  }
+  clock_ms += 600;
+  entry_log.execute();
+  expect(page_frames().json(),
+         "[{\"screen\":17,\"page\":null,\"first_ms\":170,\"paint_ms\":60,\"paint_longest_ms\":60,\"entry_ms\":600,"
+         "\"frames\":2,\"longest_ms\":7,\"drawing_ms\":14,\"gap_ms\":57}]",
+         "the sweep's window is kept for telemetry");
   go(5000);
   frame_window().left(clock_ms);
   expect(std::to_string(deliveries()), "1", "a page left mid-sweep holds nothing");

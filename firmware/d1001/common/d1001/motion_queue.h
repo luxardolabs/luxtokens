@@ -183,7 +183,10 @@ struct FrameWindow {
     if (!open || !in_frame) return;
     in_frame = false;
     uint32_t took = now - frame_at;
-    if (frames > 0 && now - drawn_at > gap) gap = now - drawn_at;
+    // A gap ends with the window at the latest: an answer held for the motion is painted right after
+    // it, before entry_log shuts the window, and that wait is none of the motion's.
+    const uint32_t end = due(now) ? from + span : now;
+    if (frames > 0 && (int32_t)(end - drawn_at) > (int32_t)gap) gap = end - drawn_at;
     drawn_at = now;
     frames++;
     busy += took;

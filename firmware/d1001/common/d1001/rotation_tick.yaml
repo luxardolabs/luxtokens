@@ -115,6 +115,8 @@ then:
         id(rotation_show).execute((int)night_leave_slot(r));
       }
       was_night_clock = r.night_clock;
+      // The night may have started in this tick: no page turns, and no split steps, over its clock.
+      usage = usage && !r.night_clock;
       if (id(active_screen) == 25) id(paint_clock).execute();
 
       const Step turn = usage ? rotation_step(r, now_ms, detail) : Step::Stay;

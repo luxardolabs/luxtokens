@@ -66,6 +66,25 @@ static void frame_window_cases() {
   w.frame_start(0x10u);
   w.frame_end(0x20u);
   expect(w.gap == 48, "a gap across the wrap");
+  // An answer held until the motion ends is painted then, before the window is logged: that wait is
+  // no gap of the motion's, and a stall over the window's end counts up to it.
+  w.start(19, 1000, 600);
+  w.frame_start(1560);
+  w.frame_end(1570);
+  w.frame_start(1580);
+  w.frame_end(1590);
+  w.frame_start(1790);
+  w.frame_end(1800);
+  expect(w.gap == 20, "the wait after the window's end is no gap in its motion");
+  w.frame_start(1890);
+  w.frame_end(1900);
+  expect(w.gap == 20, "... nor is any after it");
+  w.start(19, 1000, 600);
+  w.frame_start(1100);
+  w.frame_end(1110);
+  w.frame_start(1790);
+  w.frame_end(1800);
+  expect(w.gap == 490, "a stall over the window's end counts up to its end");
 
   w.start(12, 0xFFFFFF00u, 1000);  // across millis() wrapping
   expect(!w.due(0x100u) && w.due(0x2F0u), "due across the wrap");
