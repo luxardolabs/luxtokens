@@ -115,16 +115,17 @@ def _compared(
     return period_cards(period_totals(facts, period, filters), previous)
 
 
+# An answer, and the month's spend so far that its run rate is worked out from.
+type Worked = tuple[UsageTrends, float | None]
+
 # Answers computed from one state of the history (HistoryFacts.version), kept until the history
 # reads the store again (today's figures at most once a LIVE_TTL): a repeat read of the same
 # choice is the same answer, with only its read time, its stale mark and its run rate, which run
 # on the clock, brought up to date.
-_HELD: dict[tuple[object, ...], tuple[UsageTrends, float | None]] = {}
+_HELD: dict[tuple[object, ...], Worked] = {}
 HELD_ANSWERS = 64
 # The answers being computed, each shared by every display that asks for it meanwhile.
-_WORKED: SharedRead[tuple[object, ...], tuple[UsageTrends, float | None]] = SharedRead(
-    0
-)
+_WORKED: SharedRead[tuple[object, ...], Worked] = SharedRead(0)
 
 
 class UsageTrendsCoreService:
@@ -168,18 +169,23 @@ class UsageTrendsCoreService:
         held = _HELD.get(key) if facts.version else None
         if held is None:
 
-            def work() -> tuple[UsageTrends, float | None]:
+            def add_up() -> Worked:
                 return (
                     _answer(choice, today, period, before, filters, facts, grid),
                     history.totals(facts, month, filters).usd,
                 )
 
-            # Off the event loop: half a year of days takes seconds to add up.
-            held = await _WORKED.get(key, lambda: asyncio.to_thread(work))
-            if facts.version:
-                while len(_HELD) >= HELD_ANSWERS:
-                    del _HELD[next(iter(_HELD))]
-                _HELD[key] = held
+            async def work() -> Worked:
+                # Off the event loop: half a year of days takes seconds to add up.
+                worked = await asyncio.to_thread(add_up)
+                # Held before the shared work is done, so no caller finds neither.
+                if facts.version:
+                    while len(_HELD) >= HELD_ANSWERS:
+                        del _HELD[next(iter(_HELD))]
+                    _HELD[key] = worked
+                return worked
+
+            held = await _WORKED.get(key, work)
         answer, month_usd = held
         old_hours = grid is not None and history.hours_overdue(grid, now)
         return answer.model_copy(

@@ -953,29 +953,32 @@ class HistoryCoreService:
             last,
             tuple((d, tuple(sorted(v))) for d, v in sorted(filters.items()) if v),
         )
+        # Ranges of one reach share a grid, and each says itself whether it is longer than that.
+        cut = {"clipped": first > max(period.first, first_day())}
         held = self._hourly.get(key)
         if held is not None and not hours_overdue(held, now):
-            return held
+            return held.model_copy(update=cut)
         if first > last:
             return HourGrid(period=reach, cells=[], read_at=now, clipped=False)
+
+        async def work() -> HourGrid:
+            grid = await self._read_hours(reach, filters, now)
+            # Held before the shared read is done, so no caller finds neither.
+            self._hourly.pop(key, None)
+            self._hourly[key] = grid
+            while len(self._hourly) > HOURLY_HELD:
+                self._hourly.pop(next(iter(self._hourly)))
+            return grid
+
         try:
             if not read:
                 raise HistoryUnavailableError("the usage database could not be read")
-            grid = await self._hourly_reads.get(
-                key, lambda: self._read_hours(reach, filters, now)
-            )
+            grid = await self._hourly_reads.get(key, work)
         except HistoryUnavailableError:
-            if held is not None:
-                return held
-            raise
-        grid = grid.model_copy(
-            update={"clipped": reach.first > max(period.first, first_day())}
-        )
-        self._hourly.pop(key, None)
-        self._hourly[key] = grid
-        while len(self._hourly) > HOURLY_HELD:
-            self._hourly.pop(next(iter(self._hourly)))
-        return grid
+            if held is None:
+                raise
+            grid = held
+        return grid.model_copy(update=cut)
 
     async def _read_hours(
         self, reach: Period, filters: Filters, now: datetime

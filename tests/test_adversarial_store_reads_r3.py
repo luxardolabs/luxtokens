@@ -181,4 +181,4 @@ async def test_control_hour_grid_within_ttl_is_served_while_the_store_is_down(
     period = Period(first=date(2026, 11, 27), last=date(2026, 12, 3))
     first = await svc.hourly(period, {}, NOW)
     again = await svc.hourly(period, {}, NOW + timedelta(minutes=1))
-    assert again is first
+    assert again == first and calls["n"] == 1
