@@ -32,6 +32,8 @@ Then start the app with `docker compose --profile prod up -d`. Spend keeps your 
 
 Claude Code sends again what the server did not accept during the restart, and a point sent twice is stored once.
 
+The machines that send usage need nothing after an upgrade. Running the [setup script](claude-code.md#with-the-script) on them again is optional: it brings their settings up to what the release's script writes, such as turning off a command that could replace the token.
+
 Desk displays with automatic updates on take the release's firmware by themselves within minutes. See [Admin](../ADMIN.md#firmware-page).
 
 The version you are running is at the foot of the gear menu, with the full notes under **Releases**.

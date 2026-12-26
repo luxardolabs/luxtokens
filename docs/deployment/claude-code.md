@@ -64,6 +64,8 @@ OTEL_RESOURCE_INCLUDE_HOST=1
 | `OTEL_METRICS_INCLUDE_REPOSITORY`                         | spend has no repository and shows as `(none)`             |
 | `OTEL_RESOURCE_INCLUDE_HOST`                              | usage has no host and shows as `(none)`                   |
 
+Optional: `otelHeadersHelper`, in any settings file on the machine, names a command whose headers replace the token. To be sure none runs, set `"otelHeadersHelper": ""` at the top level of the [managed settings file](#where-the-settings-live), beside `env` and not in it.
+
 ## What is sent
 
 Token counts, cost, sessions, lines changed, commits, and one event per API request, tool run, hook run, subagent, compaction and error. Each carries the host, repository, model and your account's email and id.
