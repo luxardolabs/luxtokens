@@ -527,6 +527,7 @@ inline bool parse_trends(JsonObject env, TrendsRead &out) {
   out.line_label = text(root["line_label"]);
   if (out.line_label.empty() && !out.avg7.empty()) out.line_label = "7-day average";
 
+  out.hours_note = text(root["hour_week_note"]);
   JsonArray week = root["hour_week"]["values"].as<JsonArray>();
   if (week.size() == 7) {
     out.hours_known = true;

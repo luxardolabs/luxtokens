@@ -30,7 +30,7 @@ substitutions:
   host_detail: ""
   # The claim code CLAIM shows (-s host_claim_code WHJU87): six characters of the server's alphabet.
   host_claim_code: "A2B4C6"
-  # The hostile answers to show in place of the everyday fixture (host_fixtures.h): huge or empty.
+  # The hostile answers to show in place of the everyday fixture (host_fixtures.h): huge, empty or, for WHEN, nohours.
   host_fixture: ""
   # TRENDS' buttons as taps leave them: "range,measure,group,stack" (-s host_trends 7d,tokens,week,repo);
   # empty for the page's defaults (30d, usd, day, parts).
@@ -420,7 +420,7 @@ esphome:
             // MONTH: thirty days to Dec 4 (the stand-in fetch_month below), read at 17:45:21Z.
             id(fetch_month).execute();
 
-            // -s host_fixture huge|empty: the hostile answers in place of the fixture above.
+            // -s host_fixture huge|empty|nohours: the hostile answers in place of the fixture above.
             const std::string fixture = "${host_fixture}";
             if (fixture == "huge") {
               id(display_name) = "The very long name an admin gave the display on the kitchen counter";

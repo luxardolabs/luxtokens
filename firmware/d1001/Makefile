@@ -228,8 +228,8 @@ host-palette:
 	python3 $(HOST_SRC)/tooling/palette.py $(HOST_SRC)/../../app/static/css/themes.css $(HOST_THEME) $(HOST_SCHEME) \
 		$(HOST_SRC)/common/d1001/host_palette.h
 
-# HOST_FIXTURE=huge or empty shows the hostile answers (common/d1001/host_fixtures.h) in place of
-# the sample answers (sample/).
+# HOST_FIXTURE=huge, empty or nohours (WHEN with no hours sent) shows the hostile answers
+# (common/d1001/host_fixtures.h) in place of the sample answers (sample/).
 HOST_FIXTURE ?=
 host-compile: host-pull host-palette
 	$(COMPOSE) run --rm esphome-host $(if $(HOST_FIXTURE),-s host_fixture $(HOST_FIXTURE)) $(HOST_STILL) $(HOST_ARGS) \

@@ -16,6 +16,7 @@ cut range common/base-d1001.yaml 'int tz_off = root["timezone_offset_minutes"] |
 echo '}' >> "$out/zone.inc"
 cut range $d/rotation_tick.yaml 'NIGHT_READ_MS)' 'id(fetch_overview).execute();' > "$out/night.inc"
 echo '}' >> "$out/night.inc"
-cut range $d/paint_trends.yaml 'auto insights = when_insights(' 'auto insights = when_insights(' > "$out/when.inc"
+cut range $d/paint_trends.yaml 'auto insights = ' 'auto insights = ' > "$out/when.inc"
+cut range $d/paint_trends.yaml 'std::string hours_none = ' 'std::string hours_none = ' > "$out/when_none.inc"
 g++ -std=c++17 -w -I"$out" -I. -isystem "$1" -o "$out/t" tests/screen_rules/scenarios.cpp
 "$out/t"

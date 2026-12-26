@@ -107,6 +107,7 @@ struct TrendsRead {
   std::string line_label;
   double hour_week[7][24] = {};  // spend by weekday (Monday first) and local hour
   bool hours_known = false;
+  std::string hours_note;  // why the answer has no hours, as the server says it
   std::vector<TrendDay> calendar;
   std::string read_at;
   bool stale = false, loading = false, read_once = false;
@@ -661,7 +662,7 @@ inline std::vector<WhenInsight> when_insights(const double (&week)[7][24], bool 
   }
   std::string hours = hour_label(WORK_FROM) + "–" + hour_label(WORK_TO);
   if (!(total > 0)) {
-    return {{"PEAK HOUR", UNKNOWN, known ? "no spend in the range" : "the hours could not be read"},
+    return {{"PEAK HOUR", UNKNOWN, known ? "no spend in the range" : "no hours to show"},
             {"BUSIEST DAY", UNKNOWN, ""},
             {"BUSIEST TIME", UNKNOWN, ""},
             {"WORKING HOURS", UNKNOWN, "Mon–Fri " + hours}};
@@ -677,6 +678,25 @@ inline std::vector<WhenInsight> when_insights(const double (&week)[7][24], bool 
           {"BUSIEST DAY", WEEKDAY_NAMES[day], whole_pct(by_day[day], total) + " of the spend"},
           {"BUSIEST TIME", hour_label(hour), whole_pct(by_hour[hour], total) + " of the spend"},
           {"WORKING HOURS", whole_pct(work, total), "of the spend, Mon–Fri " + hours}};
+}
+
+// WHEN's cards for what was read; before the first read they claim nothing.
+inline std::vector<WhenInsight> when_cards(const TrendsRead &t) {
+  auto cards = when_insights(t.hour_week, t.hours_known);
+  if (!t.read_once) cards[0].note.clear();
+  return cards;
+}
+
+// What WHEN says in its grid's place when the grid draws no hour (`empty`): the server's reason when
+// it sent no hours, and "nothing" only of hours it knows. Empty when there is nothing to say.
+inline std::string when_none(const TrendsRead &t, bool empty) {
+  if (!empty || !t.read_once) return "";
+  bool known = t.hours_known;
+  for (auto &day : t.hour_week) {
+    for (double v : day) known = known && std::isfinite(v);
+  }
+  if (known) return "Nothing in this range.";
+  return t.hours_note.empty() ? "The hours could not be read." : t.hours_note;
 }
 
 }  // namespace luxtokens_ui

@@ -25,9 +25,9 @@ int main() {
   // WHEN: hours the server could not read are not "no spend".
   double week[7][24] = {};
   expect(when_insights(week)[0].note, "no spend in the range", "every hour zero");
-  expect(when_insights(week, false)[0].note, "the hours could not be read", "no hours in the answer");
+  expect(when_insights(week, false)[0].note, "no hours to show", "no hours in the answer");
   week[2][5] = NAN;
-  expect(when_insights(week)[0].note, "the hours could not be read", "an hour unknown and none spent");
+  expect(when_insights(week)[0].note, "no hours to show", "an hour unknown and none spent");
   week[1][9] = 4;
   expect(when_insights(week)[0].value, "Tue 9a", "an hour unknown beside one spent");
 

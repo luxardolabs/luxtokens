@@ -282,6 +282,12 @@ static void trends() {
   expect(r.hours_known && near(r.hour_week[6][0], 7), "trends: the hour map");
   expect(!r.calendar[0].has_data && !r.calendar[1].has_data, "trends: calendar days without data");
 
+  TrendsRead unsent;
+  expect(with(R"({"data": {"hour_week": null, "hour_week_note": "The hours cannot show this filter."}})",
+              [&](JsonObject env) { return parse_trends(env, unsent); }) &&
+             !unsent.hours_known && unsent.hours_note == "The hours cannot show this filter." && r.hours_note.empty(),
+         "trends: no hour map, and why");
+
   TrendsRead c;
   expect(with(R"({"data": {"measure": "tokens", "bars": [{"total": 2e9}]}})", [&](JsonObject env) { return parse_trends(env, c); }),
          "trends: tokens read");

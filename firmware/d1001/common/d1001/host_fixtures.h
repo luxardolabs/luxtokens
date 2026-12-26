@@ -201,11 +201,20 @@ inline void hostile_trends(TrendsRead &t, const std::string &kind) {
     for (int i = 0; i < TREND_CARDS; i++) t.cards[i] = {0, NAN, NAN, false};
     t.pulse.clear();
     t.run_rate = NAN;
-    t.hours_known = false;
+    for (auto &row : t.hour_week) {
+      for (double &v : row) v = 0;
+    }
     for (TrendDay &d : t.calendar) {
       d.value = 0;
       d.has_data = false;
     }
+  } else if (kind == "nohours") {
+    for (auto &row : t.hour_week) {
+      for (double &v : row) v = 0;
+    }
+    t.hours_known = false;
+    t.hours_note = "The hours cannot show this filter: a day in the range had too many names to keep apart, and some it "
+                   "may choose are counted together as (all others).";
   }
 }
 

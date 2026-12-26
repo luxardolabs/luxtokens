@@ -85,6 +85,6 @@ widgets:
             scrollable: false
             widgets:
               - obj: { id: wh_hours, align: TOP_LEFT, x: 100, y: 28, width: 1156, height: 400, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
-              - label: { id: wh_hours_empty, text: "Nothing in this range.", hidden: true, align: TOP_LEFT, x: 100, y: 36, text_font: font_web_text, styles: th_dim }
+              - label: { id: wh_hours_empty, text: "", hidden: true, align: TOP_LEFT, x: 100, y: 36, width: 1140, long_mode: WRAP, text_font: font_web_text, styles: th_dim }
               - obj: { id: wh_byhour, align: TOP_LEFT, x: 100, y: 440, width: 1156, height: 120, bg_opa: TRANSP, border_width: 0, pad_all: 0, styles: flat, scrollable: false }
               - label: { id: wh_byhour_cap, text: "all\ndays", align: TOP_LEFT, x: 0, y: 500, text_font: font_web_head, text_align: RIGHT, styles: th_dim }

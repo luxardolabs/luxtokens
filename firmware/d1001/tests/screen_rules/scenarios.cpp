@@ -124,15 +124,27 @@ static int night_reads(uint32_t since_ms) {
   return fetch_overview.asked;
 }
 
-// ── WHEN's cards
-static std::string when_note(const char *hour_week) {
+// ── WHEN: its first card's note, and what its grid's place says when it draws no hour
+static std::string when_note(const char *hour_week, const char *note = "") {
   JsonDocument doc;
-  deserializeJson(doc, std::string(R"({"data": {"hour_week": )") + hour_week + "}}");
+  deserializeJson(doc, std::string(R"({"data": {"hour_week": )") + hour_week + R"(, "hour_week_note": ")" + note + "\"}}");
   TrendsRead t;
   parse_trends(doc.as<JsonObject>(), t);
   t.read_once = true;
 #include "when.inc"
-  return insights[0].note;
+  std::vector<double> hours;
+  for (auto &day : t.hour_week) hours.insert(hours.end(), day, day + 24);
+  const bool hours_empty = !t.hours_known || heat_levels(hours).empty();
+#include "when_none.inc"
+  return insights[0].note + " | " + hours_none;
+}
+
+static std::string when_before_read() {
+  TrendsRead t;
+#include "when.inc"
+  const bool hours_empty = true;
+#include "when_none.inc"
+  return insights[0].note + " | " + hours_none;
 }
 
 int main() {
@@ -164,8 +176,15 @@ int main() {
   expect(std::to_string(night_reads(60000)) + std::to_string(night_reads(NIGHT_READ_MS)), "01", "the night clock's reads");
   expect(std::to_string(night_reads(26u * 86400000u)), "1", "... after 26 days without one");
 
-  expect(when_note("null"), "the hours could not be read", "WHEN: no hours in the answer");
-  expect(when_note("{\"values\": [[0],[0],[0],[0],[0],[0],[0]]}"), "no spend in the range", "WHEN: every hour zero");
+  expect(when_note("null", "The hours cannot show this filter."), "no hours to show | The hours cannot show this filter.",
+         "WHEN: no hours in the answer: the server's reason");
+  expect(when_note("null"), "no hours to show | The hours could not be read.", "WHEN: ... from a server that gives none");
+  expect(when_note("{\"values\": [[0],[0],[0],[0],[0],[0],[0]]}"), "no spend in the range | Nothing in this range.",
+         "WHEN: every hour zero");
+  expect(when_note("{\"values\": [[0,null],[0],[0],[0],[0],[0],[0]]}"), "no hours to show | The hours could not be read.",
+         "WHEN: an hour unknown and none spent");
+  expect(when_note("{\"values\": [[0,4],[0],[0],[0],[0],[0],[0]]}"), "$4.00 in that hour | ", "WHEN: an hour spent");
+  expect(when_before_read(), " | ", "WHEN before the first read claims nothing");
 
   JsonDocument config;
   deserializeJson(config, R"({"brightness": {"day": 60, "night": 60, "night_start_hour": 22, "night_end_hour": 7}})");

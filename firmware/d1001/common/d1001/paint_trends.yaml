@@ -460,7 +460,9 @@ then:
         auto hour_starts = heat_levels(hour_values);
         auto hour_places = heat_positions(hour_values);
         bool hours_empty = !t.hours_known || hour_starts.empty();
-        show(id(wh_hours_empty), hours_empty);
+        std::string hours_none = when_none(t, hours_empty);
+        if (hours_none != lv_label_get_text(id(wh_hours_empty))) lv_label_set_text(id(wh_hours_empty), hours_none.c_str());
+        show(id(wh_hours_empty), !hours_none.empty());
         // One LVGL cell per hour of the week (lv_charts.h heat_cells), made once.
         static std::vector<lv_obj_t *> hour_cells;
         heat_cells(id(wh_hours), hour_cells, 7 * 24, 3);
@@ -537,7 +539,7 @@ then:
         lv_obj_t *ins_lbl[4] = {id(wh_card_0_lbl), id(wh_card_1_lbl), id(wh_card_2_lbl), id(wh_card_3_lbl)};
         lv_obj_t *ins_val[4] = {id(wh_card_0_val), id(wh_card_1_val), id(wh_card_2_val), id(wh_card_3_val)};
         lv_obj_t *ins_note[4] = {id(wh_card_0_chg), id(wh_card_1_chg), id(wh_card_2_chg), id(wh_card_3_chg)};
-        auto insights = when_insights(t.hour_week, t.hours_known || !t.read_once);
+        auto insights = when_cards(t);
         for (int i = 0; i < 4; i++) {
           lv_label_set_text(ins_lbl[i], insights[(size_t)i].label.c_str());
           paint(ins_lbl[i], dim);
