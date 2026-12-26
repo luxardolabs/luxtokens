@@ -8,48 +8,44 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.crud import usage_crud
 from app.models.enum_model import HistoryDimension, RangePreset
-from app.schemas.history_schema import (
-    HistoryChoice,
-    HistoryFacts,
-    HourGrid,
-    Period,
-)
+from app.schemas.history_schema import HistoryChoice, HistoryFacts, Period
 from app.services.core import history_core_service as history
 from app.services.core import usage_trends_core_service as trends
-from app.services.core._usage_shared_reads import SharedRead
 from tests.store_rows import cost, insert
 
 NOW = datetime(2026, 12, 3, 20, tzinfo=UTC)
 AT = datetime(2026, 12, 2, 18, tzinfo=UTC)
 
 
-class FirstHeldBack[K, V](SharedRead[K, V]):
-    """The first caller's work is done, and the caller goes on only when `go` is set."""
-
-    def __init__(self) -> None:
-        super().__init__(0)
-        self.asked = 0
-        self.done = asyncio.Event()
-        self.go = asyncio.Event()
-
-    async def get(self, key: K, read: Callable[[], Awaitable[V]]) -> V:
-        self.asked += 1
-        first = self.asked == 1
-        answer = await super().get(key, read)
-        if first:
-            self.done.set()
-            await self.go.wait()
-        return answer
+async def _one_every_turn[T](ask: Callable[[], Awaitable[T]]) -> list[T]:
+    """The answers of callers that start one per turn of the event loop until the first has its
+    own: some caller asks in every turn between the shared work's end and that answer."""
+    first = asyncio.ensure_future(ask())
+    callers = [first]
+    while not first.done():
+        await asyncio.sleep(0)
+        callers.append(asyncio.ensure_future(ask()))
+    return await asyncio.gather(*callers)
 
 
 async def test_trends_adds_nothing_up_again_once_the_shared_answer_is_done(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await insert(db, cost(AT, 3.0, repo="luxpm"))
-    monkeypatch.setattr(history, "history_core_service", history.HistoryCoreService())
-    shared = FirstHeldBack[tuple[object, ...], trends.Worked]()
-    monkeypatch.setattr(trends, "_WORKED", shared)
+    service = history.HistoryCoreService()
+    monkeypatch.setattr(history, "history_core_service", service)
+
+    async def no_hours(*_: object) -> tuple[None, str]:
+        return None, history.HOURS_UNREAD
+
+    # With the days held and no hours to wait for, a caller reaches the shared work in the turn
+    # it starts.
+    monkeypatch.setattr(service, "hours_beside", no_hours)
+    trends.UsageTrendsCoreService.forget()
+    choice = HistoryChoice(range=RangePreset.D7)
+    await trends.UsageTrendsCoreService.trends(choice, NOW)
     trends.UsageTrendsCoreService.forget()
     added_up = []
     whole = history.filter_values
@@ -64,13 +60,11 @@ async def test_trends_adds_nothing_up_again_once_the_shared_answer_is_done(
         return whole(facts, period, filters, dimensions)
 
     monkeypatch.setattr(history, "filter_values", filter_values)
-    choice = HistoryChoice(range=RangePreset.D7)
-    ask = trends.UsageTrendsCoreService.trends
-    first = asyncio.create_task(ask(choice, NOW))
-    await asyncio.wait_for(shared.done.wait(), 30)
-    second = await ask(choice, NOW)
-    shared.go.set()
-    assert (await first).cards.spend.value == second.cards.spend.value == 3.0
+    answers = await _one_every_turn(
+        lambda: trends.UsageTrendsCoreService.trends(choice, NOW)
+    )
+    assert len(answers) > 2
+    assert {a.cards.spend.value for a in answers} == {3.0}
     assert len(added_up) == 1
 
 
@@ -78,17 +72,26 @@ async def test_the_hours_are_not_read_again_once_the_shared_read_is_done(
     db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await insert(db, cost(AT, 3.0))
+    reads = []
+    whole = usage_crud.hour_sums
+
+    async def hour_sums(
+        s: AsyncSession,
+        name: str,
+        start: datetime,
+        stop: datetime,
+        filters: Iterable[usage_crud.TagIs],
+    ) -> list[usage_crud.Row]:
+        reads.append(start)
+        return await whole(s, name, start, stop, filters)
+
+    monkeypatch.setattr(usage_crud, "hour_sums", hour_sums)
     service = history.HistoryCoreService()
-    shared = FirstHeldBack[history.HourKey, HourGrid]()
-    monkeypatch.setattr(service, "_hourly_reads", shared)
     week = Period(first=date(2026, 11, 27), last=date(2026, 12, 3))
-    first = asyncio.create_task(service.hourly(week, {}, NOW))
-    await asyncio.wait_for(shared.done.wait(), 30)
-    second = await service.hourly(week, {}, NOW)
-    shared.go.set()
-    assert await first == second
-    assert [c.usd for c in second.cells] == [3.0]
-    assert shared.asked == 1
+    grids = await _one_every_turn(lambda: service.hourly(week, {}, NOW))
+    assert len(grids) > 2
+    assert all([c.usd for c in g.cells] == [3.0] for g in grids)
+    assert len(reads) == 1
 
 
 @pytest.mark.parametrize("longer_first", [False, True])
