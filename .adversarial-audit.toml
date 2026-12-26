@@ -62,6 +62,8 @@ history = [
   "LUXTOKENS-221: the second audit, 8 of 16 slices, three rounds: 52 breaks fixed, each with its test; most came through the OTLP intake (unbounded values, times, tags and sizes) or through registering a display by its MAC",
   "LUXTOKENS-223: three addresses in the owner's /24 block sign-ins, a trusted browser's too (luxarch's asset, escalated)",
   "LUXTOKENS-244: the third audit, 8 of 16 slices, three rounds: 58 breaks fixed, each with its test; no way past a sign-in or a key, no wrong total; most were lists and texts one export could grow without a bound, stale or partial figures with no mark, and snoozes kept or dropped wrongly",
+  "LUXTOKENS-246: the fourth audit, all 16 slices, three rounds: every confirmed break fixed, each with its test; no way past a sign-in or a key, no wrong stored total; most were comparisons against the wrong days, a failed read that looked fine, counts and times of different spans judged together, and guides that said something else. The one high break was a fix of the first round, found by the second",
+  "LUXTOKENS-247, LUXTOKENS-248: a late answer signs out the browser that changed the password; /login/ ends a sign-in on the form (luxarch's assets, escalated)",
 ]
 
 [profile.surface]   # copied verbatim from the sweep's `surface:` line
@@ -78,92 +80,113 @@ server_config = 0
 client_input = 0
 
 [slices."api/v1/routers/device_router"]
-fingerprint = "0b1b487ae61aceb97d6a9cbbc0b9b464dfe2b96be7fc0e3cbb73da7600a799aa"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
-
-[slices."api/v1/routers/usage_router"]
-fingerprint = "09e6bd14d1b7b9433a62d09420280dcbb4d0a336098f4facea01cf1b681f33bd"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
-
-[slices."jobs"]
-fingerprint = "ae57b298013f7abc9008ec1f7df1e03846d2a0c8154524c359ec16e507406cb0"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
-
-[slices."web/routers/admin_router#admin"]
-fingerprint = "234a9f08a942736478834c35900f4e2c5c8057864bad0f18ea827bca55c9fc2a"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
-
-[slices."web/routers/admin_router#panel"]
-fingerprint = "ff08377dbecc56357d6e50b306b32a1bdc7e771d543fdd0caec7f3ee00601ea0"
-commit = "ed80ec0"
-date = "2026-12-22"
-epic = "LUXTOKENS-221"
-findings = ["3279028", "9d56645", "920cd57"]
+fingerprint = "71a095126cbb50c9f2f62b411d992af17ba82394b578a92d0492ded7a6c3d7ad"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
 [slices."web/routers/admin_router#setup"]
-fingerprint = "b1fc32094e7d3445ef5fad9abbda0bd6150bbca0bcd7f5b1ba64590043ab5c33"
-commit = "ed80ec0"
-date = "2026-12-22"
-epic = "LUXTOKENS-221"
-findings = ["3279028"]
-
-[slices."web/routers/admin_router#trends"]
-fingerprint = "6261aff511db518fe0b2b59a99ad0c6fece69129a97f0cbe7d58ebd14c8ed659"
-commit = "ed80ec0"
-date = "2026-12-22"
-epic = "LUXTOKENS-221"
-findings = ["3279028", "9d56645", "920cd57"]
+fingerprint = "2ef1884d56f923775f1a8c8a6cf5c3fb02852b05da3b3b3c1e654157fbad0403"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
 [slices."web/routers/session_router"]
-fingerprint = "b199bbf40217e1e29004a47742057d57477c7e3f3188abcdea0aca8e5c0e761b"
-commit = "ed80ec0"
-date = "2026-12-22"
-epic = "LUXTOKENS-221"
-findings = ["3279028"]
+fingerprint = "d954b504fa688ff5382b4f639bc12aa8772013030b48ac5a8317476f3c8ce2aa"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
-[slices."main"]
-fingerprint = "2eec5b1acf07b256b850696772798a8ee405c8383fafad440b43675fe4c59fba"
-commit = "f59e671"
-date = "2026-11-22"
-epic = "LUXTOKENS-12"
-findings = ["25fb967"]
+[slices."api/v1/routers/usage_router"]
+fingerprint = "f63520416b7c26bb3f80fddf1770d3229d0950af7b20359f8a61c304b1acc866"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
 [slices."entry-points"]
-fingerprint = "ca28c0a64ad2a55310220a23a7e46b9cd107300d29d58a91ee85721d6f4408e1"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
+fingerprint = "5223219b9c59e1aab8b60f8913751b468b88b96e6fd6774f92cb2eff0bce1300"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."jobs"]
+fingerprint = "a1fb5d9b30f1a0e036bb9a16afa0227fdea312fb8c05f616a425ddbb80770859"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."web/routers/admin_router#admin"]
+fingerprint = "1cc89340c4739cd99590dd0787a245c5e7763830d9a33dec6ddcd606d236720f"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."main"]
+fingerprint = "a1fb5d9b30f1a0e036bb9a16afa0227fdea312fb8c05f616a425ddbb80770859"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."web/routers/admin_router#health"]
+fingerprint = "f7c810b475e702affb4df72bc9c1aba308a7c41adb3a172912efc46054090321"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
 [slices."web/routers/admin_router#insights"]
-fingerprint = "334afc428a6e53b2997e98456e3560611007671a92f7a1ce8f08d93d122a7803"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
+fingerprint = "40e2f5909248315e4a7a090624a2d3f8f31fdfb1c8f451ffe4de0d8448b38b61"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."web/routers/admin_router#panel"]
+fingerprint = "470641a80f69feccd229237efb1540e60d4dcf033c70c251f44bfea765dd7325"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
 [slices."web/routers/admin_router#root"]
-fingerprint = "90a56332cc2cb2c83833e97a1f6efee154a883474713d7d95b641fb5d871042c"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
+fingerprint = "470641a80f69feccd229237efb1540e60d4dcf033c70c251f44bfea765dd7325"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."web/routers/admin_router#trends"]
+fingerprint = "98e19da9733e6a10058b1d0e4d42084805033f830b605dc822ab06949722c524"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
 
 [slices."web/routers/breakdowns_router"]
-fingerprint = "d4ec304717c72bd580cea07aa77fe5e9951d8de19b23cba18716fd067b675f09"
-commit = "4770b08"
-date = "2026-12-25"
-epic = "LUXTOKENS-244"
-findings = ["4c7a6f7", "49a26b4", "4770b08"]
+fingerprint = "a963005743a6ca80945c41898a50ff54ababf4feb247b59098b00a90d8feadf2"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."web/routers/docs_router"]
+fingerprint = "e07b901637d441ea985c9560538e66398244bed8f18c47c5058114e150eeff61"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
+
+[slices."web/routers/releases_router"]
+fingerprint = "407154dadeebf4291f55d88a11494fd68d97e79403402dd8a55a337027aa2fb7"
+commit = "0d93767"
+date = "2026-12-26"
+epic = "LUXTOKENS-246"
+findings = ["5584b26", "b13bb69", "0d93767"]
