@@ -344,6 +344,10 @@ bool kept_erase_all() {
   esp_err_t err = nvs_erase_all(handle);
   if (err == ESP_OK) err = nvs_commit(handle);
   nvs_close(handle);
+  if (err != ESP_OK) {
+    err = nvs_flash_erase_partition(KEPT_PARTITION);  // takes it out of use: the next read starts it again
+    kept_state = 0;
+  }
   if (err == ESP_OK) ESP_LOGW(TAG, "Every server's kept key erased");
   return err == ESP_OK;
 }

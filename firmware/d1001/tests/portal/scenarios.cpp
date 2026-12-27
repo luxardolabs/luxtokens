@@ -206,7 +206,14 @@ static void t_power_cuts() {
   for (int a = 1;; a++) {
     builtin_server = ""; on_old(true, false); nvs["server_set"] = "1"; block_url = OLD; bool cut = cut_after(a, factory_reset); std::string held = nvs["api_key"];
     boot_picks_server(); result(nvs["api_key"].empty() || held == "key-old", "power cut", "a factory reset cut after erase " + std::to_string(a) + " brings back " + nvs["api_key"]);
+    // The same on a display with another server built in, whose restart is the boot back from an update.
+    builtin_server = NEW; on_old(true, false); nvs["server_builtin"] = NEW; cut_after(a, factory_reset); wake_reason = "ota_rollback"; boot_picks_server(); wake_reason = "";
+    result(mispaired().empty(), "power cut", "a factory reset cut after erase " + std::to_string(a) + ", then a rollback: " + mispaired());
     if (!cut) { result(nvs["api_key"].empty(), "control", "a factory reset forgets the key"); break; }
+  }
+  for (int n = 0; n < 16; n++) {
+    builtin_server = ""; on_old(true, false); nvs["server_set"] = "1"; block_url = OLD; nvs_fails_at = n; factory_reset(); nvs_fails_at = -1; boot_picks_server();
+    result(nvs["api_key"].empty(), "failed write", "a factory reset with erase " + std::to_string(n) + " failing brings back " + nvs["api_key"]);
   }
   builtin_server = block_url = ""; result(nvs_iterators == 0, "power cut", std::to_string(nvs_iterators) + " flash iterators left open");
 }
@@ -218,13 +225,18 @@ static void t_failed_writes() {
   for (bool kept : {false, true}) for (const Change &c : std::vector<Change>{
       {"a new server from the portal", "", [=] { on_old(false, kept); }, [] { save("Home", "password1", NEW); }},
       {"firmware built for another server", NEW, [=] { on_old(true, kept); nvs["server_builtin"] = OLD; }, [] {}},
-      {"the install page's block over a key of no known server", "", [=] { on_old(true, kept); nvs.clear(); nvs["device_id"] = "id-old"; nvs["api_key"] = "key-old"; block_url = NEW; }, [] {}}})
+      {"the install page's block over a key of no known server", "", [=] { on_old(true, kept); nvs.clear(); nvs["device_id"] = "id-old"; nvs["api_key"] = "key-old"; block_url = NEW; }, [] {}},
+      {"a first boot with a server built in", NEW, [=] { blank(); if (kept) keep(NEW, "id-new", "key-new"); }, [] {}}})
     for (int n = -1; n < 20; n++) {
       builtin_server = c.builtin; c.start(); nvs_fails = n < 0; nvs_fails_at = n; c.change(); boot_picks_server(); nvs_fails = false; nvs_fails_at = -1;
       std::string when = c.what + (n < 0 ? ", every write failing" : ", write " + std::to_string(n) + " failing");
       result(nvs["api_key"].empty() || api_base.empty() || nvs["api_key"] == issued_by(api_base), "failed write", when + ": sends " + nvs["api_key"] + " to " + api_base);
+      // One failed write leaves no display without a server or without the key kept for it.
+      std::string own = api_base == NEW ? (kept ? "key-new" : "") : "key-old";
+      result(n < 0 || (!api_base.empty() && (nvs["api_key"] == own || c.what[0] == 't')), "failed write", when + ": on '" + api_base + "' with '" + nvs["api_key"] + "'");
       if (nvs["api_key"].empty() && !api_base.empty()) { nvs["device_id"] = id_of(issued_by(api_base)); nvs["api_key"] = issued_by(api_base); luxwx_nvs::Live live; luxwx_nvs::Kept k; luxtokens_portal::remember(live, k, api_base); }
       boot_picks_server(); std::string m = mispaired(); result(m.empty() && (n < 0 || n > 15 ? true : !api_base.empty()), "failed write", when + ", then registered and booted: on '" + api_base + "', " + m);
+      boot_picks_server(); result(c.builtin != NEW || api_base == NEW, "failed write", when + ", booted again: still on " + api_base + ", not the image's server");
     }
   builtin_server = block_url = "";
 }

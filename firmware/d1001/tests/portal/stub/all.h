@@ -96,7 +96,8 @@ inline esp_err_t nvs_open(const char *, int, nvs_handle_t *h) { *h = 1; return E
 inline esp_err_t nvs_open_from_partition(const char *part, const char *, int, nvs_handle_t *h) { *h = 2; return std::string(part) == "lxkeys" ? ESP_OK : ESP_FAIL; }
 inline esp_err_t nvs_flash_init() { return ESP_OK; } inline esp_err_t nvs_flash_erase() { nvs.clear(); return ESP_OK; }
 inline esp_err_t nvs_flash_init_partition(const char *) { return ESP_OK; } inline esp_err_t nvs_flash_erase_partition(const char *) { lxkeys.clear(); return ESP_OK; }
-inline esp_err_t nvs_erase_all(nvs_handle_t h) { if (nvs_write() != ESP_OK) return ESP_FAIL; nvs_of(h).clear(); return ESP_OK; }
+// Item by item, as ESP-IDF does: the address before the key, the order that matters here.
+inline esp_err_t nvs_erase_all(nvs_handle_t h) { auto &m = nvs_of(h); while (!m.empty()) { if (nvs_write() != ESP_OK) return ESP_FAIL; m.erase(std::prev(m.end())); } return ESP_OK; }
 // The iterator over a partition's strings: found and moved on by nvs_entry_find and nvs_entry_next, which
 // free it and null it at the end, as ESP-IDF 5 does.
 enum nvs_type_t { NVS_TYPE_U8 = 0x01, NVS_TYPE_STR = 0x21 }; struct nvs_entry_info_t { char namespace_name[16]; char key[16]; nvs_type_t type; };

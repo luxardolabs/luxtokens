@@ -13,7 +13,7 @@ cut block $base 'wifi::global_wifi_component->set_ap(ap)' > "$out/pin_set.inc"
 cut range $base 'wifi_config_t sta_conf;' 'ESP_LOGI("sm", "Saved STA SSID' > "$out/saved_first.inc"
 { echo 'wifi_config_t sta_conf;'; cut range $base 'if (wifi::global_wifi_component->has_sta()' 'id(saved_ssid) = esphome_ssid;'; echo '}'; } > "$out/saved_again.inc"
 # state_machine's choice of server and identity, from the install page's block on, with the image's built-in server a variable.
-cut range $base 'if (luxwx_nvs::read_string("server_url").empty()) {' 'luxtokens_portal::remember(live, kept, boot.server);' \
+cut range $base 'for (int tries = 0; tries < 2 && luxwx_nvs::read_string("server_url").empty(); tries++) {' 'luxtokens_portal::remember(live, kept, boot.server);' \
   | sed 's/"${api_base}"/builtin_server/g' > "$out/boot_server.inc"
 cut block $base 'luxwx_nvs::kept_erase_all();' > "$out/factory_reset.inc"
 cut block d1001.yaml 'Scan cache: %d results' > "$out/list.inc"

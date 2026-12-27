@@ -306,6 +306,7 @@ template <typename Live, typename Kept> bool recall(Live &live, Kept &kept, cons
     live.put_u8("claimed", kept.u8(slot_key("cl", slot).c_str()) == 1 ? 1 : 0);
     live.put_str("device_id", id);
     live.put_str("api_key", key);
+    if (live.str("api_key") != key) live.put_str("api_key", key);  // a write that failed, once more
     return true;
   }
   return false;

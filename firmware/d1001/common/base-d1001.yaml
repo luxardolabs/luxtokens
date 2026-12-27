@@ -178,6 +178,11 @@ esphome:
                 // ota_offer_refused), until the server offers another; none when it is to be taken
                 // once more. Marked handled last, so a power cut here only does it again.
                 luxwx_nvs::write_string("ota_refused", luxwx_nvs::read_string("ota_trying"));
+                // The update recorded the server built into it: this image's own goes back, or the
+                // next boot would move the display there (portal_input.h, boot_server).
+                if (!luxwx_nvs::read_string("server_url").empty()) {
+                  luxwx_nvs::write_string("server_builtin", "${api_base}");
+                }
                 luxwx_nvs::write_u8("ota_rollback", 1);
                 ESP_LOGW("ota", "OTA rollback detected from %s",
                          last_invalid->label);
@@ -930,7 +935,8 @@ script:
           // A display with no server yet takes the one the install page wrote (the lxcfg
           // partition, portal_input.h lxcfg_server) as if chosen in the portal. A display whose
           // partition table predates lxcfg (updated over the air) has no such partition.
-          if (luxwx_nvs::read_string("server_url").empty()) {
+          // Once more when a write failed and it still holds none.
+          for (int tries = 0; tries < 2 && luxwx_nvs::read_string("server_url").empty(); tries++) {
             const esp_partition_t *cfg = esp_partition_find_first(
                 ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t) 0x40, "lxcfg");
             if (cfg != nullptr) {
@@ -967,8 +973,10 @@ script:
           auto boot = luxtokens_portal::boot_server(
               luxwx_nvs::read_string("server_url"), luxwx_nvs::read_string("server_builtin"),
               luxwx_nvs::read_u8("server_set") == 1, "${api_base}",
-              // Back on the old image after an update: the update recorded its own built-in server.
-              id(ota_success_pending) || id(wake_reason) == "ota_rollback");
+              // Back on the old image after an update: the display keeps the server it holds. One
+              // that holds none (a factory reset cut short) keeps no key either.
+              id(ota_success_pending) ||
+                  (id(wake_reason) == "ota_rollback" && !luxwx_nvs::read_string("server_url").empty()));
           // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
           // recall): a display moved back to a server it was claimed on shows usage again with
           // no new claim, whether it moved by a USB install (which blanks NVS) or by a firmware
@@ -980,7 +988,9 @@ script:
             boot.write = luxtokens_portal::switch_server(live, kept, luxwx_nvs::read_string("server_url"), boot.server);
             ESP_LOGW("sm", boot.write ? "Server changed with the firmware" : "The old server's key could not be erased");
           }
-          if (boot.write && luxwx_nvs::write_string("server_url", boot.server)) {
+          // Tried twice: with no address at all, this boot would stop at SETUP.
+          if (boot.write && (luxwx_nvs::write_string("server_url", boot.server) ||
+                             luxwx_nvs::write_string("server_url", boot.server))) {
             luxwx_nvs::write_string("server_builtin", "${api_base}");
           }
           // The address flash holds, whichever writes failed: the next boot reads the same one, and
@@ -1628,6 +1638,8 @@ script:
                 esp_ota_mark_app_valid_cancel_rollback();
                 luxwx_nvs::write_string("ota_trying", "");
                 luxwx_nvs::write_string("ota_retried", "");
+                // Again, should its first boot's write have failed: the display stays on its server.
+                luxwx_nvs::write_string("server_builtin", "${api_base}");
                 id(ota_success_pending) = false;
                 id(ota_report_updated) = true;
                 id(wake_reason) = "ota_success";
@@ -2253,14 +2265,16 @@ script:
                 lv_label_set_text(id(firmware_progress_lbl), "");
                 lv_refr_now(nullptr);
                 std::string url = id(firmware_url);
-                luxtokens_portal::lower_host(url);  // as the server's address is held
+                std::string home = id(api_base) + "/";
+                luxtokens_portal::lower_host(url);  // case means nothing in a host
+                luxtokens_portal::lower_host(home);
                 esp_err_t ret = ESP_FAIL;
                 const char *step = "start";      // the step under way, named if it fails
                 int content_length = 0, total = 0;  // the image's size, and what has arrived
                 std::string failure;
                 // Only a firmware the display's own server hosts: a config that names another
                 // host is refused, and its key never goes there.
-                if (url.rfind(id(api_base) + "/", 0) != 0) {
+                if (url.rfind(home, 0) != 0) {
                   ESP_LOGE("ota", "Refusing firmware from another host: %s", url.c_str());
                   id(log_error).execute("ota_refused", "firmware not on the server's host");
                   id(firmware_url) = "";
@@ -2665,7 +2679,7 @@ script:
           // Every server's kept key too, and first: a power cut before the rest leaves the display as
           // it was, where the next boot would take a kept key back into a blank one.
           luxwx_nvs::kept_erase_all();
-          luxwx_nvs::erase_all();
+          if (!luxwx_nvs::erase_all()) luxwx_nvs::erase_all();  // once more when an erase failed
           esp_wifi_restore();
           // ESPHome's own saved WiFi (its preferences, what has_sta reads) too, so the display
           // comes back to SETUP rather than rejoining the network.

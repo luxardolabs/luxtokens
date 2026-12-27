@@ -86,7 +86,7 @@ uint8_t kept_read_u8(const char *key);
 bool kept_write_u8(const char *key, uint8_t value);
 /** The server each slot names (its "sv_" keys, portal_input.h slot_key), in no order. */
 std::vector<std::string> kept_servers();
-/** Erase lxkeys (factory reset). */
+/** Erase lxkeys (factory reset): its keys, or the whole partition when one will not go. */
 bool kept_erase_all();
 
 /// The two stores as portal_input.h's remember / recall / forget / switch_server read them.
