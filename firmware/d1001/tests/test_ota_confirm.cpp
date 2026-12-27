@@ -77,6 +77,12 @@ int main() {
   expect(boot_after_update(true, false) == BootAfter::Pending, true, "pending verify: confirm or roll back");
   expect(boot_after_update(false, true) == BootAfter::Unguarded, true, "new: no rollback to wait for");
   expect(boot_after_update(false, false) == BootAfter::Normal, true, "valid: no update this boot");
+  expect(came_over_the_air(1, 0), false, "number 1: a USB install");
+  expect(came_over_the_air(2, 1), true, "number 2, slot 1: the first update");
+  expect(came_over_the_air(2, 0), false, "number 2 names slot 1, not the USB install in slot 0");
+  expect(came_over_the_air(3, 0), true, "number 3, slot 0: the next update");
+  expect(came_over_the_air(UINT32_MAX, 0), false, "a blank entry");
+  expect(came_over_the_air(0, 1), false, "no entry");
 
   // The WiFi radio's firmware (the C6's, built into this image) is written only once the running
   // image is settled: its own update confirmed and reported. Writing it marks the running image valid

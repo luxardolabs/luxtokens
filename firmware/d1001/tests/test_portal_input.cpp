@@ -349,7 +349,7 @@ int main() {
            {mine, dev, true, prod, false, mine, false, false, "a server chosen in the portal stays"},
            {prod, dev, false, prod, false, prod, true, false, "built-in now matches: recorded, key kept"},
            // A dev build served as an OTA to a claimed prod display: its server sent it; it stays.
-           {prod, prod, false, dev, true, prod, true, false, "dev image by OTA on a prod display: stays on prod, built-in recorded"},
+           {prod, prod, false, dev, true, prod, false, false, "dev image by OTA on a prod display: stays on prod, nothing to write"},
            {prod, prod, false, prod, true, prod, false, false, "same built-in by OTA: nothing to write"},
            {"", "", false, "https://LuxTokens.Example.net", false, prod, true, true, "a built-in with capitals is taken in lower case"},
            {prod, dev, false, "https://LuxTokens.Example.net", false, prod, true, false, "the server held, built in with capitals: key kept"},
@@ -363,12 +363,16 @@ int main() {
   }
 
   // A release image (built for prod) sent by OTA to a dev display, then a reboot: the display stays
-  // on dev with its key, at both boots.
+  // on dev with its key, at both boots. The same image installed over USB then moves it to prod.
   {
     std::string stored = dev, stored_builtin = dev;
     BootServer first = boot_server(stored, stored_builtin, false, prod, true);
     if (first.write) stored_builtin = prod;  // as the boot code writes server_builtin
-    BootServer second = boot_server(stored, stored_builtin, false, prod, false);
+    BootServer second = boot_server(stored, stored_builtin, false, prod, true);
+    if (boot_server(stored, stored_builtin, false, prod, false).server != prod) {
+      std::printf("FAIL release image by OTA, then over USB: stays on dev\n");
+      failures++;
+    }
     if (first.server != dev || first.forget_identity || second.server != dev || second.forget_identity) {
       std::printf("FAIL release image by OTA: first '%s' forget %d, then '%s' forget %d\n", first.server.c_str(),
                   first.forget_identity, second.server.c_str(), second.forget_identity);

@@ -153,13 +153,12 @@ inline ConfigStatus config_status(const std::string &status) {
 
 // What the display uses at boot. `stored` is flash's server_url, `stored_builtin` the built-in
 // server it was written from, `set_in_portal` whether a person chose it in the portal, `builtin`
-// this image's built-in server, `arrived_by_ota` whether this image came over the air (its first
-// boot after an OTA, whether or not the bootloader can roll it back, or the boot back on it after a
-// later one was rolled back). A server never set in the portal follows an image flashed over USB: a prod
-// build on a display first used with dev moves to prod, forgetting the id and key it held for dev.
-// An image that came by OTA never moves the display: its server sent it, whatever it was built for.
-// That first boot records the image's built-in as the one the display's server goes with, so a
-// release image (built for prod) sent by a dev server keeps the display on dev at later boots too.
+// this image's built-in server, `arrived_by_ota` whether this image came over the air, now or at an
+// earlier boot, or is the one booted back on after an update was rolled back. A server never set in the
+// portal follows an image flashed over USB: a prod build on a display first used with dev moves to prod,
+// forgetting the id and key it held for dev. An image that came by OTA never moves the display, at any
+// boot: its server sent it, whatever it was built for. It leaves `stored_builtin` alone, so a USB
+// install of the same build still moves the display.
 // The built-in server is taken in valid_server_url's form, the one `stored` is in; server_builtin
 // records it as built.
 struct BootServer {
@@ -176,7 +175,7 @@ inline BootServer boot_server(const std::string &stored, const std::string &stor
   // luxwx's firmware, which keeps the same keys and no server_url) are forgotten, so that key is
   // never sent to this server. Not on the boot after an OTA: that image's server sent it.
   if (stored.empty()) return {home, true, !home.empty() && !arrived_by_ota};
-  if (arrived_by_ota) return {stored, stored_builtin != builtin, false};
+  if (arrived_by_ota) return {stored, false, false};
   // An image with no server built in (the published build) never moves a display that holds one,
   // however it arrived: installed over USB onto a configured display, it keeps that server and claim.
   if (builtin.empty()) return {stored, stored_builtin != builtin, false};

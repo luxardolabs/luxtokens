@@ -232,7 +232,7 @@ static Sensor usb_present_s;
 struct Usb { bool state; } static usb_present;
 static int device_state = 0, active_screen = 0;
 static std::string ap_pin, api_base, ap_ssid, saved_ssid, claim_code, display_name, station_name, status_message, wake_reason = "timer", firmware_url;
-static bool ota_success_pending = false, ota_report_updated = false, claim_code_changed = false, device_disabled = false, radio_update_due = false, cycle_config_ok = false, cycle_overview_ok = false;
+static bool ota_success_pending = false, ota_report_updated = false, image_by_ota = false, claim_code_changed = false, device_disabled = false, radio_update_due = false, cycle_config_ok = false, cycle_overview_ok = false;
 static uint32_t operational_start_ms, computed_refresh_ms, claim_poll_start;
 static std::string builtin_server = "https://srv.test";
 #define id(x) x

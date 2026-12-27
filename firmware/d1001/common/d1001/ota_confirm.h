@@ -117,4 +117,12 @@ inline bool radio_update_now(bool radio_behind, bool pending, bool report_owed, 
   return radio_behind && !pending && !report_owed && !low_battery;
 }
 
+// Whether `seq`, one of the update record's two sequence numbers (otadata), says the image in app slot
+// `slot` (0 or 1) came over the air. The two slots take turns: number n names slot (n - 1) % 2. A USB
+// install blanks the record and the bootloader then writes number 1 for it, so every update has a higher
+// one, kept as long as its image runs. A blank entry reads UINT32_MAX.
+inline bool came_over_the_air(uint32_t seq, int slot) {
+  return seq > 1 && seq != UINT32_MAX && (int) ((seq - 1) % 2) == slot;
+}
+
 }  // namespace luxtokens_ui

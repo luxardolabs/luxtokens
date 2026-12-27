@@ -46,14 +46,18 @@ uint32_t read_u32(const char *k) { return n[k]; } bool write_u32(const char *k, 
 typedef int esp_err_t; enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_OTA_VALIDATE_FAILED = 0x1503, ESP_ERR_HTTP_CONNECT = 0x7002, ESP_ERR_HTTP_EAGAIN = 0x7007 };
 static const char *esp_err_to_name(int e) { return e == 0x7007 ? "ESP_ERR_HTTP_EAGAIN" : e == 0x8001 ? "ESP_ERR_ESP_TLS_BASE" : e == 0x7002 ? "ESP_ERR_HTTP_CONNECT" : e == 0x1503 ? "ESP_ERR_OTA_VALIDATE_FAILED" : "ESP_FAIL"; }
 typedef enum { ESP_OTA_IMG_NEW, ESP_OTA_IMG_PENDING_VERIFY, ESP_OTA_IMG_VALID, ESP_OTA_IMG_INVALID, ESP_OTA_IMG_ABORTED } esp_ota_img_states_t;
-struct esp_partition_t { const char *label; std::string image; bool whole; };
-static esp_partition_t slot[2] = {{"ota_0", "V1", true}, {"ota_1", "V0", true}};
+struct esp_partition_t { const char *label; std::string image; bool whole; int subtype; int erase_size = 4096; };
+static esp_partition_t slot[2] = {{"ota_0", "V1", true, 0x10}, {"ota_1", "V0", true, 0x11}};
 struct Entry { uint32_t seq; esp_ota_img_states_t st; }; static Entry od[2] = {{1, ESP_OTA_IMG_VALID}, {0, ESP_OTA_IMG_VALID}};
 static int running = 0;
 static bool bad(const Entry &e) { return e.seq == 0 || e.st == ESP_OTA_IMG_INVALID || e.st == ESP_OTA_IMG_ABORTED; }
 static int active() { if (bad(od[0]) && bad(od[1])) return -1; if (bad(od[0])) return 1; if (bad(od[1])) return 0; return od[0].seq > od[1].seq ? 0 : 1; }
 static void bootloader() { for (auto &e : od) if (e.seq && e.st == ESP_OTA_IMG_PENDING_VERIFY) e.st = ESP_OTA_IMG_ABORTED;
   int a = active(); running = (od[a].seq - 1) % 2; if (od[a].st == ESP_OTA_IMG_NEW) od[a].st = ESP_OTA_IMG_PENDING_VERIFY; }
+enum { ESP_PARTITION_TYPE_DATA = 1, ESP_PARTITION_SUBTYPE_DATA_OTA = 0, ESP_PARTITION_SUBTYPE_APP_OTA_MIN = 0x10 };
+struct esp_ota_select_entry_t { uint32_t ota_seq, crc; }; static uint32_t bootloader_common_ota_select_crc(const esp_ota_select_entry_t *e) { return ~e->ota_seq; }
+static const esp_partition_t *esp_partition_find_first(int, int, const char *) { static const esp_partition_t record = {"otadata"}; return &record; }
+static int esp_partition_read(const esp_partition_t *, size_t at, void *out, size_t) { uint32_t q = od[at / 4096].seq; *(esp_ota_select_entry_t *) out = {q, ~q}; return ESP_OK; }
 static const esp_partition_t *esp_ota_get_running_partition() { return &slot[running]; }
 static int esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_states_t *st) { for (auto &e : od) if (e.seq && &slot[(e.seq - 1) % 2] == p && !bad(e)) { *st = e.st; return ESP_OK; } return ESP_FAIL; }
 static const esp_partition_t *esp_ota_get_last_invalid_partition() { const Entry *b = nullptr; for (auto &e : od) if (e.seq && bad(e) && (!b || e.seq > b->seq)) b = &e; return b ? &slot[(b->seq - 1) % 2] : nullptr; }
@@ -92,7 +96,7 @@ static void esp_http_client_close(int *) {} static void esp_http_client_cleanup(
 #define id(x) x
 static std::string firmware_url, firmware_md5, firmware_offer_version, api_base = "https://srv.example", wake_reason;
 static std::string usage_read_at; static bool usage_stale, overview_up = true;
-static bool ota_success_pending, ota_report_updated, cycle_config_ok; static int active_screen = 12; static int firmware_bar, firmware_progress_lbl;
+static bool ota_success_pending, ota_report_updated, image_by_ota, cycle_config_ok; static int active_screen = 12; static int firmware_bar, firmware_progress_lbl;
 struct Bin { bool state; } usb_present{true}; struct Sen { bool has_state() { return true; } float state = 4.0; } luxtokens_d1001_battery_voltage;
 static int errors_sent = 0; static std::string ota_refusal_told; static uint32_t ota_pause_told;
 static std::string last_error, last_failure; static int pauses_said = 0; struct { void execute(const std::string &c, const std::string &d) { if (c == "firmware_download_failed") last_failure = d; if (c == "ota_paused") pauses_said++; last_error = c + ": " + d; errors_sent++; luxwx_status::record(c, d, ""); } } log_error;
@@ -121,7 +125,7 @@ static bool offered() {
 static std::map<std::string, bool> crashes_early;
 static int panics = 0;
 static void boot() {
-  for (;;) { boot_ms = fed_ms = now_ms; bootloader(); firmware_url = firmware_md5 = firmware_offer_version = wake_reason = ""; at_shutdown = nullptr; usage_read_at = ""; usage_stale = false; ota_success_pending = ota_report_updated = false; ota_refusal_told = ""; ota_pause_told = 0; luxwx_status::state() = {}; WDT_MS=5000; app_last=now_ms;
+  for (;;) { boot_ms = fed_ms = now_ms; bootloader(); firmware_url = firmware_md5 = firmware_offer_version = wake_reason = ""; at_shutdown = nullptr; usage_read_at = ""; usage_stale = false; ota_success_pending = ota_report_updated = image_by_ota = false; ota_refusal_told = ""; ota_pause_told = 0; luxwx_status::state() = {}; WDT_MS=5000; app_last=now_ms;
  if (crashes_early[slot[running].image]) { now_ms += 1000; continue; }
  if (rtc>=10) { rtc=0; safe_modes++; now_ms+=300000; continue; } rtc++; /* safe_mode.cpp */
     try { on_boot_800(); } catch (int) { continue; } return; }
@@ -145,7 +149,7 @@ static bool cycle() {  // false: the display restarted
   return true;
 }
 static void idle(uint64_t ms) { for (uint64_t t = 0; t < ms; t += 30000) { now_ms += 30000; fed_ms = now_ms; try { overdue_tick(); } catch (Restart &) { boot(); return; } } }
-static void reset(const char *offer) { luxwx_nvs::s.clear(); luxwx_nvs::n.clear(); slot[0] = {"ota_0", "V1", true}; slot[1] = {"ota_1", "V0", true}; od[0] = {1, ESP_OTA_IMG_VALID}; od[1] = {0, ESP_OTA_IMG_VALID};
+static void reset(const char *offer) { luxwx_nvs::s.clear(); luxwx_nvs::n.clear(); slot[0] = {"ota_0", "V1", true, 0x10}; slot[1] = {"ota_1", "V0", true, 0x11}; od[0] = {1, ESP_OTA_IMG_VALID}; od[1] = {0, ESP_OTA_IMG_VALID};
   crashes_early.clear(); overview_up = true; srv_ver = offer; srv_image = std::string(200000, 'x'); srv_up = true; stall_connect = 200; stall_mid = 0; srv_cut = std::string::npos; srv_status = 200; srv_headers = -1; srv_drop = false; tls_error = 0; image_ok = true; panics = installs = http_opens = 0; safe_modes = rtc = 0; power_cut_mid=false; api_base = "https://srv.example"; last_error = ""; boot(); }
 static int red = 0;
 static void check(bool ok, const char *name, const std::string &saw) { if (!ok) { std::printf("FAIL %s | %s\n", name, saw.c_str()); red++; } }
@@ -225,7 +229,7 @@ int main() {
   for (const char*u:{"https://srv.example","https://srv.example:443"}) { reset("V2"); std::string t=u; luxtokens_portal::valid_server_url(t); api_base=t; cycle(); check(slot[running].image=="V2",(std::string("5 server typed as ")+u).c_str(),R()+", error '"+last_error+"'"); }
   // The server built into the running image is on record whatever the update wrote: a display never moves over it.
   for (int w=0;w<5;w++) { reset("V2"); luxwx_nvs::s["server_url"]="https://srv.example"; luxwx_nvs::s["server_builtin"]="the update's"; od[1]={2,ESP_OTA_IMG_ABORTED}; if (w) luxwx_nvs::cut_after=w; boot(); luxwx_nvs::cut_after=-1; check(luxwx_nvs::read_u8("ota_rollback")==1&&luxwx_nvs::read_string("server_builtin")=="${api_base}","6 rolled back, the power cut after a write: the old image's own server is on record","cut after "+S(w)+", '"+luxwx_nvs::read_string("server_builtin")+"'"); }
-  reset("V2"); luxwx_nvs::s["server_url"]="https://srv.example"; luxwx_nvs::s["server_builtin"]="the old image's"; cycle(); many(1); check(slot[running].image=="V2"&&!ota_success_pending&&luxwx_nvs::read_string("server_builtin")=="${api_base}","6 an update confirmed: its own server is on record","'"+luxwx_nvs::read_string("server_builtin")+"'");
+  reset("V2"); luxwx_nvs::s["server_url"]="https://srv.example"; luxwx_nvs::s["server_builtin"]="the old image's"; cycle(); many(1); check(slot[running].image=="V2"&&!ota_success_pending&&image_by_ota&&luxwx_nvs::read_string("server_builtin")=="the old image's","6 an update confirmed: known as one that came over the air, the record of the last USB install kept","'"+luxwx_nvs::read_string("server_builtin")+"'");
   srv_link="https://Srv.Example"; reset("V2"); cycle(); check(slot[running].image=="V2","5 the server's link names its host with capitals",R()+", error '"+last_error+"'"); srv_link="https://srv.example";
   reset("V2"); srv_link=api_base="http://Dev.lan:8000"; cycle(); check(slot[running].image=="V2","5 a plain http server built in with capitals: its update is taken",R()+", error '"+last_error+"'"); srv_link="https://srv.example";
   if (red) { std::printf("ota_update: %d failed\n", red); return 1; }

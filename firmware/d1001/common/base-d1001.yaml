@@ -134,6 +134,17 @@ esphome:
       then:
         - lambda: |-
             const esp_partition_t *running = esp_ota_get_running_partition();
+            // Whether this image came over the air, now or at an earlier boot (ota_confirm.h
+            // came_over_the_air): the server choice (state_machine) reads it.
+            const esp_partition_t *record = esp_partition_find_first(
+                ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, nullptr);
+            for (int i = 0; record != nullptr && i < 2; i++) {
+              esp_ota_select_entry_t entry;
+              if (esp_partition_read(record, i * record->erase_size, &entry, sizeof(entry)) == ESP_OK &&
+                  entry.crc == bootloader_common_ota_select_crc(&entry) &&
+                  luxtokens_ui::came_over_the_air(entry.ota_seq, running->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN))
+                id(image_by_ota) = true;
+            }
             esp_ota_img_states_t state;
             if (esp_ota_get_state_partition(running, &state) == ESP_OK) {
               switch (luxtokens_ui::boot_after_update(state == ESP_OTA_IMG_PENDING_VERIFY,
@@ -156,12 +167,7 @@ esphome:
                   break;
                 case luxtokens_ui::BootAfter::Unguarded:
                   // This bootloader cannot roll back (ota_confirm.h boot_after_update): the update is
-                  // kept and reported now, as the cycle would have confirmed it. The server built into
-                  // it is recorded first: once it is marked valid no boot knows it came over the air,
-                  // and one after a power cut would move the display there (portal_input.h, boot_server).
-                  if (!luxwx_nvs::read_string("server_url").empty()) {
-                    luxwx_nvs::write_string("server_builtin", "${api_base}");
-                  }
+                  // kept and reported now, as the cycle would have confirmed it.
                   esp_ota_mark_app_valid_cancel_rollback();
                   luxwx_nvs::write_string("ota_trying", "");
                   id(ota_report_updated) = true;
@@ -183,9 +189,10 @@ esphome:
                 // ota_offer_refused), until the server offers another; none when it is to be taken
                 // once more. Marked handled last, so a power cut here only does it again.
                 luxwx_nvs::write_string("ota_refused", luxwx_nvs::read_string("ota_trying"));
-                // The update recorded the server built into it: this image's own goes back, or the
-                // next boot would move the display there (portal_input.h, boot_server).
-                if (!luxwx_nvs::read_string("server_url").empty()) {
+                // An update from a build that records the server built into it at its first boot: this
+                // image's own goes back, or the next boot would move the display there (portal_input.h,
+                // boot_server). An image that came over the air moves it at no boot.
+                if (!id(image_by_ota) && !luxwx_nvs::read_string("server_url").empty()) {
                   luxwx_nvs::write_string("server_builtin", "${api_base}");
                 }
                 luxwx_nvs::write_u8("ota_rollback", 1);
@@ -610,6 +617,11 @@ globals:
     type: bool
     restore_value: no
     initial_value: 'false'
+  # The running image came over the air, by the update record in flash (on_boot, priority 800).
+  - id: image_by_ota
+    type: bool
+    restore_value: no
+    initial_value: 'false'
   # An update just validated: telemetry reports firmware_updated: true until the server takes it
   # (docs/API.md).
   - id: ota_report_updated
@@ -978,11 +990,11 @@ script:
           auto boot = luxtokens_portal::boot_server(
               luxwx_nvs::read_string("server_url"), luxwx_nvs::read_string("server_builtin"),
               luxwx_nvs::read_u8("server_set") == 1, "${api_base}",
-              // On an update kept at once (a bootloader that cannot roll back), or back on the old
-              // image after one: the display keeps the server it holds. One that holds none (a
-              // factory reset cut short) keeps no key either.
+              // On an image that came over the air, or back on the old one after an update: the
+              // display keeps the server it holds. One that holds none (a factory reset cut short)
+              // keeps no key either.
               id(ota_success_pending) ||
-                  ((id(ota_report_updated) || id(wake_reason) == "ota_rollback") &&
+                  ((id(image_by_ota) || id(wake_reason) == "ota_rollback") &&
                    !luxwx_nvs::read_string("server_url").empty()));
           // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
           // recall): a display moved back to a server it was claimed on shows usage again with
@@ -1645,8 +1657,6 @@ script:
                 esp_ota_mark_app_valid_cancel_rollback();
                 luxwx_nvs::write_string("ota_trying", "");
                 luxwx_nvs::write_string("ota_retried", "");
-                // Again, should its first boot's write have failed: the display stays on its server.
-                luxwx_nvs::write_string("server_builtin", "${api_base}");
                 id(ota_success_pending) = false;
                 id(ota_report_updated) = true;
                 id(wake_reason) = "ota_success";
