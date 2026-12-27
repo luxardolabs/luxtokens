@@ -12,12 +12,14 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.routers import usage_router
 from app.core.otlp_types import AttributeValue
 from app.main import app
 from app.models.telemetry_model import ClaudeEvent
 from app.schemas.usage_api_schema import INSIGHT_ROWS
 from app.services.core import usage_core_service as core
 from app.services.core import usage_trends_core_service as api_trends
+from app.services.core.history_core_service import day_start, today
 from tests.canned_rows import seed
 from tests.conftest import NOW, FakeReader, claimed_device_key
 from tests.store_rows import event, insert
@@ -125,10 +127,14 @@ def _long(kind: str, i: int) -> str:
     ]
 
 
-async def test_the_insights_answer_fits_its_screen(db: AsyncSession) -> None:
+async def test_the_insights_answer_fits_its_screen(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The largest last day INSIGHTS reads: every list full, each name at its longest, every
-    hook and tool past its threshold, so each alert line is there too."""
-    now = datetime.now(UTC).replace(microsecond=0)
+    hook and tool past its threshold, so each alert line is there too. Read at a noon: the
+    alerts are of today's runs, and just after midnight the runs here would be yesterday's."""
+    now = day_start(today(datetime.now(UTC)) - timedelta(days=1)) + timedelta(hours=12)
+    monkeypatch.setattr(usage_router, "utc_now", lambda: now)
 
     def ev(
         name: str, minutes_ago: float, attrs: dict[str, AttributeValue]
