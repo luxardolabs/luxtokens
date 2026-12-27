@@ -953,7 +953,8 @@ script:
               }
             }
           }
-          // The address held in valid_server_url's form (a ":443" dropped); one it refuses is left.
+          // The address held in valid_server_url's form (the host in lower case, a ":443"
+          // dropped); one it refuses is left.
           {
             std::string held = luxwx_nvs::read_string("server_url"), form = held;
             if (luxtokens_portal::valid_server_url(form) && form != held) luxwx_nvs::write_string("server_url", form);
@@ -967,7 +968,8 @@ script:
           // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
           // recall): a display moved back to a server it was claimed on shows usage again with
           // no new claim, whether it moved by a USB install (which blanks NVS) or by a firmware
-          // built for another server.
+          // built for another server. On a change the old identity goes first, then the address
+          // is written, then the new server's identity comes back (switch_server says why).
           luxwx_nvs::Live live;
           luxwx_nvs::Kept kept;
           if (boot.forget_identity) {

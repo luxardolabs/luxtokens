@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace luxtokens_portal {
 
@@ -19,13 +20,18 @@ static const size_t SERVER_URL_MAX = 128;
 // SERVER_URL_MAX characters, printable ASCII with nothing a JSON string or a header would need
 // escaped, a host right after the scheme, no "user@" before it (it would show one host and name
 // another), and no query or fragment (every request appends its path, so an address pasted from a
-// browser's bar would send them all nowhere). Trailing slashes are dropped, and so is ":443" after
-// the host: it is https's own port, which the server's links leave out, and do_ota takes a firmware
-// only from an address that starts with this one. False when it is not one.
+// browser's bar would send them all nowhere). Kept in the form the server's links have, since do_ota
+// takes a firmware only from an address that starts with this one: the scheme and host in lower case
+// (a proxy may pass the host on so, and case means nothing there; a path is left as typed), and
+// ":443" after the host dropped, being https's own port. Trailing slashes are dropped too. False
+// when it is not one.
 inline bool valid_server_url(std::string &url) {
   while (!url.empty() && url.back() == '/') url.pop_back();
   if (url.size() > SERVER_URL_MAX) return false;
   const size_t host_at = 8;
+  for (size_t i = 0; i < url.size() && (i < host_at || url[i] != '/'); i++) {
+    if (url[i] >= 'A' && url[i] <= 'Z') url[i] = (char)(url[i] - 'A' + 'a');
+  }
   if (url.rfind("https://", 0) != 0 || url.size() <= host_at) return false;
   char first = url[host_at];
   if (first == '/' || first == ':' || first == '?' || first == '#' || first == '.') return false;
@@ -148,6 +154,8 @@ inline ConfigStatus config_status(const std::string &status) {
 // An image that came by OTA never moves the display: its server sent it, whatever it was built for.
 // That first boot records the image's built-in as the one the display's server goes with, so a
 // release image (built for prod) sent by a dev server keeps the display on dev at later boots too.
+// The built-in server is taken in valid_server_url's form, the one `stored` is in; server_builtin
+// records it as built.
 struct BootServer {
   std::string server;
   bool write;           // write server_url and server_builtin
@@ -156,16 +164,18 @@ struct BootServer {
 
 inline BootServer boot_server(const std::string &stored, const std::string &stored_builtin,
                               bool set_in_portal, const std::string &builtin, bool arrived_by_ota) {
+  std::string home = builtin;
+  if (!valid_server_url(home)) home = builtin;
   // No server held: the built-in is taken, and any id, key and claim the display holds (from
   // luxwx's firmware, which keeps the same keys and no server_url) are forgotten, so that key is
   // never sent to this server. Not on the boot after an OTA: that image's server sent it.
-  if (stored.empty()) return {builtin, true, !builtin.empty() && !arrived_by_ota};
+  if (stored.empty()) return {home, true, !home.empty() && !arrived_by_ota};
   if (arrived_by_ota) return {stored, stored_builtin != builtin, false};
   // An image with no server built in (the published build) never moves a display that holds one,
   // however it arrived: installed over USB onto a configured display, it keeps that server and claim.
   if (builtin.empty()) return {stored, stored_builtin != builtin, false};
   if (set_in_portal || stored_builtin == builtin) return {stored, false, false};
-  return {builtin, true, stored != builtin};
+  return {home, true, stored != home};
 }
 
 // The network name in a fixed field of ESP-IDF's settings (wifi_config_t's ssid[32]): a name that
@@ -233,7 +243,8 @@ inline std::string slot_key(const char *prefix, const std::string &server) {
 // shows usage with no new claim. A slot holds its server's URL and is given back only to that URL,
 // so a key goes to no server but the one that issued it. A key the server revokes (401) is
 // forgotten from both, so it never comes back. `Flash` reads and writes one store: str / put_str
-// and u8 / put_u8 by key, "" and 0 when absent; a display updated over the air keeps its old
+// and u8 / put_u8 by key, "" and 0 when absent, and `kept`'s servers() lists the servers its slots
+// name; a display updated over the air keeps its old
 // partition table, has no lxkeys, and every kept write is lost, as before.
 
 // Write `v` under `k` unless it is already there: the config poll calls remember every cycle.
@@ -254,19 +265,23 @@ template <typename Live, typename Kept> void remember(Live &live, Kept &kept, co
   put_if_changed(kept, slot_key("sv", server), server);
 }
 
-// `server` with https's own port written out after the host: the same server, as a slot may name it
-// (valid_server_url drops the port).
-inline std::string with_https_port(const std::string &server) {
-  size_t end = server.find('/', 8);
-  if (end == std::string::npos) end = server.size();
-  return server.substr(0, end) + ":443" + server.substr(end);
+// The addresses `server`'s slots are kept under, its own first: a slot may name it as it was typed,
+// with capitals in the host or https's own port, which valid_server_url takes out.
+template <typename Kept> std::vector<std::string> kept_as(Kept &kept, const std::string &server) {
+  std::vector<std::string> names;
+  if (kept.str(slot_key("sv", server).c_str()) == server) names.push_back(server);
+  for (const std::string &s : kept.servers()) {
+    std::string form = s;
+    if (s == server || !valid_server_url(form) || form != server) continue;
+    if (kept.str(slot_key("sv", s).c_str()) == s) names.push_back(s);
+  }
+  return names;
 }
 
 // Forget `server`'s kept identity: its key was revoked, or the display is going to register again.
 template <typename Kept> void forget(Kept &kept, const std::string &server) {
   if (server.empty()) return;
-  for (const std::string &s : {server, with_https_port(server)}) {
-    if (kept.str(slot_key("sv", s).c_str()) != s) continue;
+  for (const std::string &s : kept_as(kept, server)) {
     kept.put_str(slot_key("sv", s).c_str(), "");
     kept.put_str(slot_key("id", s).c_str(), "");
     kept.put_str(slot_key("ky", s).c_str(), "");
@@ -278,21 +293,23 @@ template <typename Kept> void forget(Kept &kept, const std::string &server) {
 // with no claim code left to show. True when it did.
 template <typename Live, typename Kept> bool recall(Live &live, Kept &kept, const std::string &server) {
   if (server.empty() || (!live.str("device_id").empty() && !live.str("api_key").empty())) return false;
-  std::string slot = server;
-  if (kept.str(slot_key("sv", slot).c_str()) != slot) slot = with_https_port(server);
-  if (kept.str(slot_key("sv", slot).c_str()) != slot) return false;
-  std::string id = kept.str(slot_key("id", slot).c_str()), key = kept.str(slot_key("ky", slot).c_str());
-  if (id.empty() || key.empty()) return false;
-  live.put_str("device_id", id);
-  live.put_str("api_key", key);
-  live.put_str("claim_code", "");
-  live.put_u8("claimed", kept.u8(slot_key("cl", slot).c_str()) == 1 ? 1 : 0);
-  return true;
+  for (const std::string &slot : kept_as(kept, server)) {
+    std::string id = kept.str(slot_key("id", slot).c_str()), key = kept.str(slot_key("ky", slot).c_str());
+    if (id.empty() || key.empty()) continue;
+    live.put_str("device_id", id);
+    live.put_str("api_key", key);
+    live.put_str("claim_code", "");
+    live.put_u8("claimed", kept.u8(slot_key("cl", slot).c_str()) == 1 ? 1 : 0);
+    return true;
+  }
+  return false;
 }
 
 // A display that moves from `from` to `to` with its flash intact (a firmware built for another
-// server, installed over the air or by esphome upload): `from`'s identity is kept, the live one
-// cleared, and `to`'s taken back if held. With no `from` (a display from luxwx's firmware, whose
+// server, installed over the air or by esphome upload): `from`'s identity is kept and the live one
+// cleared. The caller then writes `to` as the address, and only after it recalls `to`'s identity: the
+// power can go after any write, and flash must never hold one server's address with another's key.
+// With no `from` (a display from luxwx's firmware, whose
 // keys belong to no server it knows), the live identity is dropped, never kept.
 template <typename Live, typename Kept>
 void switch_server(Live &live, Kept &kept, const std::string &from, const std::string &to) {
@@ -302,7 +319,6 @@ void switch_server(Live &live, Kept &kept, const std::string &from, const std::s
   live.put_str("api_key", "");
   live.put_str("claim_code", "");
   live.put_u8("claimed", 0);
-  recall(live, kept, to);
 }
 
 }  // namespace luxtokens_portal

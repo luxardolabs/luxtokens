@@ -107,6 +107,11 @@ struct Kept {
   void put_str(const char *k, const std::string &v) { KS[k] = v; }
   uint8_t u8(const char *k) { return (uint8_t) KU[k]; }
   void put_u8(const char *k, uint8_t v) { KU[k] = v; }
+  std::vector<std::string> servers() {
+    std::vector<std::string> out;
+    for (auto &e : KS) if (e.first.rfind("sv_", 0) == 0 && !e.second.empty()) out.push_back(e.second);
+    return out;
+  }
 };
 }  // namespace luxwx_nvs
 

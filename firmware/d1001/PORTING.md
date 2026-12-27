@@ -122,7 +122,9 @@ Nothing is typed on the display. This has a firmware half and a server half, and
   `portal_input.h` `lxcfg_server`). It takes only an https address.
 - The `lxkeys` partition (24 KB). This holds each server's id, key and claim (`portal_input.h`
   `remember`, `recall`), past the factory image's end, so a display moved between servers is not
-  claimed again.
+  claimed again. On a change of server the old identity is cleared first, then the address is
+  written, then the new server's identity comes back, so a power cut never leaves one server's
+  address with another's key.
 
 **Server** (in this repo's `app/`, for the server app's agent to port):
 

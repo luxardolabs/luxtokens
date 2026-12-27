@@ -82,15 +82,19 @@ inline void delay(int) {}
 // ---- NVS
 typedef int nvs_handle_t; enum { NVS_READONLY, NVS_READWRITE };
 inline std::map<std::string, std::string> nvs;
+// The power goes once `nvs_writes_left` more writes have reached flash (-1: it stays on).
+struct PowerCut {};
+inline int nvs_writes_left = -1;
+inline void nvs_write() { if (nvs_writes_left == 0) throw PowerCut(); if (nvs_writes_left > 0) nvs_writes_left--; }
 inline esp_err_t nvs_open(const char *, int, nvs_handle_t *h) { *h = 1; return ESP_OK; }
 inline void nvs_close(nvs_handle_t) {}
 inline esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
 inline esp_err_t nvs_get_str(nvs_handle_t, const char *k, char *o, size_t *l) { auto it = nvs.find(k); if (it == nvs.end()) return ESP_ERR_NVS_NOT_FOUND;
   if (!o) { *l = it->second.size() + 1; return ESP_OK; } if (*l < it->second.size() + 1) return ESP_FAIL; memcpy(o, it->second.c_str(), it->second.size() + 1); *l = it->second.size() + 1; return ESP_OK; }
-inline esp_err_t nvs_set_str(nvs_handle_t, const char *k, const char *v) { nvs[k] = v; return ESP_OK; }
+inline esp_err_t nvs_set_str(nvs_handle_t, const char *k, const char *v) { nvs_write(); nvs[k] = v; return ESP_OK; }
 inline esp_err_t nvs_get_u8(nvs_handle_t, const char *k, uint8_t *v) { auto it = nvs.find(k); if (it == nvs.end()) return ESP_ERR_NVS_NOT_FOUND; *v = (uint8_t) atoi(it->second.c_str()); return ESP_OK; }
-inline esp_err_t nvs_set_u8(nvs_handle_t, const char *k, uint8_t v) { nvs[k] = std::to_string(v); return ESP_OK; }
-inline esp_err_t nvs_erase_key(nvs_handle_t, const char *k) { nvs.erase(k); return ESP_OK; }
+inline esp_err_t nvs_set_u8(nvs_handle_t, const char *k, uint8_t v) { nvs_write(); nvs[k] = std::to_string(v); return ESP_OK; }
+inline esp_err_t nvs_erase_key(nvs_handle_t, const char *k) { nvs_write(); nvs.erase(k); return ESP_OK; }
 // ---- ESPHome
 namespace esphome {
 struct StringRef { const char *p; size_t n; StringRef(const char *a, size_t b) : p(a), n(b) {} const char *c_str() const { return p; } size_t size() const { return n; }

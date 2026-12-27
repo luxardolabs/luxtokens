@@ -12,6 +12,9 @@ cut block $base 'Setup PIN made' > "$out/pin.inc"
 cut block $base 'wifi::global_wifi_component->set_ap(ap)' > "$out/pin_set.inc"
 cut range $base 'wifi_config_t sta_conf;' 'ESP_LOGI("sm", "Saved STA SSID' > "$out/saved_first.inc"
 { echo 'wifi_config_t sta_conf;'; cut range $base 'if (wifi::global_wifi_component->has_sta()' 'id(saved_ssid) = esphome_ssid;'; echo '}'; } > "$out/saved_again.inc"
+# state_machine's choice of server and identity, with the image's built-in server a variable.
+cut range $base "The address held in valid_server_url's form" 'luxtokens_portal::remember(live, kept, boot.server);' \
+  | sed 's/"${api_base}"/builtin_server/g' > "$out/boot_server.inc"
 cut block d1001.yaml 'Scan cache: %d results' > "$out/list.inc"
 awk '/^template<typename T> class FixedVector/{p=1} p{print} p&&/^};/{exit}' /esphome/esphome/core/helpers.h > "$out/fixedvector.inc"
 flags="-std=gnu++20 -g -O1 -w -fsanitize=address,undefined -DUSE_CAPTIVE_PORTAL -DUSE_ESP32 -I$out -Itests/portal/stub -I$portal"

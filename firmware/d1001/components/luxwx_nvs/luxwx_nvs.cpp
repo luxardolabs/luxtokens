@@ -321,6 +321,23 @@ bool kept_write_u8(const char *key, uint8_t value) {
   return err == ESP_OK;
 }
 
+std::vector<std::string> kept_servers() {
+  std::vector<std::string> servers;
+  if (!kept_init()) return servers;
+  nvs_iterator_t it = nullptr;
+  esp_err_t err = nvs_entry_find(KEPT_PARTITION, KEPT_NAMESPACE, NVS_TYPE_STR, &it);
+  while (err == ESP_OK) {
+    nvs_entry_info_t entry;
+    if (nvs_entry_info(it, &entry) == ESP_OK && strncmp(entry.key, "sv_", 3) == 0) {
+      std::string server = kept_read_string(entry.key);
+      if (!server.empty()) servers.push_back(server);
+    }
+    err = nvs_entry_next(&it);
+  }
+  nvs_release_iterator(it);
+  return servers;
+}
+
 bool kept_erase_all() {
   nvs_handle_t handle;
   if (!kept_open(NVS_READWRITE, &handle)) return false;

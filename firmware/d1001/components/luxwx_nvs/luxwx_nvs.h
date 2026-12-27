@@ -36,6 +36,7 @@
  */
 
 #include <string>
+#include <vector>
 #include "esphome/core/component.h"
 
 namespace luxwx_nvs {
@@ -83,6 +84,8 @@ std::string kept_read_string(const char *key);
 bool kept_write_string(const char *key, const std::string &value);
 uint8_t kept_read_u8(const char *key);
 bool kept_write_u8(const char *key, uint8_t value);
+/** The server each slot names (its "sv_" keys, portal_input.h slot_key), in no order. */
+std::vector<std::string> kept_servers();
 /** Erase lxkeys (factory reset). */
 bool kept_erase_all();
 
@@ -98,6 +101,7 @@ struct Kept {
   void put_str(const char *k, const std::string &v) { kept_write_string(k, v); }
   uint8_t u8(const char *k) { return kept_read_u8(k); }
   void put_u8(const char *k, uint8_t v) { kept_write_u8(k, v); }
+  std::vector<std::string> servers() { return kept_servers(); }
 };
 
 /// ESPHome Component wrapper — calls init() at boot.

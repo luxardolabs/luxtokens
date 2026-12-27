@@ -63,6 +63,14 @@ struct FakeFlash {
     bytes[k] = v;
     writes++;
   }
+  // Every server a slot names, as lxkeys lists them.
+  std::vector<std::string> servers() {
+    std::vector<std::string> out;
+    for (auto &kv : strs) {
+      if (kv.first.rfind("sv_", 0) == 0 && !kv.second.empty()) out.push_back(kv.second);
+    }
+    return out;
+  }
 };
 
 static void holds(FakeFlash &f, const std::string &id, const std::string &key, uint8_t claimed, const char *what) {
@@ -131,8 +139,8 @@ static void per_server_identity() {
   recall(live, kept, prod);
   holds(live, "id-prod", "key-prod", 1, "forgetting dev leaves prod's key");
 
-  // With flash intact (a firmware for another server over the air): switch_server keeps the old
-  // server's identity and takes back the new one's.
+  // With flash intact (a firmware built for another server): switch_server keeps the old server's
+  // identity and leaves none, and the new one's is taken back once the new address is written.
   FakeFlash l2, k2;
   claim_on(l2, k2, prod, "id-prod", "key-prod");
   l2.put_str("claim_code", "ABC123");
@@ -144,6 +152,8 @@ static void per_server_identity() {
   }
   claim_on(l2, k2, dev, "id-dev", "key-dev");
   switch_server(l2, k2, dev, prod);
+  holds(l2, "", "", 0, "dev -> prod with flash intact: no key while the address is still dev's");
+  recall(l2, k2, prod);
   holds(l2, "id-prod", "key-prod", 1, "dev -> prod with flash intact: prod's key back");
   switch_server(l2, k2, prod, prod);
   holds(l2, "id-prod", "key-prod", 1, "same server: kept");
@@ -193,6 +203,26 @@ static void per_server_identity() {
     failures++;
   }
 
+  // So is one that names its server with capitals. The slot under the plain address comes first.
+  const std::string capitals = "https://LuxTokens.Example.com";
+  FakeFlash l7, k7;
+  claim_on(l7, k7, capitals, "id-prod", "key-prod");
+  usb_flash(l7);
+  recall(l7, k7, prod);
+  holds(l7, "id-prod", "key-prod", 1, "a wiped display, its server kept with capitals");
+  claim_on(l7, k7, prod, "id-prod-2", "key-prod-2");
+  usb_flash(l7);
+  recall(l7, k7, prod);
+  holds(l7, "id-prod-2", "key-prod-2", 1, "both slots held: the plain address's");
+  forget(k7, prod);
+  usb_flash(l7);
+  recall(l7, k7, prod);
+  holds(l7, "", "", 0, "a revoked key comes back from neither slot");
+  claim_on(l7, k7, prod + "/Lux", "id-path", "key-path");
+  usb_flash(l7);
+  recall(l7, k7, prod + "/lux");
+  holds(l7, "", "", 0, "a path in another case is another address");
+
   FakeFlash l5, k5;
   claim_on(l5, k5, prod, "id-prod", "key-prod");
   size_t before = k5.writes;
@@ -226,6 +256,9 @@ int main() {
   waits(extend_wifi_wait(false, true, ""), false, "no network named: no wait");
   accepts("https://luxtokens.example.net", "https://luxtokens.example.net", "a host");
   accepts("https://luxtokens.example.net//", "https://luxtokens.example.net", "trailing slashes");
+  accepts("https://Tokens.Example.COM", "https://tokens.example.com", "a host with capitals, in lower case");
+  accepts("HTTPS://Tokens.Example.com:443/Lux/", "https://tokens.example.com/Lux", "scheme and host in lower case, the path as typed");
+  refuses("HTTP://tokens.example.com", "plain http with capitals");
   accepts("https://10.0.0.5:8443/lux", "https://10.0.0.5:8443/lux", "address, port and path");
   refuses("http://luxtokens.example.net", "plain http: the key would cross in clear");
   refuses("http://6.6.6.6", "plain http");
@@ -302,6 +335,8 @@ int main() {
            // A dev build served as an OTA to a claimed prod display: its server sent it; it stays.
            {prod, prod, false, dev, true, prod, true, false, "dev image by OTA on a prod display: stays on prod, built-in recorded"},
            {prod, prod, false, prod, true, prod, false, false, "same built-in by OTA: nothing to write"},
+           {"", "", false, "https://LuxTokens.Example.net", false, prod, true, true, "a built-in with capitals is taken in lower case"},
+           {prod, dev, false, "https://LuxTokens.Example.net", false, prod, true, false, "the server held, built in with capitals: key kept"},
        }) {
     BootServer b = boot_server(c.stored, c.stored_builtin, c.set_in_portal, c.builtin, c.by_ota);
     if (b.server != c.want || b.write != c.write || b.forget_identity != c.forget) {

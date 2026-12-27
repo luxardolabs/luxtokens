@@ -27,7 +27,15 @@ static void t_lengths() {
   result(!ok(b) || w->saved_psk == p63, "edge", "password with one character too many: tested cut to 63 (" + b + "), saved as " + std::to_string(w->saved_psk.size()) + " characters");
 }
 
-namespace luxwx_nvs { static std::string read_string(const char *k) { return nvs[k]; } static void write_string(const char *k, const std::string &v) { nvs[k] = v; } static uint8_t read_u8(const char *k) { return atoi(nvs[k].c_str()); } }
+namespace luxwx_nvs { static std::string read_string(const char *k) { return nvs[k]; } static void write_string(const char *k, const std::string &v) { nvs_write(); nvs[k] = v; } static uint8_t read_u8(const char *k) { return atoi(nvs[k].c_str()); }
+static void write_u8(const char *k, uint8_t v) { nvs_write(); nvs[k] = std::to_string(v); }
+static std::map<std::string, std::string> lxkeys;  // the kept keys' partition
+struct Live { std::string str(const char *k) { return read_string(k); } void put_str(const char *k, const std::string &v) { write_string(k, v); }
+  uint8_t u8(const char *k) { return read_u8(k); } void put_u8(const char *k, uint8_t v) { write_u8(k, v); } };
+struct Kept { std::string str(const char *k) { return lxkeys[k]; } void put_str(const char *k, const std::string &v) { nvs_write(); lxkeys[k] = v; }
+  uint8_t u8(const char *k) { return atoi(lxkeys[k].c_str()); } void put_u8(const char *k, uint8_t v) { nvs_write(); lxkeys[k] = std::to_string(v); }
+  std::vector<std::string> servers() { std::vector<std::string> out; for (auto &e : lxkeys) if (e.first.rfind("sv_", 0) == 0 && !e.second.empty()) out.push_back(e.second); return out; } };
+}
 #define id(x) x
 static std::string saved_ssid, ap_pin;
 // state_machine's two reads of the saved network's name, and the 30 s wait's, cut from the YAML.
@@ -136,5 +144,66 @@ static void t_scan_race() {
       for (int i = 0; i < 20; i++) w->scan_result_.emplace_back("a-network-name-past-18-ch", 25, (int8_t) -50, true); } std::this_thread::yield(); }
   http.join(); result(true, "scan-race", "4000 reads of the scan list while scans finish: no memory error");
 }
-int main(int c, char **v) { (void) v; if (c > 1) { t_scan_race(); return 0; } t_lengths(); t_password_shown(); t_default_pin(); t_retry_clobbers(); t_dropdown(); t_config_json(); t_dns();
+
+// A change of server with the power cut after each write, in the change and again in the boot that
+// follows. A key belongs to the server that issued it: neither the live identity nor a kept slot may
+// ever hold it beside another server's address.
+static std::string builtin_server, api_base; static bool ota_success_pending = false;
+static void boot_picks_server() {
+#include "boot_server.inc"
+}
+static const std::string OLD = "https://old.example.com", NEW = "https://new.example.com";
+static std::string issued_by(const std::string &server) { return server == OLD ? "key-old" : server == NEW ? "key-new" : "none"; }
+static void keep(const std::string &server, const std::string &id, const std::string &key) {
+  using luxtokens_portal::slot_key; auto &k = luxwx_nvs::lxkeys;
+  k[slot_key("sv", server)] = server; k[slot_key("id", server)] = id; k[slot_key("ky", server)] = key; k[slot_key("cl", server)] = "1"; }
+static std::string mispaired() {
+  if (!nvs["api_key"].empty() && nvs["api_key"] != issued_by(nvs["server_url"])) return "live: " + nvs["server_url"] + " with " + nvs["api_key"];
+  for (auto &s : luxwx_nvs::Kept().servers()) { std::string key = luxwx_nvs::lxkeys[luxtokens_portal::slot_key("ky", s)]; if (!key.empty() && key != issued_by(s)) return "kept: " + s + " with " + key; }
+  return ""; }
+static bool cut_after(int writes, const std::function<void()> &f) { nvs_writes_left = writes; bool cut = false; try { f(); } catch (PowerCut &) { cut = true; } nvs_writes_left = -1; return cut; }
+static void on_old(bool claimed, bool new_kept) {
+  reset(); radio.nets = {{"Home", "password1"}}; luxwx_nvs::lxkeys.clear();
+  nvs["server_url"] = OLD; nvs["device_id"] = "id-old"; nvs["api_key"] = "key-old"; nvs["claim_code"] = "ABC123"; nvs["claimed"] = claimed ? "1" : "0";
+  keep(OLD, "id-old", "key-old"); if (new_kept) keep(NEW, "id-new", "key-new"); }
+static void every_cut(const std::string &what, const std::function<void()> &start, const std::function<void()> &change, bool ends_on_new, bool new_kept) {
+  int bad = 0, points = 0; std::string first;
+  auto look = [&](const std::string &when) { points++; std::string m = mispaired(); if (!m.empty() && bad++ == 0) first = when + ", " + m; };
+  for (int a = 0;; a++) {
+    bool cut = true;
+    for (int b = 0;; b++) {
+      start(); cut = cut_after(a, change); std::string when = "cut after write " + std::to_string(a); look(when);
+      bool again = cut_after(b, boot_picks_server); look(when + " and boot write " + std::to_string(b));
+      boot_picks_server(); look(when + ", then booted");
+      if (!cut || ends_on_new) result(nvs["server_url"] == NEW && api_base == NEW && nvs["api_key"] == (new_kept ? "key-new" : ""), "power cut", what + ", " + when + ": ends on " + nvs["server_url"] + " with key '" + nvs["api_key"] + "'");
+      if (!again) break;
+    }
+    if (!cut) { result(a > 0, "control", what + ": the change writes to flash"); break; }
+  }
+  result(bad == 0, "power cut", what + ": " + std::to_string(bad) + " of " + std::to_string(points) + " looks find a key beside another server, first " + first);
+}
+static void t_power_cuts() {
+  for (bool kept : {false, true}) {
+    std::string with = kept ? ", the new server's key kept" : ", the new server never seen";
+    builtin_server = ""; every_cut("a new server from the portal" + with, [=] { on_old(false, kept); nvs["server_set"] = "1"; }, [] { save("Home", "password1", NEW); }, false, kept);
+    builtin_server = NEW; every_cut("firmware built for another server" + with, [=] { on_old(true, kept); nvs["server_builtin"] = OLD; }, boot_picks_server, true, kept);
+  }
+  builtin_server = "";
+}
+
+// An address typed or built in with capitals names the server its lower-case form does.
+static void t_capitals() {
+  on_old(true, false); nvs["server_set"] = "1"; std::string b = save("Home", "password1", "HTTPS://Old.Example.com/");
+  result(ok(b) && nvs["server_url"] == OLD && nvs["api_key"] == "key-old", "capitals", "a claimed display's own server typed with capitals is no change: " + b);
+  on_old(false, false); save("Home", "password1", "https://New.Example.com"); result(nvs["server_url"] == NEW, "capitals", "the portal keeps " + nvs["server_url"]);
+  on_old(true, false); nvs["server_url"] = "https://Old.Example.com"; nvs["server_set"] = "1"; boot_picks_server();
+  result(api_base == OLD && nvs["server_url"] == OLD && nvs["api_key"] == "key-old" && nvs["claimed"] == "1", "capitals", "an address held with capitals: boots on " + api_base + " with '" + nvs["api_key"] + "'");
+  on_old(true, false); nvs["server_builtin"] = NEW; builtin_server = "https://Old.Example.com"; boot_picks_server();
+  result(api_base == OLD && nvs["api_key"] == "key-old", "capitals", "the display's own server built in with capitals: boots on " + api_base + " with '" + nvs["api_key"] + "'");
+  reset(); luxwx_nvs::lxkeys.clear(); keep("https://Old.Example.com", "id-old", "key-old"); boot_picks_server();
+  result(api_base == OLD && nvs["api_key"] == "key-old" && nvs["claimed"] == "1", "capitals", "a wiped display takes back the key kept under capitals: on " + api_base + " with '" + nvs["api_key"] + "'");
+  builtin_server = "";
+}
+
+int main(int c, char **v) { (void) v; if (c > 1) { t_scan_race(); return 0; } t_lengths(); t_password_shown(); t_default_pin(); t_retry_clobbers(); t_dropdown(); t_config_json(); t_dns(); t_power_cuts(); t_capitals();
   if (failures) { printf("portal: %d failed\n", failures); return 1; } printf("portal: all passed\n"); return 0; }
