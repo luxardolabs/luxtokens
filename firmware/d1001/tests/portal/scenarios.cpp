@@ -4,6 +4,7 @@
 #include "captive_portal.h"
 #include "portal_input.h"
 #include "luxwx_nvs.h"
+#include "ota_confirm.h"
 #include <thread>
 #include <atomic>
 #include <algorithm>
@@ -140,10 +141,10 @@ static void t_scan_race() {
 // A change of server with the power cut after each write, in the change and again in the boot that
 // follows. A key belongs to the server that issued it: neither the live identity nor a kept slot may
 // ever hold it beside another server's address.
-static std::string builtin_server, api_base; static bool ota_success_pending = false; static std::string wake_reason;
+static std::string builtin_server, api_base; static bool ota_success_pending = false, ota_report_updated = false; static std::string wake_reason;
 // The install page's block (lxcfg), naming `block_url`; no such partition when it is empty.
 static std::string block_url;
-typedef int esp_partition_subtype_t; enum { ESP_PARTITION_TYPE_DATA = 1 }; struct esp_partition_t { size_t size; };
+typedef int esp_partition_subtype_t; enum { ESP_PARTITION_TYPE_DATA = 1 }; struct esp_partition_t { size_t size; const char *label = "ota_0"; };
 static const esp_partition_t *esp_partition_find_first(int, int, const char *) { static const esp_partition_t part = {4096}; return block_url.empty() ? nullptr : &part; }
 static esp_err_t esp_partition_read(const esp_partition_t *, size_t, void *out, size_t n) {
   auto *b = (uint8_t *) out; size_t len = block_url.size(); memset(b, 0xFF, n); memcpy(b, "LXCFG1\0\0", 8); b[8] = (uint8_t) len; b[9] = 0; memcpy(b + 10, block_url.data(), len);
@@ -151,6 +152,17 @@ static esp_err_t esp_partition_read(const esp_partition_t *, size_t, void *out, 
 static void boot_picks_server() {
 #include "boot_server.inc"
 }
+// The update state the bootloader left the running image in, as on_boot (priority 800) reads it.
+enum esp_ota_img_states_t { ESP_OTA_IMG_NEW, ESP_OTA_IMG_PENDING_VERIFY, ESP_OTA_IMG_VALID }; static esp_ota_img_states_t image_state = ESP_OTA_IMG_VALID;
+static const esp_partition_t *esp_ota_get_running_partition() { static const esp_partition_t part = {4096}; return &part; }
+static const esp_partition_t *esp_ota_get_last_invalid_partition() { return nullptr; }
+static esp_err_t esp_ota_get_state_partition(const esp_partition_t *, esp_ota_img_states_t *s) { *s = image_state; return ESP_OK; }
+static void esp_ota_mark_app_valid_cancel_rollback() { image_state = ESP_OTA_IMG_VALID; } static void esp_register_shutdown_handler(void (*)()) {}
+static void boot() { ota_success_pending = ota_report_updated = false; wake_reason = "";
+  {
+#include "boot_update.inc"
+  }
+  boot_picks_server(); }
 static void esp_wifi_restore() {} struct Preferences { void reset() {} }; static Preferences preferences, *global_preferences = &preferences;
 static void factory_reset() {
 #include "factory_reset.inc"
@@ -253,6 +265,24 @@ static void t_rollback() {
   builtin_server = "";
 }
 
+// An image built for another server comes over the air to a display whose bootloader cannot roll back: it stays
+// on its server with its key and claim, through a power cut or a failed write at any point of that first boot.
+// The same image installed over USB moves it.
+static void t_no_rollback() {
+  auto stays = [](const std::string &what) { result(api_base == OLD && nvs["server_url"] == OLD && nvs["api_key"] == "key-old" && nvs["device_id"] == "id-old" && nvs["claimed"] == "1", "no rollback", what + ": on " + api_base + " with '" + nvs["api_key"] + "', claimed " + nvs["claimed"]); };
+  for (const std::string &running : {OLD, std::string()}) {
+    auto update = [&] { on_old(true, true); nvs["server_builtin"] = running; builtin_server = NEW; image_state = ESP_OTA_IMG_NEW; };
+    std::string over = "an update built for another server over one built for '" + running + "'";
+    update(); boot(); stays(over); boot(); stays(over + ", booted again");
+    for (int a = 0;; a++) { update(); bool cut = cut_after(a, boot); boot(); stays(over + ", cut after write " + std::to_string(a)); if (!cut) { result(a > 0, "control", over + ": the boot writes to flash"); break; } }
+    for (int n = 0; n < 12; n++) { update(); nvs_fails_at = n; boot(); nvs_fails_at = -1; stays(over + ", write " + std::to_string(n) + " failing"); boot(); stays(over + ", write " + std::to_string(n) + " failing, booted again"); }
+    update(); image_state = ESP_OTA_IMG_VALID; boot(); result(api_base == NEW && nvs["api_key"] == "key-new", "control", "the same image installed over USB: on " + api_base + " with '" + nvs["api_key"] + "'");
+  }
+  // A key with no server beside it is nobody's: it is not sent to the update's server.
+  blank(); nvs["device_id"] = "id-old"; nvs["api_key"] = "key-old"; builtin_server = NEW; image_state = ESP_OTA_IMG_NEW; boot();
+  result(nvs["api_key"].empty(), "no rollback", "a key with no server goes to " + api_base); image_state = ESP_OTA_IMG_VALID; builtin_server = "";
+}
+
 // An address typed or built in with capitals names the server its lower-case form does.
 static void t_capitals() {
   on_old(true, false); nvs["server_set"] = "1"; std::string b = save("Home", "password1", "HTTPS://Old.Example.com/");
@@ -267,5 +297,5 @@ static void t_capitals() {
   builtin_server = "";
 }
 
-int main(int c, char **v) { (void) v; if (c > 1) { t_scan_race(); return 0; } t_lengths(); t_password_shown(); t_default_pin(); t_retry_clobbers(); t_dropdown(); t_config_json(); t_dns(); t_power_cuts(); t_failed_writes(); t_rollback(); t_capitals();
+int main(int c, char **v) { (void) v; if (c > 1) { t_scan_race(); return 0; } t_lengths(); t_password_shown(); t_default_pin(); t_retry_clobbers(); t_dropdown(); t_config_json(); t_dns(); t_power_cuts(); t_failed_writes(); t_rollback(); t_no_rollback(); t_capitals();
   if (failures) { printf("portal: %d failed\n", failures); return 1; } printf("portal: all passed\n"); return 0; }

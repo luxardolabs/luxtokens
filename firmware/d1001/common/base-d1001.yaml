@@ -156,7 +156,12 @@ esphome:
                   break;
                 case luxtokens_ui::BootAfter::Unguarded:
                   // This bootloader cannot roll back (ota_confirm.h boot_after_update): the update is
-                  // kept and reported now, as the cycle would have confirmed it.
+                  // kept and reported now, as the cycle would have confirmed it. The server built into
+                  // it is recorded first: once it is marked valid no boot knows it came over the air,
+                  // and one after a power cut would move the display there (portal_input.h, boot_server).
+                  if (!luxwx_nvs::read_string("server_url").empty()) {
+                    luxwx_nvs::write_string("server_builtin", "${api_base}");
+                  }
                   esp_ota_mark_app_valid_cancel_rollback();
                   luxwx_nvs::write_string("ota_trying", "");
                   id(ota_report_updated) = true;
@@ -973,10 +978,12 @@ script:
           auto boot = luxtokens_portal::boot_server(
               luxwx_nvs::read_string("server_url"), luxwx_nvs::read_string("server_builtin"),
               luxwx_nvs::read_u8("server_set") == 1, "${api_base}",
-              // Back on the old image after an update: the display keeps the server it holds. One
-              // that holds none (a factory reset cut short) keeps no key either.
+              // On an update kept at once (a bootloader that cannot roll back), or back on the old
+              // image after one: the display keeps the server it holds. One that holds none (a
+              // factory reset cut short) keeps no key either.
               id(ota_success_pending) ||
-                  (id(wake_reason) == "ota_rollback" && !luxwx_nvs::read_string("server_url").empty()));
+                  ((id(ota_report_updated) || id(wake_reason) == "ota_rollback") &&
+                   !luxwx_nvs::read_string("server_url").empty()));
           // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
           // recall): a display moved back to a server it was claimed on shows usage again with
           // no new claim, whether it moved by a USB install (which blanks NVS) or by a firmware

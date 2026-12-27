@@ -154,7 +154,8 @@ inline ConfigStatus config_status(const std::string &status) {
 // What the display uses at boot. `stored` is flash's server_url, `stored_builtin` the built-in
 // server it was written from, `set_in_portal` whether a person chose it in the portal, `builtin`
 // this image's built-in server, `arrived_by_ota` whether this image came over the air (its first
-// boot after an OTA, or the boot back on it after a later one was rolled back). A server never set in the portal follows an image flashed over USB: a prod
+// boot after an OTA, whether or not the bootloader can roll it back, or the boot back on it after a
+// later one was rolled back). A server never set in the portal follows an image flashed over USB: a prod
 // build on a display first used with dev moves to prod, forgetting the id and key it held for dev.
 // An image that came by OTA never moves the display: its server sent it, whatever it was built for.
 // That first boot records the image's built-in as the one the display's server goes with, so a
