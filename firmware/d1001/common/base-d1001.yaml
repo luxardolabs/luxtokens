@@ -135,14 +135,15 @@ esphome:
         - lambda: |-
             const esp_partition_t *running = esp_ota_get_running_partition();
             // Whether this image came over the air, now or at an earlier boot (ota_confirm.h
-            // came_over_the_air): the server choice (state_machine) reads it.
+            // came_over_the_air): the server choice (state_machine) reads it. An entry that cannot be
+            // read counts as one that did, so the display keeps its server.
             const esp_partition_t *record = esp_partition_find_first(
                 ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, nullptr);
             for (int i = 0; record != nullptr && i < 2; i++) {
               esp_ota_select_entry_t entry;
-              if (esp_partition_read(record, i * record->erase_size, &entry, sizeof(entry)) == ESP_OK &&
-                  entry.crc == bootloader_common_ota_select_crc(&entry) &&
-                  luxtokens_ui::came_over_the_air(entry.ota_seq, running->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN))
+              if (esp_partition_read(record, i * record->erase_size, &entry, sizeof(entry)) != ESP_OK ||
+                  (entry.crc == bootloader_common_ota_select_crc(&entry) &&
+                   luxtokens_ui::came_over_the_air(entry.ota_seq, running->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN)))
                 id(image_by_ota) = true;
             }
             esp_ota_img_states_t state;

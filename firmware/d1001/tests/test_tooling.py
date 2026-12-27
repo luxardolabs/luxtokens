@@ -109,6 +109,12 @@ def settings(work: Path) -> None:
         for image in ("factory", "ota") if args[0] == "compile" else ():
             named = re.search(rf"cp \S+ \S+-{re.escape(host)}-\S+\.{image}\.bin", make("-n", *args).stdout)
             expect(named is not None, f"{' '.join(args)}: the {image} image is named for {host}")
+    # An install page's block names the server before the one built in: `make flash` blanks it first.
+    where = re.search(r"^lxcfg,\s*data,\s*\S+\s*(0x\w+),\s*(0x\w+),", (ROOT / "partitions-d1001.csv").read_text(), re.M)
+    blank = f" erase-region {where[1]} {where[2]}" if where else "no lxcfg partition"
+    said = make("-n", "flash").stdout
+    expect(blank in said and said.index(blank) < said.index(" -s api_base "), "flash: the install page's block blanked first")
+    expect(blank not in make("-n", "flash", "API=").stdout, "flash with no server built in: the block is kept")
     got = servers("compile", "API=http://10.0.0.5:8000/")
     plain = "http://10.0.0.5:8000"
     expect(got == [plain, plain, "10.0.0.5:8000"], f"compile for a plain http server, got {got}")

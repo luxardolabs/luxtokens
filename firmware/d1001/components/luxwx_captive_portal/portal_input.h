@@ -156,7 +156,8 @@ inline ConfigStatus config_status(const std::string &status) {
 // this image's built-in server, `arrived_by_ota` whether this image came over the air, now or at an
 // earlier boot, or is the one booted back on after an update was rolled back. A server never set in the
 // portal follows an image flashed over USB: a prod build on a display first used with dev moves to prod,
-// forgetting the id and key it held for dev. An image that came by OTA never moves the display, at any
+// forgetting the id and key it held for dev. (The factory image blanks NVS too: the display then holds
+// no server, and takes the install page's block or else the built-in.) An image that came by OTA never moves the display, at any
 // boot: its server sent it, whatever it was built for. It leaves `stored_builtin` alone, so a USB
 // install of the same build still moves the display.
 // The built-in server is taken in valid_server_url's form, the one `stored` is in; server_builtin

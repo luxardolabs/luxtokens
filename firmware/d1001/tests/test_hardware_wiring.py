@@ -111,6 +111,12 @@ expect('id(wake_reason) != "low_battery"' in low and "id: play_chime" in low
        and low.index("id: play_chime") < low.index('id(wake_reason) = "low_battery"'),
        "one beep on entering low battery, not on each retry")
 
+# The server choice reads whether the image came over the air, so that is known before it runs.
+boots = {text: int(at) for at, text in re.findall(r"- priority: (-?\d+)\n(.*?)(?=\n    - priority:|\Z)", block(base, "esphome"), re.S)}
+found = [at for text, at in boots.items() if "id(image_by_ota) = true" in text]
+starts = [at for text, at in boots.items() if "script.execute: state_machine" in text]
+expect(len(found) == 1 and len(starts) == 1 and found[0] > starts[0], f"image_by_ota set before state_machine, got {found}, {starts}")
+
 # The helpers themselves, on the shapes they must read.
 if item("  - id: a\n    x: 1\n  - id: b\n    x: 2\n", "b").strip() != "- id: b\n    x: 2":
     failures.append("item() misreads a list")

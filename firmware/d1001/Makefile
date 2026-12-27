@@ -28,7 +28,11 @@
 # (0x9000): the display forgets its WiFi password and server. Each server's id, key and claim are
 # kept in the lxkeys partition, past the image: on a server it was claimed on before, it takes
 # its key back and shows usage; on a new one it registers and shows a claim code. The .ota.bin,
-# sent over the network (`esphome upload`, or the server's update), keeps everything. secrets.yaml is made once and kept: a display takes network updates only
+# sent over the network (`esphome upload`, or the server's update), keeps everything, the server too,
+# whatever server is built into it. So does the app alone written over USB (at 0x20000) to a display
+# that has taken updates: flash still says its image came over the network. An install page's block
+# (0xC20000, past the factory image) names the server before the one built in: `make flash` blanks it
+# when a server is built in. secrets.yaml is made once and kept: a display takes network updates only
 # with the ota_password it was built with.
 
 .DEFAULT_GOAL := help
@@ -207,8 +211,11 @@ release-firmware:
 	@printf '%s' '$(BUILD)' > $(RELEASE_DIR)/version.txt
 	@echo "published firmware $(BUILD) (server: $(or $(RELEASE_API),none built in)): $(RELEASE_DIR)"
 
+# The install page's block (partitions-d1001.csv lxcfg: offset and size).
+LXCFG := 0xC20000 0x1000
 flash: check-secrets
 	@echo "server built in: $(API_HOST)"
+	$(if $(strip $(API)),$(COMPOSE) run --rm --device $(DEVICE) --entrypoint esptool esphome --chip esp32p4 --port $(DEVICE) erase-region $(LXCFG))
 	$(COMPOSE) run --rm --device $(DEVICE) esphome $(SUBS) run $(YAML) --device $(DEVICE)
 
 clean:
