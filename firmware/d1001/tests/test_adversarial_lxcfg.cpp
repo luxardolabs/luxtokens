@@ -69,12 +69,15 @@ int main() {
   {
     // OTA from a dev server to the release image (built-in empty), then a plain reboot.
     BootServer first = boot_server(DEV, DEV, false, "", true);
-    check(first.server == DEV && first.write && !first.forget_identity, "OTA dev->release: first boot keeps dev");
-    BootServer later = boot_server(DEV, "", false, "", false);
+    check(first.server == DEV && !first.write && !first.forget_identity, "OTA dev->release: first boot keeps dev");
+    BootServer later = boot_server(DEV, DEV, false, "", true);
     check(later.server == DEV && !later.forget_identity, "OTA dev->release: later boot keeps dev");
-    // Rollback after the first boot recorded "": the dev image boots again (not by OTA).
-    BootServer rb = boot_server(DEV, "", false, DEV, false);
-    check(rb.server == DEV && !rb.forget_identity, "OTA rollback to dev image keeps the claim");
+    // Rollback: the dev image installed over USB boots again, its own built-in on record. One recorded
+    // as "" by the update (a build that writes it at its first boot) keeps the claim too.
+    for (const std::string &recorded : {DEV, std::string()}) {
+      BootServer rb = boot_server(DEV, recorded, false, DEV, false);
+      check(rb.server == DEV && !rb.forget_identity, "OTA rollback to dev image keeps the claim");
+    }
   }
 
   // The browser installer (published factory image, built-in empty) flashed over USB on a display
