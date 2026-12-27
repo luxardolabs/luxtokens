@@ -32,7 +32,8 @@ inline void slog(const char *tag, const char *f, ...) { char b[1024]; va_list a;
 #define ESP_LOGCONFIG(t, ...) slog(t, __VA_ARGS__)
 // ---- IDF. Layout of wifi_sta_config_t's first fields as esp_wifi_types_generic.h: ssid[32], password[64].
 typedef int esp_err_t;
-enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_NVS_NOT_FOUND = 0x1102 };
+enum { ESP_OK = 0, ESP_FAIL = -1, ESP_ERR_NVS_NOT_FOUND = 0x1102, ESP_ERR_NVS_INVALID_LENGTH = 0x110c, ESP_ERR_NVS_NO_FREE_PAGES = 0x110d, ESP_ERR_NVS_NEW_VERSION_FOUND = 0x1110 };
+#define ESP_ERROR_CHECK(x) (void) (x)
 inline const char *esp_err_to_name(esp_err_t) { return "err"; }
 typedef enum { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA } wifi_mode_t;
 typedef enum { WIFI_IF_STA, WIFI_IF_AP } wifi_interface_t;
@@ -80,27 +81,45 @@ inline void esp_read_mac(uint8_t *m, int) { const uint8_t v[6] = {1,2,3,4,0xAB,0
 inline void esp_restart() { radio.restarted = true; }
 inline void delay(int) {}
 // ---- NVS
-typedef int nvs_handle_t; enum { NVS_READONLY, NVS_READWRITE };
-inline std::map<std::string, std::string> nvs;
+typedef int nvs_handle_t; enum nvs_open_mode_t { NVS_READONLY, NVS_READWRITE };
+// NVS's own partition (handle 1) and the kept keys' (handle 2). A number is kept as its digits.
+inline std::map<std::string, std::string> nvs, lxkeys;
+inline std::map<std::string, std::string> &nvs_of(nvs_handle_t h) { return h == 2 ? lxkeys : nvs; }
 // The power goes once `nvs_writes_left` more writes have reached flash (-1: it stays on).
 struct PowerCut {};
 inline int nvs_writes_left = -1;
 inline void nvs_write() { if (nvs_writes_left == 0) throw PowerCut(); if (nvs_writes_left > 0) nvs_writes_left--; }
 inline esp_err_t nvs_open(const char *, int, nvs_handle_t *h) { *h = 1; return ESP_OK; }
+inline esp_err_t nvs_open_from_partition(const char *part, const char *, int, nvs_handle_t *h) { *h = 2; return std::string(part) == "lxkeys" ? ESP_OK : ESP_FAIL; }
+inline esp_err_t nvs_flash_init() { return ESP_OK; } inline esp_err_t nvs_flash_erase() { nvs.clear(); return ESP_OK; }
+inline esp_err_t nvs_flash_init_partition(const char *) { return ESP_OK; } inline esp_err_t nvs_flash_erase_partition(const char *) { lxkeys.clear(); return ESP_OK; }
+inline esp_err_t nvs_erase_all(nvs_handle_t h) { nvs_write(); nvs_of(h).clear(); return ESP_OK; }
+// The iterator over a partition's strings: found and moved on by nvs_entry_find and nvs_entry_next, which
+// free it and null it at the end, as ESP-IDF 5 does.
+enum nvs_type_t { NVS_TYPE_U8 = 0x01, NVS_TYPE_STR = 0x21 }; struct nvs_entry_info_t { char namespace_name[16]; char key[16]; nvs_type_t type; };
+struct nvs_it { std::vector<std::string> keys; size_t at; }; typedef nvs_it *nvs_iterator_t; inline int nvs_iterators = 0;
+inline void nvs_release_iterator(nvs_iterator_t it) { if (it) nvs_iterators--; delete it; }
+inline esp_err_t nvs_entry_find(const char *part, const char *, nvs_type_t type, nvs_iterator_t *it) { *it = nullptr; std::vector<std::string> keys;
+  if (std::string(part) == "lxkeys" && type == NVS_TYPE_STR) for (auto &e : lxkeys) if (e.first.rfind("cl_", 0) != 0) keys.push_back(e.first);
+  if (keys.empty()) return ESP_ERR_NVS_NOT_FOUND; nvs_iterators++; *it = new nvs_it{keys, 0}; return ESP_OK; }
+inline esp_err_t nvs_entry_next(nvs_iterator_t *it) { if (++(*it)->at < (*it)->keys.size()) return ESP_OK; nvs_release_iterator(*it); *it = nullptr; return ESP_ERR_NVS_NOT_FOUND; }
+inline esp_err_t nvs_entry_info(nvs_iterator_t it, nvs_entry_info_t *o) { snprintf(o->key, sizeof o->key, "%s", it->keys[it->at].c_str()); o->type = NVS_TYPE_STR; return ESP_OK; }
 inline void nvs_close(nvs_handle_t) {}
 inline esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
-inline esp_err_t nvs_get_str(nvs_handle_t, const char *k, char *o, size_t *l) { auto it = nvs.find(k); if (it == nvs.end()) return ESP_ERR_NVS_NOT_FOUND;
+inline esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *o, size_t *l) { auto &m = nvs_of(h); auto it = m.find(k); if (it == m.end()) return ESP_ERR_NVS_NOT_FOUND;
   if (!o) { *l = it->second.size() + 1; return ESP_OK; } if (*l < it->second.size() + 1) return ESP_FAIL; memcpy(o, it->second.c_str(), it->second.size() + 1); *l = it->second.size() + 1; return ESP_OK; }
-inline esp_err_t nvs_set_str(nvs_handle_t, const char *k, const char *v) { nvs_write(); nvs[k] = v; return ESP_OK; }
-inline esp_err_t nvs_get_u8(nvs_handle_t, const char *k, uint8_t *v) { auto it = nvs.find(k); if (it == nvs.end()) return ESP_ERR_NVS_NOT_FOUND; *v = (uint8_t) atoi(it->second.c_str()); return ESP_OK; }
-inline esp_err_t nvs_set_u8(nvs_handle_t, const char *k, uint8_t v) { nvs_write(); nvs[k] = std::to_string(v); return ESP_OK; }
-inline esp_err_t nvs_erase_key(nvs_handle_t, const char *k) { nvs_write(); nvs.erase(k); return ESP_OK; }
+inline esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v) { nvs_write(); nvs_of(h)[k] = v; return ESP_OK; }
+inline esp_err_t nvs_get_u32(nvs_handle_t h, const char *k, uint32_t *v) { auto &m = nvs_of(h); auto it = m.find(k); if (it == m.end()) return ESP_ERR_NVS_NOT_FOUND; *v = (uint32_t) atoi(it->second.c_str()); return ESP_OK; }
+inline esp_err_t nvs_get_u8(nvs_handle_t h, const char *k, uint8_t *v) { uint32_t n; esp_err_t e = nvs_get_u32(h, k, &n); if (e == ESP_OK) *v = (uint8_t) n; return e; }
+inline esp_err_t nvs_set_u32(nvs_handle_t h, const char *k, uint32_t v) { nvs_write(); nvs_of(h)[k] = std::to_string(v); return ESP_OK; }
+inline esp_err_t nvs_set_u8(nvs_handle_t h, const char *k, uint8_t v) { return nvs_set_u32(h, k, v); }
+inline esp_err_t nvs_erase_key(nvs_handle_t h, const char *k) { nvs_write(); nvs_of(h).erase(k); return ESP_OK; }
 // ---- ESPHome
 namespace esphome {
 struct StringRef { const char *p; size_t n; StringRef(const char *a, size_t b) : p(a), n(b) {} const char *c_str() const { return p; } size_t size() const { return n; }
   operator std::string() const { return std::string(p, n); } bool operator==(const char *o) const { return std::string(p, n) == o; } };
 #include "fixedvector.inc"
-namespace setup_priority { const float WIFI = 250; }
+namespace setup_priority { const float WIFI = 250, HARDWARE = 800; }
 struct Component { virtual ~Component() = default; virtual void setup() {} virtual void loop() {} virtual void dump_config() {} virtual float get_setup_priority() const { return 0; }
   void disable_loop() {} void enable_loop() {} std::vector<std::function<void()>> deferred; void defer(std::function<void()> f) { deferred.push_back(f); }
   void run_deferred() { auto d = deferred; deferred.clear(); for (auto &f : d) f(); } };

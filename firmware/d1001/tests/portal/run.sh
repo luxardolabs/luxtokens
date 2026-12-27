@@ -12,15 +12,15 @@ cut block $base 'Setup PIN made' > "$out/pin.inc"
 cut block $base 'wifi::global_wifi_component->set_ap(ap)' > "$out/pin_set.inc"
 cut range $base 'wifi_config_t sta_conf;' 'ESP_LOGI("sm", "Saved STA SSID' > "$out/saved_first.inc"
 { echo 'wifi_config_t sta_conf;'; cut range $base 'if (wifi::global_wifi_component->has_sta()' 'id(saved_ssid) = esphome_ssid;'; echo '}'; } > "$out/saved_again.inc"
-# state_machine's choice of server and identity, with the image's built-in server a variable.
-cut range $base "The address held in valid_server_url's form" 'luxtokens_portal::remember(live, kept, boot.server);' \
+# state_machine's choice of server and identity, from the install page's block on, with the image's built-in server a variable.
+cut range $base 'if (luxwx_nvs::read_string("server_url").empty()) {' 'luxtokens_portal::remember(live, kept, boot.server);' \
   | sed 's/"${api_base}"/builtin_server/g' > "$out/boot_server.inc"
 cut block d1001.yaml 'Scan cache: %d results' > "$out/list.inc"
 awk '/^template<typename T> class FixedVector/{p=1} p{print} p&&/^};/{exit}' /esphome/esphome/core/helpers.h > "$out/fixedvector.inc"
-flags="-std=gnu++20 -g -O1 -w -fsanitize=address,undefined -DUSE_CAPTIVE_PORTAL -DUSE_ESP32 -I$out -Itests/portal/stub -I$portal"
+flags="-std=gnu++20 -g -O1 -w -fsanitize=address,undefined -DUSE_CAPTIVE_PORTAL -DUSE_ESP32 -I$out -Itests/portal/stub -I$portal -Icomponents/luxwx_nvs"
 # The scan lock is real only in a build that asks for it (the component's __init__.py).
 if grep -q '^    wifi.request_wifi_scan_results_lock()' $portal/__init__.py; then flags="$flags -DUSE_WIFI_SCAN_RESULTS_LOCK"; fi
-for f in $portal/dns_server_esp32_idf.cpp $portal/captive_portal.cpp tests/portal/scenarios.cpp; do
+for f in $portal/dns_server_esp32_idf.cpp $portal/captive_portal.cpp components/luxwx_nvs/luxwx_nvs.cpp tests/portal/scenarios.cpp; do
   g++ $flags -c $f -o "$out/$(basename $f .cpp).o" & pids="${pids:-} $!"
 done
 for p in $pids; do wait "$p"; done

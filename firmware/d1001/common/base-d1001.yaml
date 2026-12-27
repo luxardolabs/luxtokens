@@ -945,9 +945,10 @@ script:
                   luxwx_nvs::write_u8("claimed", 0);
                 }
                 if (step.take) {
-                  luxwx_nvs::write_string("server_url", installed);
+                  // The address last: until it is there the next boot reads the block again.
                   luxwx_nvs::write_string("server_builtin", "${api_base}");
                   luxwx_nvs::write_u8("server_set", 1);
+                  luxwx_nvs::write_string("server_url", installed);
                   ESP_LOGI("sm", "Server from the install page: %s", installed.c_str());
                 }
               }
@@ -2247,6 +2248,7 @@ script:
                 lv_label_set_text(id(firmware_progress_lbl), "");
                 lv_refr_now(nullptr);
                 std::string url = id(firmware_url);
+                luxtokens_portal::lower_host(url);  // as the server's address is held
                 esp_err_t ret = ESP_FAIL;
                 const char *step = "start";      // the step under way, named if it fails
                 int content_length = 0, total = 0;  // the image's size, and what has arrived

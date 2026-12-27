@@ -126,12 +126,13 @@ static void boot() {
  if (rtc>=10) { rtc=0; safe_modes++; now_ms+=300000; continue; } rtc++; /* safe_mode.cpp */
     try { on_boot_800(); } catch (int) { continue; } return; }
 }
+static std::string srv_link = "https://srv.example";  // the address the server puts in its link
 static bool cycle() {  // false: the display restarted
   bool answered = srv_up; if (now_ms-boot_ms>900000) rtc=0;
   now_ms += 1000; fed_ms = now_ms;
   if (answered) {  // the fields do_fetch_config takes from the answer; a failed config writes none of them
     bool offer = !srv_ver.empty() && srv_ver != slot[running].image;
-    std::map<std::string, std::string> f = {{"firmware_url", "https://srv.example/api/v1/devices/x/firmware/" + srv_ver}, {"firmware_md5", md5_of(srv_image)}, {"firmware_version", srv_ver}};
+    std::map<std::string, std::string> f = {{"firmware_url", srv_link + "/api/v1/devices/x/firmware/" + srv_ver}, {"firmware_md5", md5_of(srv_image)}, {"firmware_version", srv_ver}};
     auto safe_str = [&](const char *k) { return offer ? f[k] : std::string(); };
 #include "offer.inc"
   }
@@ -222,6 +223,7 @@ int main() {
   reset("V2"); srv_up=false; many(3); srv_up=true; many(1); check(slot[running].image=="V2","4 control: outage with no earlier failed download costs nothing",R());
   // 5
   for (const char*u:{"https://srv.example","https://srv.example:443"}) { reset("V2"); std::string t=u; luxtokens_portal::valid_server_url(t); api_base=t; cycle(); check(slot[running].image=="V2",(std::string("5 server typed as ")+u).c_str(),R()+", error '"+last_error+"'"); }
+  srv_link="https://Srv.Example"; reset("V2"); cycle(); check(slot[running].image=="V2","5 the server's link names its host with capitals",R()+", error '"+last_error+"'"); srv_link="https://srv.example";
   if (red) { std::printf("ota_update: %d failed\n", red); return 1; }
   std::printf("ota_update: all passed\n"); return 0;
 }

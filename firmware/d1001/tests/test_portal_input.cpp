@@ -223,6 +223,22 @@ static void per_server_identity() {
   recall(l7, k7, prod + "/lux");
   holds(l7, "", "", 0, "a path in another case is another address");
 
+  // A slot with no key in it is passed over for the next one of the same server.
+  FakeFlash l8, k8;
+  claim_on(l8, k8, capitals, "id-prod", "key-prod");
+  k8.put_str(slot_key("sv", prod).c_str(), prod);
+  usb_flash(l8);
+  recall(l8, k8, prod);
+  holds(l8, "id-prod", "key-prod", 1, "an empty slot first, the key in the second");
+  // A name found where its own slot is another server's (one hash for both) gives nothing.
+  FakeFlash l9, k9;
+  claim_on(l9, k9, capitals, "id-other", "key-other");
+  k9.put_str(slot_key("sv", capitals).c_str(), "https://other.example.com");
+  k9.put_str("sv_00000000", capitals);
+  usb_flash(l9);
+  recall(l9, k9, prod);
+  holds(l9, "", "", 0, "another server's slot under this one's name: not given back");
+
   FakeFlash l5, k5;
   claim_on(l5, k5, prod, "id-prod", "key-prod");
   size_t before = k5.writes;

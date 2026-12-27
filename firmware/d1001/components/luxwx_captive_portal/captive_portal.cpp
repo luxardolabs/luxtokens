@@ -293,7 +293,8 @@ void CaptivePortal::handle_wifisave(AsyncWebServerRequest *request) {
         nvs_set_str(nvs, "saved_ssid", ssid.c_str());
         // A different server is a different luxtokens: the display forgets its id, key and
         // claim, so the key it holds is never sent to the new server, and registers there anew.
-        // They go before the address is written: the power can go after any of these writes.
+        // The power can go after any of these writes, so they go first, and the address comes
+        // last, once it is marked as chosen here.
         std::string was = read_server_url();
         valid_server_url(was);
         if (!server.empty() && server != was) {
@@ -301,8 +302,8 @@ void CaptivePortal::handle_wifisave(AsyncWebServerRequest *request) {
           nvs_erase_key(nvs, "api_key");
           nvs_erase_key(nvs, "claim_code");
           nvs_set_u8(nvs, "claimed", 0);
-          nvs_set_str(nvs, "server_url", server.c_str());
           nvs_set_u8(nvs, "server_set", 1);
+          nvs_set_str(nvs, "server_url", server.c_str());
         }
         nvs_commit(nvs);
         nvs_close(nvs);

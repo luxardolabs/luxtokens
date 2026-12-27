@@ -16,6 +16,13 @@ namespace luxtokens_portal {
 // The longest server URL kept (flash's server_url).
 static const size_t SERVER_URL_MAX = 128;
 
+// An address's scheme and host in lower case, where case means nothing; its path as it is.
+inline void lower_host(std::string &url) {
+  for (size_t i = 0; i < url.size() && (i < 8 || url[i] != '/'); i++) {
+    if (url[i] >= 'A' && url[i] <= 'Z') url[i] = (char)(url[i] - 'A' + 'a');
+  }
+}
+
 // The server the display talks to: https only (it sends its key on every request), at most
 // SERVER_URL_MAX characters, printable ASCII with nothing a JSON string or a header would need
 // escaped, a host right after the scheme, no "user@" before it (it would show one host and name
@@ -29,9 +36,7 @@ inline bool valid_server_url(std::string &url) {
   while (!url.empty() && url.back() == '/') url.pop_back();
   if (url.size() > SERVER_URL_MAX) return false;
   const size_t host_at = 8;
-  for (size_t i = 0; i < url.size() && (i < host_at || url[i] != '/'); i++) {
-    if (url[i] >= 'A' && url[i] <= 'Z') url[i] = (char)(url[i] - 'A' + 'a');
-  }
+  lower_host(url);
   if (url.rfind("https://", 0) != 0 || url.size() <= host_at) return false;
   char first = url[host_at];
   if (first == '/' || first == ':' || first == '?' || first == '#' || first == '.') return false;
@@ -290,16 +295,17 @@ template <typename Kept> void forget(Kept &kept, const std::string &server) {
 }
 
 // At boot, on `server`: a display with no id or key takes back the one kept for `server`, if any,
-// with no claim code left to show. True when it did.
+// with no claim code left to show. True when it did. The key is written last: until it is there the
+// next boot takes the whole identity back again, so a power cut costs no claim.
 template <typename Live, typename Kept> bool recall(Live &live, Kept &kept, const std::string &server) {
   if (server.empty() || (!live.str("device_id").empty() && !live.str("api_key").empty())) return false;
   for (const std::string &slot : kept_as(kept, server)) {
     std::string id = kept.str(slot_key("id", slot).c_str()), key = kept.str(slot_key("ky", slot).c_str());
     if (id.empty() || key.empty()) continue;
-    live.put_str("device_id", id);
-    live.put_str("api_key", key);
     live.put_str("claim_code", "");
     live.put_u8("claimed", kept.u8(slot_key("cl", slot).c_str()) == 1 ? 1 : 0);
+    live.put_str("device_id", id);
+    live.put_str("api_key", key);
     return true;
   }
   return false;
