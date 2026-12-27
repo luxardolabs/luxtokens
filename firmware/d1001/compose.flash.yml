@@ -1,0 +1,8 @@
+# The display on USB, for `make flash` alone: `docker compose run` takes no --device. DEVICE is its port
+# and DEVICE_GID the group that may open it, both from the Makefile.
+services:
+  esphome:
+    devices:
+      - "${DEVICE:?set by make flash}:${DEVICE:?set by make flash}"
+    group_add:
+      - "${DEVICE_GID:?set by make flash}"

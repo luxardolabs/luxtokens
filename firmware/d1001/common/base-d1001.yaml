@@ -994,9 +994,7 @@ script:
               // On an image that came over the air, or back on the old one after an update: the
               // display keeps the server it holds. One that holds none (a factory reset cut short)
               // keeps no key either.
-              id(ota_success_pending) ||
-                  ((id(image_by_ota) || id(wake_reason) == "ota_rollback") &&
-                   !luxwx_nvs::read_string("server_url").empty()));
+              id(image_by_ota) || id(wake_reason) == "ota_rollback");
           // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
           // recall): a display moved back to a server it was claimed on shows usage again with
           // no new claim, whether it moved by a USB install (which blanks NVS) or by a firmware

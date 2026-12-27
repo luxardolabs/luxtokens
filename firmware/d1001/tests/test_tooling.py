@@ -109,11 +109,12 @@ def settings(work: Path) -> None:
         for image in ("factory", "ota") if args[0] == "compile" else ():
             named = re.search(rf"cp \S+ \S+-{re.escape(host)}-\S+\.{image}\.bin", make("-n", *args).stdout)
             expect(named is not None, f"{' '.join(args)}: the {image} image is named for {host}")
+    flashing(work)
     # An install page's block names the server before the one built in: `make flash` blanks it first.
     where = re.search(r"^lxcfg,\s*data,\s*\S+\s*(0x\w+),\s*(0x\w+),", (ROOT / "partitions-d1001.csv").read_text(), re.M)
     blank = f" erase-region {where[1]} {where[2]}" if where else "no lxcfg partition"
     said = make("-n", "flash").stdout
-    expect(blank in said and said.index(blank) < said.index(" -s api_base "), "flash: the install page's block blanked first")
+    expect(blank in said and said.index(blank) < said.index(" upload "), "flash: the install page's block blanked first")
     expect(blank not in make("-n", "flash", "API=").stdout, "flash with no server built in: the block is kept")
     got = servers("compile", "API=http://10.0.0.5:8000/")
     plain = "http://10.0.0.5:8000"
@@ -133,6 +134,46 @@ def settings(work: Path) -> None:
     ):
         out = make(target)
         expect(out.returncode != 0 and f"{missing} is empty" in out.stderr, f"{target}, no settings: refused on stderr")
+
+
+def flashing(work: Path) -> None:
+    """What `make flash` runs, given to a stand-in docker that takes only the flags `compose run` has."""
+    (work / "bin").mkdir()
+    port, log = work / "ttyTEST", work / "docker.log"
+    port.write_text("")
+    tool(
+        work / "bin/docker",
+        'echo "$DEVICE|$DEVICE_GID|$*" >> "$LOG"; all=$*; seen=${all#* run }\n'
+        'set -- $seen; while [ "${1#-}" != "$1" ]; do case $1 in --rm | -T) shift ;; --entrypoint) shift 2 ;; '
+        '*) echo "unknown flag: $1" >&2; exit 125 ;; esac; done\n'
+        '[ "$1" = esphome ] || exit 126\n[ -z "$FAIL" ] || case "$*" in *"$FAIL"*) exit 9 ;; esac',
+    )
+
+    def flash(fail: str = "", device: Path = port, *args: str) -> tuple[int, list[str]]:
+        log.write_text("")
+        env = {**os.environ, "PATH": f"{work / 'bin'}:{os.environ['PATH']}", "LOG": str(log), "FAIL": fail}
+        for name in ("API", "DEV_API", "MAKEFLAGS", "DEVICE", "DEVICE_GID"):
+            env.pop(name, None)
+        out = subprocess.run(
+            ["make", "flash", f"DEVICE={device}", *args], cwd=work, env=env, capture_output=True, text=True, timeout=60
+        )
+        return out.returncode, [line for line in log.read_text().splitlines() if "check_secrets" not in line]
+
+    rc, ran = flash()
+    steps = [next((s for s in (" compile ", " erase-region ", " upload ", " logs ") if s in line), line) for line in ran]
+    expect(rc == 0 and steps == [" compile ", " erase-region ", " upload ", " logs "], f"flash: its steps in order, got {rc}, {steps}")
+    erase = f"run --rm --entrypoint esptool esphome --chip esp32p4 --port {port} --after no-reset erase-region 0xC20000 0x1000"
+    expect(len(ran) == 4 and ran[1].endswith(erase), f"flash: the erase as esptool takes it, got {ran[1:2]}")
+    gid = port.stat().st_gid
+    given = [line.startswith(f"{port}|{gid}|") and "-f ./compose.flash.yml run " in line for line in ran]
+    expect(given == [False, True, True, True], f"flash: the port and its group given to each step on the display, got {given}")
+    for step, count in (("compile", 1), ("erase-region", 2), ("upload", 3)):
+        rc, ran = flash(step)
+        expect(rc != 0 and len(ran) == count, f"flash: stops when {step} fails, got {rc} after {len(ran)} steps")
+    rc, ran = flash("", port, "API=")
+    expect(rc == 0 and len(ran) == 3 and not any("erase-region" in line for line in ran), "flash, no server built in: nothing erased")
+    rc, ran = flash("", work / "ttyNONE")
+    expect(rc != 0 and not ran, "flash with no display: refused before anything runs")
 
 
 def layout(work: Path) -> None:

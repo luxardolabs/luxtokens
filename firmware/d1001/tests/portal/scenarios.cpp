@@ -294,8 +294,10 @@ static void t_update_stays() {
   // An entry torn by a power cut says nothing: the USB install in slot 0 moves the display.
   on_old(true, true); nvs["server_builtin"] = OLD; usb_install(NEW); record_seq[1] = 3; record_torn = 1; boot(); record_torn = -1; result(api_base == NEW, "USB install", "with a torn entry beside its own: on " + api_base);
   // A key with no server beside it is nobody's: it is not sent to the server of an image that came over the air.
-  blank(); nvs["device_id"] = "id-old"; nvs["api_key"] = "key-old"; usb_install(NEW); record_seq[1] = 2; running_part.subtype = 0x11; boot();
-  result(nvs["api_key"].empty(), "update", "a key with no server goes to " + api_base); usb_install("");
+  for (auto state : {ESP_OTA_IMG_VALID, ESP_OTA_IMG_NEW, ESP_OTA_IMG_PENDING_VERIFY}) {
+    blank(); nvs["device_id"] = "id-old"; nvs["api_key"] = "key-old"; usb_install(NEW); record_seq[1] = 2; running_part.subtype = 0x11; image_state = state; boot();
+    result(api_base == NEW && nvs["api_key"].empty() && nvs["device_id"].empty(), "update", "a key with no server, state " + std::to_string(state) + ": '" + nvs["api_key"] + "' goes to " + api_base); }
+  usb_install("");
 }
 
 // An address typed or built in with capitals names the server its lower-case form does.

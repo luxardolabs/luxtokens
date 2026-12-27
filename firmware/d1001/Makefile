@@ -29,8 +29,9 @@
 # kept in the lxkeys partition, past the image: on a server it was claimed on before, it takes
 # its key back and shows usage; on a new one it registers and shows a claim code. The .ota.bin,
 # sent over the network (`esphome upload`, or the server's update), keeps everything, the server too,
-# whatever server is built into it. So does the app alone written over USB (at 0x20000) to a display
-# that has taken updates: flash still says its image came over the network. An install page's block
+# whatever server is built into it. The app alone written over USB (at 0x20000) does not move
+# a display that has taken updates either: flash still says its image came over the network, and after
+# an odd number of updates the display runs the other slot (0x620000), not the app just written. An install page's block
 # (0xC20000, past the factory image) names the server before the one built in: `make flash` blanks it
 # when a server is built in. secrets.yaml is made once and kept: a display takes network updates only
 # with the ota_password it was built with.
@@ -213,10 +214,16 @@ release-firmware:
 
 # The install page's block (partitions-d1001.csv lxcfg: offset and size).
 LXCFG := 0xC20000 0x1000
+# Compose with the display's port, and its group, given to the ESPHome container (compose.flash.yml).
+ON_DEVICE = DEVICE='$(DEVICE)' DEVICE_GID=$$(stat -Lc %g '$(DEVICE)') $(COMPOSE) -f $(HOST_SRC)/compose.flash.yml
+# Compiled before anything on the display changes, so a build that fails leaves it as it was.
 flash: check-secrets
 	@echo "server built in: $(API_HOST)"
-	$(if $(strip $(API)),$(COMPOSE) run --rm --device $(DEVICE) --entrypoint esptool esphome --chip esp32p4 --port $(DEVICE) erase-region $(LXCFG))
-	$(COMPOSE) run --rm --device $(DEVICE) esphome $(SUBS) run $(YAML) --device $(DEVICE)
+	@[ -e '$(DEVICE)' ] || { echo "REFUSING: no display at $(DEVICE): plug it in over USB, or pass DEVICE=<its port>" >&2; exit 1; }
+	$(ESPHOME) $(SUBS) compile $(YAML)
+	$(if $(strip $(API)),$(ON_DEVICE) run --rm --entrypoint esptool esphome --chip esp32p4 --port $(DEVICE) --after no-reset erase-region $(LXCFG))
+	$(ON_DEVICE) run --rm esphome $(SUBS) upload $(YAML) --device $(DEVICE)
+	$(ON_DEVICE) run --rm esphome $(SUBS) logs $(YAML) --device $(DEVICE)
 
 clean:
 	$(ESPHOME) clean $(YAML)

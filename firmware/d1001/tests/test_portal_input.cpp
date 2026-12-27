@@ -342,7 +342,7 @@ int main() {
   };
   for (const Case &c : std::vector<Case>{
            {"", "", false, prod, false, prod, true, true, "first boot: the built-in, written, any old identity forgotten"},
-           {"", "", false, dev, true, dev, true, false, "no server held, after an OTA: the built-in, identity kept"},
+           {"", "", false, dev, true, dev, true, true, "no server held, after an OTA: the built-in, any identity of another server's forgotten"},
            {"", "", false, "", false, "", true, false, "no server held, none built in: nothing to forget"},
            {dev, dev, false, dev, false, dev, false, false, "same image again: kept"},
            {dev, dev, false, prod, false, prod, true, true, "prod image over USB on a dev display: moves, forgets dev's key"},

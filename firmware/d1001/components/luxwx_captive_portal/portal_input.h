@@ -174,8 +174,8 @@ inline BootServer boot_server(const std::string &stored, const std::string &stor
   if (!valid_server_url(home)) home = builtin;
   // No server held: the built-in is taken, and any id, key and claim the display holds (from
   // luxwx's firmware, which keeps the same keys and no server_url) are forgotten, so that key is
-  // never sent to this server. Not on the boot after an OTA: that image's server sent it.
-  if (stored.empty()) return {home, true, !home.empty() && !arrived_by_ota};
+  // never sent to this server, however the image arrived.
+  if (stored.empty()) return {home, true, !home.empty()};
   if (arrived_by_ota) return {stored, false, false};
   // An image with no server built in (the published build) never moves a display that holds one,
   // however it arrived: installed over USB onto a configured display, it keeps that server and claim.
