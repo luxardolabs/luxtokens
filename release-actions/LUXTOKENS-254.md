@@ -1,1 +1,0 @@
-Heads-up: a display whose server address was typed with a capital letter (`https://Tokens.example.com`) may refuse every update over WiFi, this one included, and its error reads "firmware not on the server's host". Install this version on it once over USB from the **USB** tab. Later versions reach it over WiFi. Every other display updates as usual.
