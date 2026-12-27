@@ -146,7 +146,7 @@ def flashing(work: Path) -> None:
         'echo "$DEVICE|$DEVICE_GID|$*" >> "$LOG"; all=$*; seen=${all#* run }\n'
         'set -- $seen; while [ "${1#-}" != "$1" ]; do case $1 in --rm | -T) shift ;; --entrypoint) shift 2 ;; '
         '*) echo "unknown flag: $1" >&2; exit 125 ;; esac; done\n'
-        '[ "$1" = esphome ] || exit 126\n[ -z "$FAIL" ] || case "$*" in *"$FAIL"*) exit 9 ;; esac',
+        'case $1 in esphome | esphome-usb) ;; *) exit 126 ;; esac\n[ -z "$FAIL" ] || case "$*" in *"$FAIL"*) exit 9 ;; esac',
     )
 
     def flash(fail: str = "", device: Path = port, *args: str) -> tuple[int, list[str]]:
@@ -162,10 +162,10 @@ def flashing(work: Path) -> None:
     rc, ran = flash()
     steps = [next((s for s in (" compile ", " erase-region ", " upload ", " logs ") if s in line), line) for line in ran]
     expect(rc == 0 and steps == [" compile ", " erase-region ", " upload ", " logs "], f"flash: its steps in order, got {rc}, {steps}")
-    erase = f"run --rm --entrypoint esptool esphome --chip esp32p4 --port {port} --after no-reset erase-region 0xC20000 0x1000"
+    erase = f"run --rm --entrypoint esptool esphome-usb --chip esp32p4 --port {port} --after no-reset erase-region 0xC20000 0x1000"
     expect(len(ran) == 4 and ran[1].endswith(erase), f"flash: the erase as esptool takes it, got {ran[1:2]}")
     gid = port.stat().st_gid
-    given = [line.startswith(f"{port}|{gid}|") and "-f ./compose.flash.yml run " in line for line in ran]
+    given = [line.startswith(f"{port}|{gid}|") and " esphome-usb " in line for line in ran]
     expect(given == [False, True, True, True], f"flash: the port and its group given to each step on the display, got {given}")
     for step, count in (("compile", 1), ("erase-region", 2), ("upload", 3)):
         rc, ran = flash(step)

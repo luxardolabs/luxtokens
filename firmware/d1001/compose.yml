@@ -41,6 +41,20 @@ services:
           create_host_path: false
     working_dir: /config
 
+  # The device build with a display's USB port, for `make flash`: `docker compose run` takes no --device.
+  # The Makefile gives DEVICE, the port, and DEVICE_GID, the group that may open it.
+  esphome-usb:
+    extends:
+      service: esphome
+    logging: *logging
+    profiles: ["usb"]
+    restart: unless-stopped
+    oom_score_adj: -500
+    devices:
+      - "${DEVICE:-/dev/null}:${DEVICE:-/dev/null}"
+    group_add:
+      - "${DEVICE_GID:-1000}"
+
   # Host simulator: the D1001's LVGL pages rendered natively through SDL, for layout work and
   # screenshots without a device. It runs luxwx's published simulator image (ESPHome + SDL2 +
   # Xvfb + imagemagick, built from luxwx's eink/Dockerfile.host), the same tool for both repos.

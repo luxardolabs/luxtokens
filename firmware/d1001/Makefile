@@ -214,16 +214,16 @@ release-firmware:
 
 # The install page's block (partitions-d1001.csv lxcfg: offset and size).
 LXCFG := 0xC20000 0x1000
-# Compose with the display's port, and its group, given to the ESPHome container (compose.flash.yml).
-ON_DEVICE = DEVICE='$(DEVICE)' DEVICE_GID=$$(stat -Lc %g '$(DEVICE)') $(COMPOSE) -f $(HOST_SRC)/compose.flash.yml
+# Compose with the display's port, and its group, for the esphome-usb service (compose.yml).
+ON_DEVICE = DEVICE='$(DEVICE)' DEVICE_GID=$$(stat -Lc %g '$(DEVICE)') $(COMPOSE)
 # Compiled before anything on the display changes, so a build that fails leaves it as it was.
 flash: check-secrets
 	@echo "server built in: $(API_HOST)"
 	@[ -e '$(DEVICE)' ] || { echo "REFUSING: no display at $(DEVICE): plug it in over USB, or pass DEVICE=<its port>" >&2; exit 1; }
 	$(ESPHOME) $(SUBS) compile $(YAML)
-	$(if $(strip $(API)),$(ON_DEVICE) run --rm --entrypoint esptool esphome --chip esp32p4 --port $(DEVICE) --after no-reset erase-region $(LXCFG))
-	$(ON_DEVICE) run --rm esphome $(SUBS) upload $(YAML) --device $(DEVICE)
-	$(ON_DEVICE) run --rm esphome $(SUBS) logs $(YAML) --device $(DEVICE)
+	$(if $(strip $(API)),$(ON_DEVICE) run --rm --entrypoint esptool esphome-usb --chip esp32p4 --port $(DEVICE) --after no-reset erase-region $(LXCFG))
+	$(ON_DEVICE) run --rm esphome-usb $(SUBS) upload $(YAML) --device $(DEVICE)
+	$(ON_DEVICE) run --rm esphome-usb $(SUBS) logs $(YAML) --device $(DEVICE)
 
 clean:
 	$(ESPHOME) clean $(YAML)
