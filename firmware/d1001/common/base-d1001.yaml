@@ -630,7 +630,7 @@ globals:
 # Buttons — D1001 has ONE physical button (GPIO 3, BOOT/IN). We use it for:
 #   * short press in OPERATIONAL: trigger fetch_and_render (manual refresh)
 #   * long press 2s: WiFi reset (clears nvs.net80211, keeps claim state)
-#   * long press 8s: factory reset (luxwx_nvs::erase_all + kept_erase_all + esp_wifi_restore)
+#   * long press 8s: factory reset (luxwx_nvs::kept_erase_all + erase_all + esp_wifi_restore)
 # Status LED (RGB below) gives feedback during the escalating hold.
 # ---------------------------------------------------------------------------
 binary_sensor:
@@ -944,7 +944,8 @@ script:
                   luxwx_nvs::write_string("claim_code", "");
                   luxwx_nvs::write_u8("claimed", 0);
                 }
-                if (step.take) {
+                // Not while a key that would not go is held: it is another server's.
+                if (step.take && luxwx_nvs::read_string("api_key").empty()) {
                   // The address last: until it is there the next boot reads the block again.
                   luxwx_nvs::write_string("server_builtin", "${api_base}");
                   luxwx_nvs::write_u8("server_set", 1);
@@ -965,7 +966,9 @@ script:
           // the display uses. The published build's built-in is empty: such a display asks.
           auto boot = luxtokens_portal::boot_server(
               luxwx_nvs::read_string("server_url"), luxwx_nvs::read_string("server_builtin"),
-              luxwx_nvs::read_u8("server_set") == 1, "${api_base}", id(ota_success_pending));
+              luxwx_nvs::read_u8("server_set") == 1, "${api_base}",
+              // Back on the old image after an update: the update recorded its own built-in server.
+              id(ota_success_pending) || id(wake_reason) == "ota_rollback");
           // Each server's id, key and claim are kept in lxkeys (portal_input.h, remember /
           // recall): a display moved back to a server it was claimed on shows usage again with
           // no new claim, whether it moved by a USB install (which blanks NVS) or by a firmware
@@ -974,13 +977,15 @@ script:
           luxwx_nvs::Live live;
           luxwx_nvs::Kept kept;
           if (boot.forget_identity) {
-            luxtokens_portal::switch_server(live, kept, luxwx_nvs::read_string("server_url"), boot.server);
-            ESP_LOGW("sm", "Server changed with the firmware");
+            boot.write = luxtokens_portal::switch_server(live, kept, luxwx_nvs::read_string("server_url"), boot.server);
+            ESP_LOGW("sm", boot.write ? "Server changed with the firmware" : "The old server's key could not be erased");
           }
-          if (boot.write) {
-            luxwx_nvs::write_string("server_url", boot.server);
+          if (boot.write && luxwx_nvs::write_string("server_url", boot.server)) {
             luxwx_nvs::write_string("server_builtin", "${api_base}");
           }
+          // The address flash holds, whichever writes failed: the next boot reads the same one, and
+          // a key is kept beside it.
+          boot.server = luxwx_nvs::read_string("server_url");
           id(api_base) = boot.server;
           ESP_LOGI("sm", "Server: %s", boot.server.c_str());
           if (luxtokens_portal::recall(live, kept, boot.server)) {
@@ -2573,7 +2578,7 @@ script:
   #   2s+     reboot armed → solid amber LED (status). On release, esp_restart
   #                          (NVS preserved, claim/registration intact).
   #   8s+     factory reset → fast red blink, then solid red. On release,
-  #                          do_factory_reset (luxwx_nvs::erase_all, kept_erase_all +
+  #                          do_factory_reset (luxwx_nvs::kept_erase_all, erase_all +
   #                          esp_wifi_restore + reboot).
   #
   # Each stage checks the LIVE button state (id(btn_boot).state) rather
@@ -2657,8 +2662,10 @@ script:
       - lambda: 'id(active_screen) = 6;'
       - script.execute: render_screen
       - lambda: |-
+          // Every server's kept key too, and first: a power cut before the rest leaves the display as
+          // it was, where the next boot would take a kept key back into a blank one.
+          luxwx_nvs::kept_erase_all();
           luxwx_nvs::erase_all();
-          luxwx_nvs::kept_erase_all();  // every server's kept key too: a reset forgets them all
           esp_wifi_restore();
           // ESPHome's own saved WiFi (its preferences, what has_sta reads) too, so the display
           // comes back to SETUP rather than rejoining the network.

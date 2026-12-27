@@ -88,12 +88,15 @@ inline std::map<std::string, std::string> &nvs_of(nvs_handle_t h) { return h == 
 // The power goes once `nvs_writes_left` more writes have reached flash (-1: it stays on).
 struct PowerCut {};
 inline int nvs_writes_left = -1;
-inline void nvs_write() { if (nvs_writes_left == 0) throw PowerCut(); if (nvs_writes_left > 0) nvs_writes_left--; }
+// One write fails and leaves flash as it was: the one after `nvs_fails_at` more (-1: none), or every one.
+inline int nvs_fails_at = -1; inline bool nvs_fails = false;
+inline esp_err_t nvs_write() { if (nvs_writes_left == 0) throw PowerCut(); if (nvs_writes_left > 0) nvs_writes_left--;
+  if (nvs_fails_at >= 0 && nvs_fails_at-- == 0) return ESP_FAIL; return nvs_fails ? ESP_FAIL : ESP_OK; }
 inline esp_err_t nvs_open(const char *, int, nvs_handle_t *h) { *h = 1; return ESP_OK; }
 inline esp_err_t nvs_open_from_partition(const char *part, const char *, int, nvs_handle_t *h) { *h = 2; return std::string(part) == "lxkeys" ? ESP_OK : ESP_FAIL; }
 inline esp_err_t nvs_flash_init() { return ESP_OK; } inline esp_err_t nvs_flash_erase() { nvs.clear(); return ESP_OK; }
 inline esp_err_t nvs_flash_init_partition(const char *) { return ESP_OK; } inline esp_err_t nvs_flash_erase_partition(const char *) { lxkeys.clear(); return ESP_OK; }
-inline esp_err_t nvs_erase_all(nvs_handle_t h) { nvs_write(); nvs_of(h).clear(); return ESP_OK; }
+inline esp_err_t nvs_erase_all(nvs_handle_t h) { if (nvs_write() != ESP_OK) return ESP_FAIL; nvs_of(h).clear(); return ESP_OK; }
 // The iterator over a partition's strings: found and moved on by nvs_entry_find and nvs_entry_next, which
 // free it and null it at the end, as ESP-IDF 5 does.
 enum nvs_type_t { NVS_TYPE_U8 = 0x01, NVS_TYPE_STR = 0x21 }; struct nvs_entry_info_t { char namespace_name[16]; char key[16]; nvs_type_t type; };
@@ -108,12 +111,12 @@ inline void nvs_close(nvs_handle_t) {}
 inline esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
 inline esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *o, size_t *l) { auto &m = nvs_of(h); auto it = m.find(k); if (it == m.end()) return ESP_ERR_NVS_NOT_FOUND;
   if (!o) { *l = it->second.size() + 1; return ESP_OK; } if (*l < it->second.size() + 1) return ESP_FAIL; memcpy(o, it->second.c_str(), it->second.size() + 1); *l = it->second.size() + 1; return ESP_OK; }
-inline esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v) { nvs_write(); nvs_of(h)[k] = v; return ESP_OK; }
+inline esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v) { if (nvs_write() != ESP_OK) return ESP_FAIL; nvs_of(h)[k] = v; return ESP_OK; }
 inline esp_err_t nvs_get_u32(nvs_handle_t h, const char *k, uint32_t *v) { auto &m = nvs_of(h); auto it = m.find(k); if (it == m.end()) return ESP_ERR_NVS_NOT_FOUND; *v = (uint32_t) atoi(it->second.c_str()); return ESP_OK; }
 inline esp_err_t nvs_get_u8(nvs_handle_t h, const char *k, uint8_t *v) { uint32_t n; esp_err_t e = nvs_get_u32(h, k, &n); if (e == ESP_OK) *v = (uint8_t) n; return e; }
-inline esp_err_t nvs_set_u32(nvs_handle_t h, const char *k, uint32_t v) { nvs_write(); nvs_of(h)[k] = std::to_string(v); return ESP_OK; }
+inline esp_err_t nvs_set_u32(nvs_handle_t h, const char *k, uint32_t v) { if (nvs_write() != ESP_OK) return ESP_FAIL; nvs_of(h)[k] = std::to_string(v); return ESP_OK; }
 inline esp_err_t nvs_set_u8(nvs_handle_t h, const char *k, uint8_t v) { return nvs_set_u32(h, k, v); }
-inline esp_err_t nvs_erase_key(nvs_handle_t h, const char *k) { nvs_write(); nvs_of(h).erase(k); return ESP_OK; }
+inline esp_err_t nvs_erase_key(nvs_handle_t h, const char *k) { if (nvs_write() != ESP_OK) return ESP_FAIL; nvs_of(h).erase(k); return ESP_OK; }
 // ---- ESPHome
 namespace esphome {
 struct StringRef { const char *p; size_t n; StringRef(const char *a, size_t b) : p(a), n(b) {} const char *c_str() const { return p; } size_t size() const { return n; }

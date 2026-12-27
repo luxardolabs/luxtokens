@@ -154,7 +154,7 @@ inline ConfigStatus config_status(const std::string &status) {
 // What the display uses at boot. `stored` is flash's server_url, `stored_builtin` the built-in
 // server it was written from, `set_in_portal` whether a person chose it in the portal, `builtin`
 // this image's built-in server, `arrived_by_ota` whether this image came over the air (its first
-// boot after an OTA). A server never set in the portal follows an image flashed over USB: a prod
+// boot after an OTA, or the boot back on it after a later one was rolled back). A server never set in the portal follows an image flashed over USB: a prod
 // build on a display first used with dev moves to prod, forgetting the id and key it held for dev.
 // An image that came by OTA never moves the display: its server sent it, whatever it was built for.
 // That first boot records the image's built-in as the one the display's server goes with, so a
@@ -315,16 +315,18 @@ template <typename Live, typename Kept> bool recall(Live &live, Kept &kept, cons
 // server, installed over the air or by esphome upload): `from`'s identity is kept and the live one
 // cleared. The caller then writes `to` as the address, and only after it recalls `to`'s identity: the
 // power can go after any write, and flash must never hold one server's address with another's key.
-// With no `from` (a display from luxwx's firmware, whose
+// False when the old key is still in flash (a write that failed): the display then stays on `from`,
+// whose key it is. With no `from` (a display from luxwx's firmware, whose
 // keys belong to no server it knows), the live identity is dropped, never kept.
 template <typename Live, typename Kept>
-void switch_server(Live &live, Kept &kept, const std::string &from, const std::string &to) {
-  if (from == to) return;
+bool switch_server(Live &live, Kept &kept, const std::string &from, const std::string &to) {
+  if (from == to) return true;
   if (!from.empty()) remember(live, kept, from);
   live.put_str("device_id", "");
   live.put_str("api_key", "");
   live.put_str("claim_code", "");
   live.put_u8("claimed", 0);
+  return live.str("api_key").empty();
 }
 
 }  // namespace luxtokens_portal

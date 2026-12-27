@@ -15,6 +15,7 @@ cut range $base 'wifi_config_t sta_conf;' 'ESP_LOGI("sm", "Saved STA SSID' > "$o
 # state_machine's choice of server and identity, from the install page's block on, with the image's built-in server a variable.
 cut range $base 'if (luxwx_nvs::read_string("server_url").empty()) {' 'luxtokens_portal::remember(live, kept, boot.server);' \
   | sed 's/"${api_base}"/builtin_server/g' > "$out/boot_server.inc"
+cut block $base 'luxwx_nvs::kept_erase_all();' > "$out/factory_reset.inc"
 cut block d1001.yaml 'Scan cache: %d results' > "$out/list.inc"
 awk '/^template<typename T> class FixedVector/{p=1} p{print} p&&/^};/{exit}' /esphome/esphome/core/helpers.h > "$out/fixedvector.inc"
 flags="-std=gnu++20 -g -O1 -w -fsanitize=address,undefined -DUSE_CAPTIVE_PORTAL -DUSE_ESP32 -I$out -Itests/portal/stub -I$portal -Icomponents/luxwx_nvs"
