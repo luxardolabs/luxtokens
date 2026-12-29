@@ -1,6 +1,6 @@
 {
   "guard": "luxaudit",
-  "guard_version": "0.24.0",
+  "guard_version": "0.25.0",
   "repo": "/repo",
   "packages": 228,
   "source": "poetry.lock, package-lock.json",
@@ -18,14 +18,14 @@
   "by_public_version": [],
   "warnings": [],
   "image": {
-    "ref": "luxardolabs/luxtokens:2026.12.31",
+    "ref": "luxardolabs/luxtokens:2026.12.32",
     "inert": false,
     "inert_reason": "",
     "error": "",
     "not_released": [],
     "os": [
       {
-        "image": "luxardolabs/luxtokens:2026.12.31",
+        "image": "luxardolabs/luxtokens:2026.12.32",
         "declared": "luxardolabs/luxtokens:{version}",
         "title": "luxtokens",
         "family": "debian",
@@ -34,6 +34,7 @@
       }
     ],
     "vulnerable": [],
+    "kernel_headers": [],
     "deferred": []
   },
   "ignore_rows": {
@@ -41,6 +42,6 @@
     "expired": [],
     "unjudged": []
   },
-  "commit": "ececa426ed71a2a33b31f2f406ce49e1c2df5d1a",
-  "generated_at": "2026-12-27T16:09:23Z"
+  "commit": "061490d36656fabf4fbb50970763415fbcac88a6",
+  "generated_at": "2026-12-29T23:46:08Z"
 }

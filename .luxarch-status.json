@@ -1,6 +1,6 @@
 {
   "guard": "luxarch",
-  "guard_version": "0.391.1",
+  "guard_version": "0.392.0",
   "repo": "/repo",
   "targets": [
     {
@@ -1543,13 +1543,13 @@
         },
         {
           "rule": "fw.color_mode_tokens",
-          "status": "INERT",
+          "status": "PASS",
           "since": "0.107.0",
           "violations": 0,
           "crashed": false,
           "deferred": false,
-          "inert": true,
-          "inert_reason": "no [color_tokens] palette declared \u2014 declare it (token \u2192 tailwind color) to enforce that a hand-rolled light/dark pair uses the token; off until then",
+          "inert": false,
+          "inert_reason": "",
           "unjudged": [],
           "fix": "",
           "example": ""
@@ -1914,9 +1914,7 @@
           "deferred": false,
           "inert": false,
           "inert_reason": "",
-          "unjudged": [
-            "."
-          ],
+          "unjudged": [],
           "fix": "",
           "example": ""
         },
@@ -2584,14 +2582,53 @@
           "unjudged": [],
           "fix": "",
           "example": ""
+        },
+        {
+          "rule": "fw.component_library",
+          "status": "PASS",
+          "since": "0.392.0",
+          "violations": 0,
+          "crashed": false,
+          "deferred": false,
+          "inert": false,
+          "inert_reason": "",
+          "unjudged": [],
+          "fix": "",
+          "example": ""
+        },
+        {
+          "rule": "fw.navigation_registry",
+          "status": "PASS",
+          "since": "0.392.0",
+          "violations": 0,
+          "crashed": false,
+          "deferred": false,
+          "inert": false,
+          "inert_reason": "",
+          "unjudged": [],
+          "fix": "",
+          "example": ""
+        },
+        {
+          "rule": "fw.design_declared",
+          "status": "PASS",
+          "since": "0.392.0",
+          "violations": 0,
+          "crashed": false,
+          "deferred": false,
+          "inert": false,
+          "inert_reason": "",
+          "unjudged": [],
+          "fix": "",
+          "example": ""
         }
       ],
       "summary": {
-        "PASS": 168,
+        "PASS": 172,
         "FAIL": 0,
         "XFAIL": 0,
         "XPASS": 0,
-        "INERT": 30
+        "INERT": 29
       },
       "unrendered_bodies": 0
     }
@@ -3251,7 +3288,7 @@
       {
         "rule": "repo.images_on_fleet_line",
         "status": "PASS",
-        "since": "0.282.0",
+        "since": "0.392.0",
         "violations": 0,
         "crashed": false,
         "deferred": false,
@@ -3471,13 +3508,13 @@
       },
       {
         "rule": "repo.front_upstream_pinned",
-        "status": "INERT",
+        "status": "PASS",
         "since": "0.390.0",
         "violations": 0,
         "crashed": false,
         "deferred": false,
-        "inert": true,
-        "inert_reason": "no compose service runs a proxy on a network other projects' containers join \u2014 nothing to check",
+        "inert": false,
+        "inert_reason": "",
         "unjudged": [],
         "fix": "",
         "example": ""
@@ -3551,13 +3588,13 @@
       },
       {
         "rule": "repo.prod_host_declared",
-        "status": "INERT",
+        "status": "PASS",
         "since": "0.389.0",
         "violations": 0,
         "crashed": false,
         "deferred": false,
-        "inert": true,
-        "inert_reason": "no `[prod_host]` declares that this repo's prod stack is a compose stack behind a prod host's edge (a prod on kustomize or a platform of its own is not judged). A compose prod stack on a fleet prod host declares it. Declare how the prod stack is reached, in `.luxarch.toml`: `[prod_host]` with `front` (\"nginx\": its own nginx takes the request, or \"app\": the app itself), `service` (the compose service the prod edge hands requests to), `network` (the prod host's edge network), `edge` (the edge's pinned address on it) and `address` (this front's pinned address, from infra's table). --doc FLEET-BUILD-DEPLOY-STANDARD, \"The prod edge\"",
+        "inert": false,
+        "inert_reason": "",
         "unjudged": [],
         "fix": "",
         "example": ""
@@ -3785,20 +3822,20 @@
       }
     ],
     "summary": {
-      "PASS": 86,
+      "PASS": 88,
       "FAIL": 0,
       "XFAIL": 0,
       "XPASS": 0,
-      "INERT": 5
+      "INERT": 3
     }
   },
   "summary": {
-    "PASS": 254,
+    "PASS": 260,
     "FAIL": 0,
     "XFAIL": 0,
     "XPASS": 0,
-    "INERT": 35
+    "INERT": 32
   },
-  "commit": "ececa426ed71a2a33b31f2f406ce49e1c2df5d1a",
-  "generated_at": "2026-12-27T16:09:23Z"
+  "commit": "061490d36656fabf4fbb50970763415fbcac88a6",
+  "generated_at": "2026-12-29T23:46:08Z"
 }
