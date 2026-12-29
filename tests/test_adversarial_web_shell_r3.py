@@ -27,7 +27,7 @@ from tests.test_theme_packs import PACKS, contrast
 
 MACROS = Path(__file__).resolve().parent.parent / "app" / "templates" / "web" / "macros"
 TABLES = (MACROS / "tables.html").read_text()
-FORMS = (MACROS / "forms.html").read_text()
+FORMS = (MACROS / "library" / "forms.html").read_text()
 BADGES = (MACROS / "badges.html").read_text()
 
 
@@ -46,20 +46,9 @@ def _class(source: str, pattern: str) -> str:
 
 # The zebra tint table_row lays under every even row.
 ZEBRA = _sel(_class(TABLES, r"index % 2 == 0 %\}(bg-[a-z]+-\d+/\d+)\{"))
-# A field's border and fill: the outlined box the text input and the select share (gtm's
-# outlined fields; tests/test_field_outline.py pins that both macros draw the same one).
-INPUT_BORDER = _sel(
-    _class(
-        FORMS,
-        r'<fieldset class="group block border border-solid (border-[a-z]+-\d+(?:/\d+)?) rounded-lg',
-    )
-)
-INPUT_FILL = _sel(
-    _class(
-        FORMS,
-        r'<fieldset class="group block border border-solid border-\S+ rounded-lg (bg-[a-z]+-\d+(?:/\d+)?) ',
-    )
-)
+# A field's border and fill: the one box the library draws a text input and a select in.
+INPUT_BORDER = _sel(_class(FORMS, r'"control": "[^"]*(border-fg-muted)'))
+INPUT_FILL = _sel(_class(FORMS, r'"control": "[^"]*(bg-surface)'))
 SELECT_BORDER = INPUT_BORDER
 SELECT_FILL = INPUT_FILL
 # badge(…, "brand") and badge(…, "success"), and info_box(variant="brand").
@@ -73,9 +62,8 @@ SUCCESS_BG, SUCCESS_TEXT = (
 )
 INFO_BG = _class(BADGES, r"'brand': \{'bg': '(bg-[^']+)'")
 INFO_TEXT = _class(BADGES, r"'brand': \{[^}]*'text_color': '(text-[^']+)'")
-# file_input's button, and td_return's positive figure.
-FILE_TEXT = _class(FORMS, r"file:(text-[a-z]+-\d+) ")
-FILE_BG = _class(FORMS, r"file:(bg-[a-z]+-\d+) ")
+# file_input's words, and td_return's positive figure.
+FILE_TEXT = _class(FORMS, r'"file": "[^"]*(text-fg-muted)')
 RETURN_UP = _class(TABLES, r"value > 0 %\}(text-[a-z]+-\d+)\{")
 
 # (name, text selector, text property, background layers bottom-up over the page, minimum)
@@ -84,9 +72,9 @@ PAIRS: list[tuple[str, str, str, list[tuple[str, str]], float]] = [
     ("control: page text", ".text-fg", "color", [], 4.5),
     (
         "control: primary at rest",
-        ".text-surface-900",
+        ".text-accent-fg",
         "color",
-        [(".bg-brand-300", "background-color")],
+        [(".bg-accent", "background-color")],
         4.5,
     ),
     # badge("Current", "brand") on device.html, badge("offered", "brand") on firmware.html; both
@@ -161,10 +149,10 @@ PAIRS: list[tuple[str, str, str, list[tuple[str, str]], float]] = [
         4.5,
     ),
     (
-        "file_input button",
-        _sel("file:" + FILE_TEXT, "::file-selector-button"),
+        "file_input",
+        _sel(FILE_TEXT),
         "color",
-        [(_sel("file:" + FILE_BG, "::file-selector-button"), "background-color")],
+        [(INPUT_FILL, "background-color")],
         4.5,
     ),
 ]
@@ -210,17 +198,17 @@ def _alert_is_warn(html: str) -> tuple[bool, str]:
     assert main
     in_auth = "auth" in main.group(1).split()
     detail = f"alert class={alert.group(1)!r}, main class={main.group(1)!r}"
-    # The session layer's emitted form marks its alert `session-error`, which input.css draws warn.
-    emitted = "session-error" in classes
+    # The emitted sign-in form's alert is the library's form_error, drawn in the danger colour.
+    emitted = "text-danger" in classes
     return emitted or ("note" in classes and ("warn" in classes or in_auth)), detail
 
 
 def test_the_built_stylesheet_draws_a_bare_note_dim_and_an_alert_note_warn() -> None:
     # The minifier sorts a rule's selectors.
     assert re.search(r"\.compare,\.note\{[^}]*color:var\(--dim\)", CSS)
-    assert re.search(r"\.admin-setup-error\{[^}]*color:var\(--warn\)", CSS)
     assert re.search(r"\.note\.warn\{color:var\(--warn\)\}", CSS)
-    assert re.search(r"\.session-error\{[^}]*color:var\(--warn\)", CSS)
+    assert re.search(r"\.text-danger\{[^}]*var\(--color-danger\)", CSS)
+    assert re.search(r"--color-danger:var\(--warn\)", CSS)
 
 
 async def test_control_the_sign_in_alert_is_drawn_warn() -> None:

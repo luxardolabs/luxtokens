@@ -156,9 +156,13 @@ async def test_no_closed_route_takes_a_dead_forged_or_doubled_cookie(
                     answer = await c.request(
                         method, path, headers={"Cookie": cookie, **extra}
                     )
-                    if answer.status_code not in (303, 401) or (
-                        "set-cookie" in answer.headers
-                    ):
+                    # A refused sign-out drops the dead cookie; nothing else touches it.
+                    set_cookie = answer.headers.get("set-cookie", "")
+                    dropped = set_cookie.startswith(f'{COOKIE}="";') and (
+                        "Max-Age=0" in set_cookie
+                    )
+                    expected = dropped if path == "/logout" else not set_cookie
+                    if answer.status_code not in (303, 401) or not expected:
                         wrong.append((case, method, path, answer.status_code))
     assert not wrong, wrong
 

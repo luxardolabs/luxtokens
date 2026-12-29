@@ -37,9 +37,7 @@ TAG=2026.12.32                      # the release you want
 ENVIRONMENT=production
 DEFAULT_TIMEZONE=Europe/London      # yours: step 4 builds the tables in it
 ALLOWED_HOSTS=luxtokens.example.net
-FORWARDED_ALLOW_IPS=172.30.1.2      # your proxy's address, step 3
 POSTGRES_PASSWORD=<secret 1>
-DATABASE__URL=postgresql+asyncpg://luxtokens:<secret 1>@db:5432/luxtokens
 OTLP__TOKEN=<secret 2>
 SECRET_KEY=<secret 3>
 ```

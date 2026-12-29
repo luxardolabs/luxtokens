@@ -1,6 +1,7 @@
 {% extends "layouts/base.html" %}
 {% from "macros/ui.html" import page_header, section, stat_card, bar_row, heatmap %}
-{% from "macros/buttons.html" import button %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% block title %}{{ view.title if view.available else "Report" }}{% endblock %}
 {% block content %}
 <div class="history page">
@@ -8,8 +9,8 @@
   <p class="down">The usage database is not answering ({{ view.reason }}). Reload to try again.</p>
 {% else %}
   {% call page_header(view.title | lower, "monthly report", status=view.period_label, status_class="live " ~ ("stale" if view.stale else "ok")) %}
-    {% if view.previous_url %}{{ button("Previous month", href=view.previous_url, variant="secondary", size="sm", icon_left="arrow-left") }}{% endif %}
-    {% if view.next_url %}{{ button("Next month", href=view.next_url, variant="secondary", size="sm", icon_right="arrow-right") }}{% endif %}
+    {% if view.previous_url %}{{ button("Previous month", href=view.previous_url, variant="secondary", size="sm", icon=icon("arrow-left", "w-4 h-4")) }}{% endif %}
+    {% if view.next_url %}{{ button("Next month", href=view.next_url, variant="secondary", size="sm", icon=icon("arrow-right", "w-4 h-4"), class="flex-row-reverse") }}{% endif %}
   {% endcall %}
 
   {% if view.note %}<p class="note">{{ view.note }}</p>{% endif %}

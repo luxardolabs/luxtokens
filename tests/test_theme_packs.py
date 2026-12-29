@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.canned_rows import seed
 from tests.conftest import FakeReader, signed_in_client
+from tests.markup import elements
 
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 THEMES_CSS = (STATIC / "css" / "themes.css").read_text()
@@ -560,10 +561,9 @@ async def test_the_page_offers_every_pack_and_setting(
     seed(reader)
     r = await client.get("/")
     assert r.status_code == 200
-    swatches = re.findall(
-        r'class="swatch" data-display="theme" data-value="([a-z]+)"', r.text
-    )
-    assert sorted(swatches) == THEMES
+    swatches = elements(r.text, "button", data_display="theme")
+    assert sorted(b.attrs["data-value"] for b in swatches) == THEMES
+    assert all("swatch" in b.classes for b in swatches)
     for name in THEMES:
         # Each swatch carries its own pack, so it draws itself in that pack's colors.
         assert f'data-value="{name}" data-theme="{name}" data-scheme="dark"' in r.text

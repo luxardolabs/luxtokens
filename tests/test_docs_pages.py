@@ -25,6 +25,7 @@ from app.services.core.docs_core_service import (
     link_target,
 )
 from tests.conftest import signed_in_client
+from tests.markup import Link, links
 
 ROOT = DOCS_DIR.parent
 # Each guide's page and file.
@@ -79,8 +80,9 @@ async def test_each_guide_is_a_tab_drawn_from_its_file(
     page = await admin.get(path)
     assert page.status_code == 200
     assert f"<h1>{_title(text)}</h1>" in page.text
-    assert re.search(rf'class="on" href="{re.escape(path)}"', page.text)
     shown = next(s for s in SECTIONS if filename in {g.filename for g in s.guides})
+    assert [a.url for a in links(page.text, shown.label) if a.active] == [path]
+    assert [a.label for a in links(page.text, "Docs") if a.active] == [shown.label]
     for guide in shown.guides:
         assert f'href="{f"/docs/{guide.slug}".rstrip("/")}"' in page.text, guide
     for section in SECTIONS:
@@ -191,7 +193,7 @@ async def test_markup_in_a_guide_is_escaped(
 async def test_the_gear_menu_links_the_docs(admin: httpx.AsyncClient) -> None:
     # Every page's shell draws the gear menu; the Releases page's is read here.
     page = await admin.get("/releases")
-    assert re.search(r'class="settings-link" href="/docs">Docs</a>', page.text)
+    assert Link("Docs", "/docs", False) in links(page.text, "About luxtokens")
 
 
 async def test_the_docs_are_behind_the_sign_in() -> None:
@@ -212,9 +214,9 @@ async def test_every_section_has_a_link_in_the_sticky_contents(
     text = (DocsCoreService().folder / filename).read_text(encoding="utf-8")
     headings = [line for line in text.splitlines() if line.startswith(("## ", "### "))]
     page = (await admin.get(path)).text
-    nav = re.search(r'<nav class="docs-contents"[^>]*>(.*?)</nav>', page, re.S)
-    assert nav, "the page has no contents bar"
-    targets = re.findall(r'href="#([^"]+)"', nav.group(1))
+    contents = links(page, "On this page")
+    assert contents, "the page has no contents bar"
+    targets = [a.url.removeprefix("#") for a in contents]
     assert len(targets) == len(headings) + 1  # every heading, and Top
     assert len(set(targets)) == len(targets)
     for target in targets[1:]:

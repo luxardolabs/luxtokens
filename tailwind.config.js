@@ -5,7 +5,10 @@
 // its background and panel, `neutral` the steps between its text and its background, and `fg`
 // its text. Opacity modifiers (`bg-brand-300/10`) mix the variable with transparent.
 //
-// Preflight is off: the pages were drawn without Tailwind's reset, and the reset would move them.
+// The fleet's macro library (app/templates/web/macros/library/) draws with eleven names, the
+// owner's choice (.luxarch.toml [color_tokens], docs/DESIGN.md §1): fg, fg-muted, surface,
+// surface-2, border, accent, accent-fg, success, warning, danger and danger-fg. It is made over
+// Tailwind's reset, so preflight is on.
 
 // A colour Tailwind can give an opacity: `expr` is any CSS colour (a variable, a color-mix).
 const tone = (expr) => ({ opacityValue }) =>
@@ -69,9 +72,6 @@ module.exports = {
     './app/static/js/*.js',
     './app/**/*.py',
   ],
-  corePlugins: {
-    preflight: false,
-  },
   // `m-1`..`m-5` are luxtokens' model colours: the class a model's name, key and bar wear, and the
   // palette key the usage API sends the D1001 (app/schemas/usage_api_schema.py). Tailwind's margin
   // utilities of the same names would move every element wearing one.
@@ -80,10 +80,15 @@ module.exports = {
     extend: {
       colors: {
         fg: {
-          DEFAULT: tone('var(--text)'),
-          muted: ink(82),
+          DEFAULT: tone('var(--color-fg)'),
+          muted: tone('var(--color-fg-muted)'),
           subtle: tone('var(--dim)'),
         },
+        border: tone('var(--color-border)'),
+        accent: { DEFAULT: tone('var(--color-accent)'), fg: tone('var(--color-accent-fg)') },
+        success: tone('var(--color-success)'),
+        warning: tone('var(--color-warning)'),
+        danger: { DEFAULT: tone('var(--color-danger)'), fg: tone('var(--color-danger-fg)') },
         brand: {
           50: accent(85),
           100: accent(70),
@@ -97,6 +102,8 @@ module.exports = {
           900: accent(-88),
         },
         surface: {
+          DEFAULT: tone('var(--color-surface)'),
+          2: tone('var(--color-surface-2)'),
           800: tone('var(--panel)'),
           850: tone('color-mix(in srgb, var(--panel) 50%, var(--bg))'),
           900: tone('var(--bg)'),
@@ -140,6 +147,8 @@ module.exports = {
           900: ink(5), 950: ink(2),
         },
       },
+      // A border with no colour of its own is the pack's line.
+      borderColor: { DEFAULT: 'var(--line)' },
       // A focus ring's offset band is the page behind it; the default ring is the accent.
       ringOffsetColor: { DEFAULT: 'var(--bg)' },
       ringColor: { DEFAULT: tone('var(--accent)') },

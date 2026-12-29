@@ -14,6 +14,7 @@ from app.services.core import usage_core_service as core
 from app.services.views.dashboard_view_service import HOST_WIDTH, host_panel
 from tests.canned_rows import seed
 from tests.conftest import NOW, FakeReader, signed_in_client
+from tests.markup import element
 
 
 @pytest.fixture
@@ -84,11 +85,11 @@ async def test_the_span_buttons_choose_the_host_span_and_the_refresh_keeps_it(
         'hx-get="/panel?by=repo&amp;detail=tools&amp;span=1h&amp;sort=name"' in r.text
     )  # the refresh
     for s in HostSpan:
-        on = 'class="on" ' if s == HostSpan.H1 else 'class="" '
-        assert (
-            f'<button type="button" {on}hx-get="/panel?by=repo&amp;detail=tools&amp;span={s.value}&amp;sort=name"'
-            in r.text
+        button = element(r.text, "button", id=f"span-{s.value}")
+        assert button.attrs["hx-get"] == (
+            f"/panel?by=repo&detail=tools&span={s.value}&sort=name"
         )
+        assert ("on" in button.classes) is (s == HostSpan.H1)
     # The breakdown and detail buttons keep the span.
     assert (
         'hx-get="/panel?by=model&amp;detail=tools&amp;span=1h&amp;sort=name"' in r.text
@@ -107,10 +108,9 @@ async def test_the_page_defaults_to_6h(
     r = await client.get("/")
     assert r.status_code == 200
     assert "processor · memory, last 6h" in r.text
-    assert (
-        'class="on" hx-get="/panel?by=repo&amp;detail=cache&amp;span=6h&amp;sort=name"'
-        in r.text
-    )
+    button = element(r.text, "button", id="span-6h")
+    assert "on" in button.classes
+    assert button.attrs["hx-get"] == "/panel?by=repo&detail=cache&span=6h&sort=name"
 
 
 async def test_an_unknown_span_is_refused(

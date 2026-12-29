@@ -4,13 +4,13 @@ guide of the section shown. Composes DocsCoreService - does NOT access the files
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from starlette.requests import Request
 
 from app.core.templates import markdown_outline
-from app.schemas.docs_schema import DocImage, Guide
-from app.schemas.layout_schema import NavLink
+from app.schemas.docs_schema import DocHeading, DocImage, Guide
 from app.services.core.docs_core_service import (
     IMAGE_TYPES,
     SECTIONS,
@@ -19,6 +19,7 @@ from app.services.core.docs_core_service import (
     link_target,
     section_of,
 )
+from app.services.views.navigation_view_service import NavItem
 
 
 def guide_url(request: Request, guide: Guide) -> str:
@@ -50,6 +51,18 @@ def guide_images(request: Request, guide: Guide) -> Callable[[str], str]:
     return image
 
 
+def contents(outline: list[DocHeading]) -> list[NavItem]:
+    """The page's jump bar: its top, then each ## heading with its ### headings beneath it."""
+    items = [NavItem("Top", "#docs-top")]
+    for heading in outline:
+        item = NavItem(heading.label, f"#{heading.id}")
+        if heading.level == 2 or len(items) == 1:
+            items.append(item)
+        else:
+            items[-1] = replace(items[-1], children=(*items[-1].children, item))
+    return items
+
+
 class DocsViewService:
     """Prepare a guide for the Docs page - WEB ONLY."""
 
@@ -68,7 +81,7 @@ class DocsViewService:
             "section": shown.label,
             # A section's tab opens its first guide.
             "docs_tabs": [
-                NavLink(
+                NavItem(
                     label=s.label,
                     url=guide_url(request, s.guides[0]),
                     active=s == shown,
@@ -76,14 +89,13 @@ class DocsViewService:
                 for s in SECTIONS
             ],
             "guide_tabs": [
-                NavLink(label=g.label, url=guide_url(request, g), active=g == guide)
+                NavItem(label=g.label, url=guide_url(request, g), active=g == guide)
                 for g in shown.guides
             ],
             "markdown": markdown,
             "links": guide_links(request, guide),
             "images": guide_images(request, guide),
-            # The page's jump bar: each ## heading, then its ### headings.
-            "outline": markdown_outline(markdown),
+            "contents": contents(markdown_outline(markdown)),
         }
 
     def get_image(self, name: str) -> DocImage | None:

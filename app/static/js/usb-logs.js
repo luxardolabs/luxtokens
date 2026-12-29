@@ -85,7 +85,8 @@ for (const panel of document.querySelectorAll("[data-usb-logs]")) {
 
   start.addEventListener("click", async () => {
     try {
-      port = await navigator.serial.requestPort();
+      if (navigator.serial) port = await navigator.serial.requestPort();
+      if (!port) return;
       await port.open({ baudRate: 115200, bufferSize: 8192 });
     } catch (error) {
       if (error.name !== "NotFoundError") show(`Could not reach the display: ${error.message}`);

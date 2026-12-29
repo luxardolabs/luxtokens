@@ -1,6 +1,6 @@
 # Web design
 
-The visual and layout decisions the web pages' macros carry (Today, Trends, Breakdowns, Report, Insights, the admin pages, sign-in). A macro implements one of these; a page never restates one with raw classes. Each rule names the published guidance it rests on, so a change to it is argued against that source, not against taste. ADR-001 decides the shell (one layout, one navigation registry, one column, the fleet stack); this is what goes inside it. The D1001 display has its own design (ADR-002, `firmware/d1001/DESIGN.md`).
+The visual and layout decisions the web pages' macros carry (Today, Trends, Breakdowns, Report, Insights, the admin pages, sign-in). A macro implements one of these; a page never restates one with raw classes. Each rule names the published guidance it rests on, so a change to it is argued against that source, not against taste. ADR-001 decides the shell (one layout, one navigation registry, one column, the fleet stack); this is what goes inside it. Every button, field, menu and tab row is the fleet's macro library (`macros/library/`, luxarch's, unedited but for its skins); a control of our own calls it. The D1001 display has its own design (ADR-002, `firmware/d1001/DESIGN.md`).
 
 The mechanical subset is held by luxarch's `fw.design_*` rules (`[design]` in `.luxarch.toml`, `luxarch --playbook design-decisions`) and by `tests/test_design_*.py`; the rest is held by review against this page.
 
@@ -18,9 +18,20 @@ The mechanical subset is held by luxarch's `fw.design_*` rules (`[design]` in `.
 
 Every colour is a theme pack's variable (`app/static/css/themes.css`, 15 packs, each dark and light; `tailwind.config.js` maps Tailwind's names onto them). The neutral steps are `neutral-*` (and the tokens `fg`, `fg-muted`, `fg-subtle`, `surface-*`); Tailwind's `slate`, `gray`, `zinc` and `stone` are not used: two neutral families read as two products. *(Material; Refactoring UI)*
 
+The macro library draws with eleven names, the owner's choice of 2026-12-29 (`[color_tokens]` in `.luxarch.toml`, `--color-*` in `input.css`), so it follows the reader's theme too:
+
+| Token                  | Is the pack's                                  | Why                                              |
+| ---------------------- | ---------------------------------------------- | ------------------------------------------------ |
+| `fg`, `fg-muted`       | text, dim                                      | dim is the quietest text allowed (§2)            |
+| `surface`, `surface-2` | panel, a tenth of the text over the background | a card, and what is raised or hovered on it (§4) |
+| `border`               | line                                           | every rule and card edge                         |
+| `accent`, `accent-fg`  | accent, background                             | the primary action and the focus mark (§3)       |
+| `success`, `warning`   | ok, accent                                     | §3's emerald and amber                           |
+| `danger`, `danger-fg`  | warn, background                               | a destructive action or an error (§3)            |
+
 ## 2. Text contrast
 
-Body text is `text-fg` or `text-fg-muted`, labels and meta `text-fg-subtle` (`neutral-400`, the pack's `--dim`, held at 4.5:1 by `tests/test_theme_packs.py`). Nothing smaller than 18px is darker than `neutral-400`. Hierarchy between label and meta comes from size and weight, not a darker grey. *(WCAG 1.4.3; Refactoring UI)*
+Body text is `text-fg` or `text-neutral-200`, labels and meta `text-fg-muted` (`text-fg-subtle`, `neutral-400`: the pack's `--dim`, held at 4.5:1 by `tests/test_theme_packs.py`). Nothing smaller than 18px is darker than `neutral-400`. Hierarchy between label and meta comes from size and weight, not a darker grey. *(WCAG 1.4.3; Refactoring UI)*
 
 ## 3. Colour carries meaning, and only meaning
 
@@ -62,7 +73,7 @@ A page that is about one thing (a display, a playlist) puts its name in the titl
 
 ## 8. Destructive and irreversible actions: press again to confirm
 
-A destructive action (delete, a new key that cuts a display off, revoke) is one button that arms on the first press and acts on the second: the first press turns it solid red and reads "Press again to confirm"; a second press within 4 s submits; otherwise it disarms. A confirmed press fires once. No confirming checkbox, no browser `confirm()` dialog, no modal: the confirmation is in place, on the thing pressed, and costs one extra press only for what cannot be undone. (`arm_button` in `macros/buttons.html`, `app/static/js/arm.js`, a page script under `script-src 'self'`.) Without JavaScript the button submits on its first press with a hidden `confirmed` field set by the script only, so the server refuses it and says why. *(NN/g, confirmation in proportion to the cost)*
+A destructive action (delete, a new key that cuts a display off, revoke) is one button that arms on the first press and acts on the second: the first press turns it solid red and reads "Press again to confirm"; a second press within 4 s submits; otherwise it disarms. A confirmed press fires once. No confirming checkbox, no browser `confirm()` dialog, no modal: the confirmation is in place, on the thing pressed, and costs one extra press only for what cannot be undone. (`arm_button` in `macros/buttons.html`, which calls the library's `button`; `app/static/js/arm.js`, a page script under `script-src 'self'`.) Without JavaScript the button submits on its first press with a hidden `confirmed` field set by the script only, so the server refuses it and says why. *(NN/g, confirmation in proportion to the cost)*
 
 A reversible action (turn a display off and on) is a plain button: it asks for nothing.
 
@@ -72,7 +83,7 @@ The actions on one object (a display: turn off, new key, delete) are one **Actio
 
 ## 10. Fields and forms
 
-- A field is the outlined box of `macros/forms.html`: its label in the border, the value inside with room on every side.
+- A field is the library's (`macros/library/forms.html`), its skin an outlined box with the label on its top line and the value inside with room on every side. Its border is `fg-muted`, 3:1 from its fill.
 - Focus colours the box's border and label (a 2px border, the accent); it draws nothing outside the box, so a field never touches its neighbour or its card's edge at any zoom. *(WCAG 2.4.7, 1.4.11)*
 - A card's body has 16px padding (`p-4`); fields in it are 16px apart.
 - Fields that belong together sit in a row on a wide screen (`grid sm:grid-cols-2` or `lg:grid-cols-3`) and stack on a narrow one.

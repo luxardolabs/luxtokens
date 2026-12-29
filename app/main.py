@@ -104,6 +104,8 @@ app = FastAPI(
 app.state.templates = templates
 # slowapi finds the limiter here; the emitted handler answers its 429.
 app.state.limiter = limiter
+# The navigation registry asks it whether to offer the developer pages' links.
+app.state.settings = settings
 install_error_handlers(app, headers=write_headers)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(health_router.router, prefix="/health")

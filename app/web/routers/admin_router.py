@@ -8,12 +8,12 @@ from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BeforeValidator
 
+from app.core.config import settings
 from app.core.rate_limit import CLAIM_RATE_LIMIT, limiter
 from app.core.safe_redirect import safe_redirect_target
 from app.models.enum_model import HardwareModel
 from app.schemas.admin_schema import ClaimDone, DeviceDone
 from app.services.views.database_view_service import DatabaseViewService
-from app.services.views.layout_view_service import dev_pages_shown
 from app.services.views.page_address_view_service import PageAddressViewService
 from app.web.deps import AdminView, DbSession, PlaylistView
 from app.web.templates import templates
@@ -63,7 +63,7 @@ async def database_page(request: Request, db: DbSession) -> HTMLResponse:
 async def components_page(request: Request) -> HTMLResponse:
     """The component catalogue: every macro of the app, drawn live in the reader's theme. A
     developer's page: not found on production."""
-    if not dev_pages_shown():
+    if not settings.dev_pages_shown:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     return templates.TemplateResponse(request, "pages/admin/components.html", {})
 

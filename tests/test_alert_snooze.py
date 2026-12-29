@@ -20,6 +20,7 @@ from app.services.core import thresholds_core_service as thresholds
 from app.services.views.insights_view_service import alert_rows
 from tests.canned_rows import seed
 from tests.conftest import FakeReader, signed_in_client
+from tests.markup import element, elements
 from tests.test_thresholds import _hook, _tool
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -168,10 +169,10 @@ async def test_today_draws_the_snooze_controls(
     html = (await client.get("/")).text
     look = html.split("<h2>needs a look</h2>")[1].split("</section>")[0]
     assert 'data-alert-key="Rate limited" data-alert-mark="{&#34;failed&#34;:' in look
-    assert (
-        'data-alert-snooze title="Hide it until it happens again">snooze</button>'
-        in look
-    )
+    snooze = element(look, "button", data_alert_snooze="")
+    assert snooze.text.strip() == "snooze"
+    assert snooze.attrs["title"] == "Hide it until it happens again"
+    assert elements(look, "button", data_alert_unsnooze="")
     assert '<p class="alert-snoozed" data-alert-snoozed hidden>' in look
     assert "/static/js/snooze.js" in html
 

@@ -11,6 +11,7 @@ from app.models.enum_model import BreakdownDimension
 from app.services.core import usage_core_service as core
 from tests.canned_rows import req, seed
 from tests.conftest import FakeReader, answer_once, signed_in_client
+from tests.markup import element
 
 
 @pytest.fixture
@@ -32,7 +33,8 @@ async def test_the_page_renders_the_panel(
         # Each host's charts, and its show/hide button at the top of the section (on by default).
         assert f'<div class="host" data-host="{name}">' in r.text
         assert f'class="host-name">{name}<' in r.text
-        assert f'class="on" data-host-toggle="{name}" aria-pressed="true"' in r.text
+        shown = element(r.text, "button", data_host_toggle=name)
+        assert "on" in shown.classes and shown.attrs["aria-pressed"] == "true"
     assert r.text.index("data-host-toggle=") < r.text.index('class="host"')
     assert "/static/js/host-toggles.js" in r.text
     assert 'data-popout="/"' in r.text

@@ -128,7 +128,7 @@ def _options(
                 request,
                 choice._replace(by=d, then=None if choice.then is d else choice.then),
             ),
-            selected=choice.by is d,
+            active=choice.by is d,
         )
         for d in HistoryDimension
     ]
@@ -136,13 +136,13 @@ def _options(
         LinkOption(
             label="none",
             url=page_url(request, choice._replace(then=None)),
-            selected=choice.then is None,
+            active=choice.then is None,
         ),
         *(
             LinkOption(
                 label=d.value,
                 url=page_url(request, choice._replace(then=d)),
-                selected=choice.then is d,
+                active=choice.then is d,
             )
             for d in HistoryDimension
             if d is not choice.by
@@ -156,7 +156,7 @@ def _heads(request: Request, choice: BreakdownChoice) -> list[SortHead]:
         SortHead(
             label=label,
             url="" if sort is None else page_url(request, choice._replace(sort=sort)),
-            selected=sort is choice.sort,
+            active=sort is choice.sort,
             num=num,
         )
         for label, sort, num in COLUMNS

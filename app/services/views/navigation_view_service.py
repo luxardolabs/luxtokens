@@ -60,23 +60,48 @@ class Navigation:
 
 
 # --- EDIT THIS: the route the brand links to.
-HOME = "dashboard.index"
+HOME = "web.dashboard"
 
 # --- EDIT THIS: the route that ends the session (a POST), or None in an app with no sign-in.
 SIGN_OUT: NavEntry | None = NavEntry("Sign out", "auth.logout")
 
 # --- EDIT THIS: every link the app's pages share, by where it is drawn.
 NAVIGATION: dict[str, tuple[NavEntry, ...]] = {
+    # The top bar.
     "main": (
-        NavEntry("Dashboard", "dashboard.index"),
-        NavEntry("Settings", "settings.page"),
+        NavEntry("Today", "web.dashboard"),
+        NavEntry("Trends", "web.trends"),
+        NavEntry("Breakdowns", "web.breakdowns"),
+        NavEntry("Report", "web.report.current"),
+        NavEntry("Insights", "web.insights"),
+        NavEntry("Admin", "admin.index"),
+    ),
+    # The admin's tabs, under the top bar on each of these pages. A display's own page
+    # (/admin/devices/<id>) is beneath Displays.
+    "admin": (
+        NavEntry("Displays", "admin.index"),
+        NavEntry("Playlists", "admin.playlists"),
+        NavEntry("USB", "admin.install"),
+        NavEntry("Claim", "admin.devices.claim"),
+        NavEntry("Firmware", "admin.firmware"),
+        NavEntry("Database", "admin.database"),
+        NavEntry("Components", "admin.components"),
+        NavEntry("Password", "account.password"),
+    ),
+    # The gear menu's foot.
+    "footer": (
+        NavEntry("Docs", "docs.index"),
+        NavEntry("Releases", "releases.notes"),
     ),
 }
 
 
 # --- EDIT THIS: whether this request's viewer is offered the link. The route still refuses them.
 def is_shown(entry: NavEntry, request: Request) -> bool:
-    return True
+    # The component catalogue is a developer page, which production does not have.
+    return entry.route != "admin.components" or bool(
+        request.app.state.settings.dev_pages_shown
+    )
 
 
 # -----------------------------------------------------------------------------------------------

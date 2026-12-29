@@ -50,7 +50,7 @@ async function shown(page) {
 }
 
 async function submitForm(page) {
-  await Promise.all([page.waitForNavigation(), page.click("form:not(.sign-out) button[type=submit]")]);
+  await Promise.all([page.waitForNavigation(), page.click("form:not(.sign-out form) button[type=submit]")]);
 }
 
 // Sign in as the throwaway account's owner through the sign-in form. Answers what it then shows.

@@ -19,6 +19,7 @@ from app.services.views.context_chart_view_service import (
     ContextChartViewService,
 )
 from tests.conftest import FakeReader
+from tests.markup import Link, links
 from tests.store_rows import cost, event, insert
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -348,11 +349,8 @@ async def test_the_page_shows_the_chart_compactions_and_tables(
     r = await admin_client.get("/insights")
     assert r.status_code == 200
     html = r.text
-    assert (
-        '<a class="nav-link on" href="/insights" aria-current="page">Insights</a>'
-        in html
-    )
-    assert '<a class="on" href="/insights" aria-current="true">24 hours</a>' in html
+    assert Link("Insights", "/insights", True) in links(html, "Pages")
+    assert Link("24 hours", "/insights", True) in links(html, "Range")
     assert 'class="agent m-1"' in html and 'class="agent m-1 sub"' in html
     assert "compaction (automatic): 365k → 43.0k" in html
     # Permission decisions and MCP connections in words, never Claude Code's codes.

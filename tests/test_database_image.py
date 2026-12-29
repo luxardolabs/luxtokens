@@ -65,3 +65,15 @@ async def test_the_running_database_is_the_pinned_one(db: AsyncSession) -> None:
     ).one()
     assert f"timescale/timescaledb:{version}-pg18" in _service("db")
     assert telemetry == "off"
+
+
+def test_the_app_reaches_its_database_by_address_on_a_network_of_their_own() -> None:
+    """The app joins the edge, where any container can claim the name `db` and be handed the
+    connection, its password included."""
+    for service in ("app-dev", "app"):
+        block = _service(service)
+        assert "DATABASE__URL: *database-url" in block, service
+        assert "luxtokens_front:\n        ipv4_address: 172.28.57.11" in block, service
+    assert "ipv4_address: 172.28.57.12" in _service("db")
+    url = re.search(r'&database-url "([^"]+)"', _read("compose.yml"))
+    assert url is not None and url[1].endswith("@172.28.57.12:5432/luxtokens")

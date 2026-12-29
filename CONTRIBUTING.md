@@ -22,9 +22,9 @@ cd luxtokens
 cp Makefile.local.example Makefile.local   # your registry, dev domain and prod host; gitignored
 ```
 
-`Makefile.local` holds what is particular to your machines (`REGISTRY`, `DEV_DOMAIN`, `PROD_NODE`, `PROD_DIR`, `PROD_URL`).
+`Makefile.local` holds what is particular to your machines (`REGISTRY`, `DEV_DOMAIN`, `PROD_NODE`, `PROD_DIR`, `PROD_DOMAIN`).
 
-The checks below run the fleet's guard images (luxlint, luxarch and luxaudit), which are internal tooling pulled from `REGISTRY`, not published images. Without access to that registry they do not run.
+The checks below run the fleet's guard images (luxlint, luxarch and luxaudit), which are internal tooling pulled from `REGISTRY`, not published images. Without access to that registry the linters do not run, but the tests do: `make test-one` and `make test-fast` then read the committed `test-suite.pytest.ini`.
 
 ### Tests, lint, and the full check
 

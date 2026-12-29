@@ -61,7 +61,8 @@ def test_twelve_hour_is_the_default_and_the_menu_offers_both() -> None:
     js = DISPLAY_JS.read_text()
     assert re.search(r'clock:\s*\["12h",\s*"24h"\]', js)
     assert "root.dataset.clock = current.clock" in js
-    menu = render('{% include "partials/settings.html" %}')
+    links = {"groups": {"footer": ()}}
+    menu = render('{% include "partials/settings.html" %}', navigation=links)
     assert 'data-display="clock" data-value="12h"' in menu
     assert 'data-display="clock" data-value="24h"' in menu
 

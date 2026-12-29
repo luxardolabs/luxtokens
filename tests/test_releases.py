@@ -15,6 +15,7 @@ from app.core.templates import SURFACE_BADGES, render_markdown
 from app.main import app
 from app.services.core.release_notes_core_service import ReleaseNotesCoreService
 from tests.conftest import signed_in_client
+from tests.markup import Link, links
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 VERSION = (APP_DIR.parent / "VERSION").read_text().strip()
@@ -41,7 +42,7 @@ async def test_releases_opens_on_the_latest_notes_with_both_tabs_and_badges(
     latest = _versions("release_notes")[0]
     assert latest == VERSION
     assert f"<h1>{latest} " in page.text  # the latest notes' own title
-    assert re.search(r'class="on" href="/releases"', page.text)
+    assert Link("Release notes", "/releases", True) in links(page.text, "Releases")
     assert 'href="/releases/change-logs"' in page.text
     for version in _versions("release_notes"):
         assert f'<option value="{version}"' in page.text, version
@@ -55,8 +56,8 @@ async def test_the_change_log_tab_shows_the_technical_log(
     assert page.status_code == 200
     assert "<h1>2026.12.4 " in page.text
     assert "Deploy runbook" in page.text
-    assert re.search(
-        r'class="on" href="/releases/change-logs\?v=2026\.12\.4"', page.text
+    assert Link("Change log", "/releases/change-logs?v=2026.12.4", True) in links(
+        page.text, "Releases"
     )
 
 
@@ -107,8 +108,8 @@ async def test_the_gear_menu_links_releases_and_the_top_bar_does_not(
     admin: httpx.AsyncClient,
 ) -> None:
     page = (await admin.get("/")).text
-    assert '<a class="settings-link" href="/releases">Releases</a>' in page
-    assert not re.search(r'class="nav-link[^"]*" href="/releases"', page)
+    assert Link("Releases", "/releases", False) in links(page, "About luxtokens")
+    assert "/releases" not in {a.url for a in links(page, "Pages")}
 
 
 async def test_the_pages_need_the_sign_in() -> None:

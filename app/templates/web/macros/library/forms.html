@@ -31,16 +31,16 @@
 
 {# --- EDIT THIS: the skin. The classes for each part of a field; colours only by your tokens. #}
 {%- set field = {
-    "wrap": "space-y-1",
-    "label": "block text-sm font-medium text-fg",
+    "wrap": "field min-w-min",
+    "label": "relative z-10 -mb-1.5 ml-3 block w-fit whitespace-nowrap bg-surface px-1 text-xs font-medium leading-none text-fg-muted",
     "required": "text-danger",
-    "control": "block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-muted",
+    "control": "block w-full rounded-lg border border-fg-muted bg-surface px-3 pb-2 pt-3 text-sm text-fg placeholder:text-fg-muted",
     "with_icon": "pl-10",
     "icon": "pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-fg-muted",
-    "box": "h-4 w-4 rounded border border-border bg-surface accent-accent",
+    "box": "h-4 w-4 rounded border border-fg-muted bg-surface accent-accent",
     "choice": "inline-flex items-center gap-2 text-sm text-fg",
     "file": "block w-full text-sm text-fg-muted",
-    "help": "text-xs text-fg-muted",
+    "help": "mt-1 pl-1 text-xs text-fg-muted",
     "error": "text-sm text-danger",
 } -%}
 

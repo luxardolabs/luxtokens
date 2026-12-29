@@ -1,4 +1,6 @@
-{# The dashboard's components. Every block of the panel is composed from these. #}
+{# The dashboard's components. Every block of the panel is composed from these. A control is the
+   fleet's (macros/library/), its place in the page a class of input.css. #}
+{% from "macros/library/buttons.html" import button %}
 
 {# size: "fit" takes the height its rows need, shrinking only when the window cannot hold them;
    "fill" takes whatever height is left. Both clip the rows that do not fit. #}
@@ -9,7 +11,7 @@
    window, and the sections around it give way first (static/js/whole-rows.js). #}
 {% macro section(title, aside="", size="", id="", move="", keep_rows=0) %}
 <section class="section{{ ' ' ~ size if size else '' }}"{% if id %} id="{{ id }}"{% endif %}{% if move %} data-section="{{ move }}"{% endif %}{% if keep_rows %} data-keep-rows="{{ keep_rows | int }}"{% endif %}>
-  <header class="block-head"><h2>{{ title }}</h2>{% if aside or move %}<span class="head-end">{% if aside %}<span class="aside">{{ aside }}</span>{% endif %}{% if move %}<span class="section-move"><button type="button" data-section-up aria-label="Move {{ title }} up" title="Move up" id="move-up-{{ move | urlencode }}">↑</button><button type="button" data-section-down aria-label="Move {{ title }} down" title="Move down" id="move-down-{{ move | urlencode }}">↓</button></span>{% endif %}</span>{% endif %}</header>
+  <header class="block-head"><h2>{{ title }}</h2>{% if aside or move %}<span class="head-end">{% if aside %}<span class="aside">{{ aside }}</span>{% endif %}{% if move %}<span class="section-move">{{ button("↑", variant="ghost", size="xs", title="Move up", id="move-up-" ~ move | urlencode, attrs={"data-section-up": "", "aria-label": "Move " ~ title ~ " up"}) }}{{ button("↓", variant="ghost", size="xs", title="Move down", id="move-down-" ~ move | urlencode, attrs={"data-section-down": "", "aria-label": "Move " ~ title ~ " down"}) }}</span>{% endif %}</span>{% endif %}</header>
   {{ caller() }}
 </section>
 {% endmacro %}
@@ -80,18 +82,18 @@
    panel, so htmx keeps the keyboard's focus on it. An id is URL-encoded wherever a name makes it:
    htmx looks it up in a quoted selector, which a quote in it would break. #}
 {% macro toggle(label, url, selected, group="") %}
-<button type="button" class="{{ 'on' if selected else '' }}" hx-get="{{ url }}" hx-target="#panel" hx-swap="outerHTML" hx-sync="#panel:replace"{% if group %} id="{{ group }}-{{ label | urlencode }}"{% endif %}>{{ label }}</button>
+{{ button(label, variant="ghost", size="xs", class="on" if selected else "", id=(group ~ "-" ~ label | urlencode) if group else none, hx_get=url, hx_target="#panel", hx_swap="outerHTML", attrs={"hx-sync": "#panel:replace"}) }}
 {% endmacro %}
 
 {# Shows or hides the charts of the host named `name` (each `.host` carries `data-host`);
    app/static/js/host-toggles.js handles the click and remembers the choice in this browser. #}
 {% macro host_toggle(name) %}
-<button type="button" class="on" data-host-toggle="{{ name }}" aria-pressed="true" title="Show or hide {{ name }}" id="host-{{ name | urlencode }}">{{ name }}</button>
+{{ button(name, variant="ghost", size="xs", class="on", title="Show or hide " ~ name, id="host-" ~ name | urlencode, attrs={"data-host-toggle": name, "aria-pressed": "true"}) }}
 {% endmacro %}
 
 {# Opens `url` in a window of its own (no tabs or toolbar); app/static/js/popout.js handles the click. #}
 {% macro popout(url) %}
-<button type="button" class="popout" data-popout="{{ url }}" title="Open in its own window" aria-label="Open in its own window">⧉</button>
+{{ button("⧉", variant="ghost", size="xs", class="popout", title="Open in its own window", attrs={"data-popout": url, "aria-label": "Open in its own window"}) }}
 {% endmacro %}
 
 {% macro empty(text) %}
@@ -100,22 +102,14 @@
 
 {# One choice in the display settings menu: sets `name` to `value` (app/static/js/display.js). #}
 {% macro display_option(name, value, label) %}
-<button type="button" data-display="{{ name }}" data-value="{{ value }}" aria-pressed="false">{{ label }}</button>
-{% endmacro %}
-
-{# A text-only action button in the accent color. `action` names the data-* attribute the
-   page's script listens for (`display-shuffle` renders `data-display-shuffle`). #}
-{% macro text_button(label, action) %}
-<button type="button" class="text-button" data-{{ action }}>{{ label }}</button>
+{{ button(label, variant="ghost", size="xs", attrs={"data-display": name, "data-value": value, "aria-pressed": "false"}) }}
 {% endmacro %}
 
 {# A theme pack's button in the settings menu. It carries the pack's own data-theme, so it draws
    itself in that pack's colors (app/static/css/themes.css); display.js keeps its scheme current. #}
 {% macro theme_swatch(value, label) %}
-<button type="button" class="swatch" data-display="theme" data-value="{{ value }}" data-theme="{{ value }}" data-scheme="dark" aria-pressed="false" title="{{ label }} theme">
-  <span class="swatch-dots" aria-hidden="true"><i class="dot d-1"></i><i class="dot d-2"></i><i class="dot d-3"></i><i class="dot d-4"></i><i class="dot d-5"></i></span>
-  <span class="swatch-name">{{ label }}</span>
-</button>
+{% set dots %}<span class="swatch-dots"><i class="dot d-1"></i><i class="dot d-2"></i><i class="dot d-3"></i><i class="dot d-4"></i><i class="dot d-5"></i></span>{% endset %}
+{{ button(label, variant="ghost", size="xs", icon=dots, class="swatch", title=label ~ " theme", attrs={"data-display": "theme", "data-value": value, "data-theme": value, "data-scheme": "dark", "aria-pressed": "false"}) }}
 {% endmacro %}
 
 {% macro gear_icon() %}
@@ -127,9 +121,9 @@
 <svg class="brand-mark" viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect x="10" y="34" width="9" height="20" rx="2" class="mark-1"/><rect x="22" y="22" width="9" height="32" rx="2" class="mark-1"/><rect x="34" y="30" width="9" height="24" rx="2" class="mark-2"/><rect x="46" y="12" width="9" height="42" rx="2" class="mark-1"/></svg>
 {% endmacro %}
 
-{# One choice among several as a link (a LinkOption): a range, a measure, a filter value. #}
-{% macro link_option(option) %}
-<a class="{{ 'on' if option.selected else '' }}" href="{{ option.url }}"{% if option.selected %} aria-current="true"{% endif %}>{{ option.label }}</a>
+{# A table's column heading that sorts by it (a SortHead); the sort in force is marked. #}
+{% macro sort_link(head) %}
+<a class="{{ 'on' if head.active else '' }}" href="{{ head.url }}"{% if head.active %} aria-current="true"{% endif %}>{{ head.label }}</a>
 {% endmacro %}
 
 {# An active filter (a FilterChip): its dimension and value, and a link that removes it. #}
@@ -230,17 +224,6 @@
 </div>
 {% endmacro %}
 
-{# A date field of a GET form, between two days: the field template's outlined box with its label
-   in the border (macros/forms.html), in the theme's colours. #}
-{% macro date_input(name, label, value, earliest, latest) %}
-{% from "macros/forms.html" import input %}
-<div class="date-field">{{ input(name, label, type="date", value=value, min=earliest, max=latest) }}</div>
-{% endmacro %}
-
-{% macro submit_button(label) %}
-<button type="submit" class="submit">{{ label }}</button>
-{% endmacro %}
-
 {# A time of day in the display zone `tz`, drawn both ways: the reader's clock setting
    (display.js, `data-clock`) shows one, 12-hour by default (input.css). #}
 {% macro clock_time(at, tz) %}<span class="clock-12">{{ at | localtime(tz) | time('%-I:%M %p') }}</span><span class="clock-24">{{ at | localtime(tz) | time('24h') }}</span>{% endmacro %}
@@ -258,12 +241,13 @@
   <li class="alert {{ a.tone }}{{ '' if a.advice else ' terse' }}" data-alert-key="{{ a.key }}" data-alert-mark="{{ a.mark }}">
     <span class="alert-mark" aria-hidden="true"></span>
     <p class="alert-what"><span class="alert-title">{{ a.title }}</span> <span class="alert-detail">{{ a.detail }}</span></p>
-    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if day_format %}{{ a.last | localtime(tz) | time(day_format) }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a><button type="button" class="alert-snooze" id="snooze-{{ a.key | urlencode }}" data-alert-snooze title="Hide it until it happens again">snooze</button></span>
+    <span class="alert-meta"><span class="alert-when">{% if a.last %}last {% if day_format %}{{ a.last | localtime(tz) | time(day_format) }} {% endif %}{{ clock_time(a.last, tz) }}{% else %}{{ unknown_when }}{% endif %}</span><a class="alert-link" href="{{ a.url }}">{{ link }} →</a>{{ button("snooze", variant="ghost", size="xs", class="alert-snooze", id="snooze-" ~ a.key | urlencode, title="Hide it until it happens again", attrs={"data-alert-snooze": ""}) }}</span>
     {% if a.items %}<ol class="alert-items">{% for item in a.items %}<li>{{ item }}</li>{% endfor %}</ol>{% endif %}
     {% if a.advice %}<p class="alert-advice">{{ a.advice }}</p>{% elif a.said %}<p class="alert-advice" data-alert-repeat hidden>{{ a.said }}</p>{% endif %}
   </li>
   {% endfor %}
 </ul>
-<p class="alert-snoozed" data-alert-snoozed hidden><button type="button" data-alert-unsnooze>show <span data-alert-snoozed-count>0</span> snoozed</button></p>
+{% set hidden_here %}show <span data-alert-snoozed-count>0</span> snoozed{% endset %}
+<p class="alert-snoozed" data-alert-snoozed hidden>{{ button(hidden_here, variant="ghost", size="xs", attrs={"data-alert-unsnooze": ""}) }}</p>
 {% endmacro %}
 

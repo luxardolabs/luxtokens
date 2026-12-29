@@ -3,8 +3,9 @@
    changed on the Playlists tab. #}
 {% extends "layouts/base.html" %}
 {% from "macros/cards.html" import section_card %}
-{% from "macros/forms.html" import input, select, checkbox %}
-{% from "macros/buttons.html" import button %}
+{% from "macros/library/forms.html" import input, select, checkbox %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% from "macros/themes.html" import theme_picker %}
 {% from "macros/ui.html" import page_header %}
 {% block title %}Edit {{ title }}{% endblock %}
@@ -12,7 +13,7 @@
 <div class="page gap-4">
 
 {% call page_header("edit " ~ title, subtitle) %}
-    {{ button("Back to the display", href=device_url, variant="secondary", size="sm", icon_left="arrow-left") }}
+    {{ button("Back to the display", href=device_url, variant="secondary", size="sm", icon=icon("arrow-left", "w-4 h-4")) }}
 {% endcall %}
 
 {% for e in errors %}<p role="alert" class="notice warn">{{ e }}</p>{% endfor %}
@@ -27,14 +28,14 @@
     {% call(part) section_card("General", "What it is called, what it shows and how it tells the time", "tv") %}
         {% if part == 'body' %}
         <div class="p-4 flex flex-wrap items-start gap-4">
-            <div class="w-72 max-w-full">{{ input("name", "Name", value=values.name, maxlength=name_max, placeholder="Desk") }}</div>
+            <div class="w-72 max-w-full">{{ input("name", "Name", value=values.name, attrs={"maxlength": name_max}, placeholder="Desk") }}</div>
             <div class="w-72 max-w-full">
                 {{ select("playlist_id", playlist_options, "Playlist", value=values.playlist_id) }}
                 <p class="mt-1 pl-1 mb-0 text-xs text-neutral-400">The screens it shows, in order. <a href="{{ playlists_url }}">Manage playlists</a></p>
             </div>
             <div class="w-64 max-w-full">
                 <div class="w-52">{{ select("time_format", clock_options, "Clock", value=values.time_format) }}</div>
-                {{ checkbox("clock_flip", "Flip clock", values.clock_flip, class="mt-3 pl-1") }}
+                {{ checkbox("clock_flip", "Flip clock", values.clock_flip, class="mt-3 pl-1", value="1") }}
                 <p class="mt-1 pl-1 mb-0 text-xs text-neutral-400">The clock's digits flip like a vintage split-flap clock when the time changes.</p>
             </div>
         </div>
@@ -65,7 +66,7 @@
     {% call(part) section_card("Updates", "Firmware the server offers", "arrow-up-tray") %}
         {% if part == 'body' %}
         <div class="p-4">
-            {{ checkbox("auto_update", "Update its firmware over WiFi", values.auto_update) }}
+            {{ checkbox("auto_update", "Update its firmware over WiFi", values.auto_update, value="1") }}
             <p class="mt-2 mb-0 text-xs text-neutral-400">The newest version is installed when it next checks in, within five minutes. <a href="{{ firmware_page_url }}">Firmware</a> lists the versions.</p>
         </div>
         {% endif %}
@@ -73,7 +74,7 @@
 
     <div class="flex items-center justify-end gap-3">
         {{ button("Cancel", href=device_url, variant="secondary") }}
-        {{ button("Save settings", type="submit", icon_left="check") }}
+        {{ button("Save settings", type="submit", icon=icon("check", "w-4 h-4")) }}
     </div>
 </form>
 </div>

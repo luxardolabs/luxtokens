@@ -11,9 +11,9 @@ Two containers, no nginx of its own (`front = "app"`): the app (uvicorn, plain H
 | dev  | the dev host (`DEV_HOST := devhost`) | `https://<SMOKE_DEV_NAME>.<DEV_DOMAIN>` | `dev-edge` 172.30.0.35:8000  | the dev edge  |
 | prod | `PROD_NODE`, in `PROD_DIR`           | `PROD_URL`                              | `prod-edge` 172.30.1.35:8000 | the prod edge |
 
-The names, the registry and prod's node are each machine's own: set in its gitignored `Makefile.local` (`REGISTRY`, `DEV_DOMAIN`, `PROD_NODE`, `PROD_DIR`, `PROD_URL`; `Makefile.local.example` lists them). The worktree hook links the main checkout's copy into every agent worktree.
+The names, the registry and prod's node are each machine's own: set in its gitignored `Makefile.local` (`REGISTRY`, `DEV_DOMAIN`, `PROD_NODE`, `PROD_DIR`, `PROD_DOMAIN`; `Makefile.local.example` lists them). The worktree hook links the main checkout's copy into every agent worktree.
 
-The edge terminates TLS for the name and proxies plain HTTP to the pinned address. The app trusts `X-Forwarded-*` from the edge's own address only (172.30.0.2 dev, 172.30.1.2 prod), and answers only the names in `ALLOWED_HOSTS`.
+The edge terminates TLS for the name and proxies plain HTTP to the pinned address. The app trusts `X-Forwarded-*` from the edge's own address only (172.30.0.2 dev, 172.30.1.2 prod), and answers only the names in `ALLOWED_HOSTS`. It reaches its database at 172.28.57.12 on the stack's own `luxtokens_front` network (the app is 172.28.57.11), never by name: any container on an edge could claim a name there.
 
 ## Image
 
@@ -29,14 +29,14 @@ The page renders from one board: every view it can show (each breakdown with eac
 
 Kept in `.env.dev` (the dev host's checkout) and `.env.prod` (kept beside the Makefile, installed on `PROD_NODE` as `<PROD_DIR>/.env` by `make prod-deploy`), mode 600, never committed. Every key is in `.env.example` and described in [Settings](reference/settings.md). These differ between the two:
 
-| Key                                                               | dev                                                                     | prod                          |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------- | ----------------------------- |
-| `TAG`                                                             | written by `make dev-deploy`                                            | written by `make prod-deploy` |
-| `ENVIRONMENT`                                                     | `dev`                                                                   | `production`                  |
-| `ALLOWED_HOSTS`                                                   | the dev name                                                            | prod's name                   |
-| `FORWARDED_ALLOW_IPS`                                             | `172.30.0.2`                                                            | `172.30.1.2`                  |
-| `FIRMWARE_DIR`                                                    | the `luxtokens_firmware_dev` volume, filled by `make firmware-dev` only | the image's                   |
-| `POSTGRES_PASSWORD`, `DATABASE__URL`, `OTLP__TOKEN`, `SECRET_KEY` | its own                                                                 | its own                       |
+| Key                                              | dev                                                                     | prod                          |
+| ------------------------------------------------ | ----------------------------------------------------------------------- | ----------------------------- |
+| `TAG`                                            | written by `make dev-deploy`                                            | written by `make prod-deploy` |
+| `ENVIRONMENT`                                    | `dev`                                                                   | `production`                  |
+| `ALLOWED_HOSTS`                                  | the dev name                                                            | prod's name                   |
+| `FORWARDED_ALLOW_IPS`                            | `172.30.0.2`                                                            | set by `compose.yml`          |
+| `FIRMWARE_DIR`                                   | the `luxtokens_firmware_dev` volume, filled by `make firmware-dev` only | the image's                   |
+| `POSTGRES_PASSWORD`, `OTLP__TOKEN`, `SECRET_KEY` | its own                                                                 | its own                       |
 
 ## Claude Code's OTLP intake
 

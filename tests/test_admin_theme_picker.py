@@ -2,7 +2,6 @@
 Display settings pick them, a swatch per theme pack in that pack's own colors, and Dark or
 Light; the choice saved is what the display's config answers."""
 
-import re
 from collections.abc import AsyncIterator, Iterator
 
 import httpx
@@ -13,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.rate_limit import limiter
 from app.services.core.device_core_service import DeviceCoreService, theme_packs
 from tests.conftest import signed_in_client
+from tests.markup import elements, ticked
 
 API = "/api/v1/devices"
 MAC = "70:B8:F6:99:00:01"
@@ -47,24 +47,19 @@ async def display(client: httpx.AsyncClient, db: AsyncSession) -> tuple[str, str
     return data["device_id"], data["api_key"]
 
 
-def checked(page: str, name: str) -> list[str]:
-    """The values of the radio buttons named `name` that the page draws checked."""
-    return re.findall(rf'name="{name}" value="([^"]+)" checked', page)
-
-
 async def test_the_edit_page_offers_each_pack_as_a_swatch_in_its_own_colors(
     admin: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     device_id, _ = await display(admin, db)
     page = (await admin.get(f"/admin/devices/{device_id}/edit")).text
     for pack in theme_packs():
-        assert f'name="theme_pack" value="{pack}"' in page, pack
+        assert elements(page, "input", name="theme_pack", value=pack), pack
         # Its preview, dark and light, each carries the pack's own colors.
         for scheme in ("dark", "light"):
             assert f'data-theme="{pack}" data-scheme="{scheme}"' in page, (pack, scheme)
-    assert '<select name="theme_pack"' not in page  # no list of names
-    assert checked(page, "theme_pack") == ["ember"]
-    assert checked(page, "theme_scheme") == ["dark"]
+    assert not elements(page, "select", name="theme_pack")  # no list of names
+    assert ticked(page, "theme_pack") == ["ember"]
+    assert ticked(page, "theme_scheme") == ["dark"]
 
 
 async def test_a_swatch_picked_is_saved_and_reaches_the_display(
@@ -86,8 +81,8 @@ async def test_a_swatch_picked_is_saved_and_reaches_the_display(
     saved = await admin.post(f"/admin/devices/{device_id}", data=form)
     assert saved.status_code == 303, saved.text
     page = (await admin.get(f"/admin/devices/{device_id}/edit")).text
-    assert checked(page, "theme_pack") == ["fjord"]
-    assert checked(page, "theme_scheme") == ["light"]
+    assert ticked(page, "theme_pack") == ["fjord"]
+    assert ticked(page, "theme_scheme") == ["light"]
     config = await admin.get(
         f"{API}/{device_id}/config", headers={"Authorization": f"Bearer {key}"}
     )

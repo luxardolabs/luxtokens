@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.core import history_core_service as history
 from app.services.views import trends_view_service as trends
 from tests.conftest import FakeReader, signed_in_client
+from tests.markup import elements
 from tests.test_history_core import HistoryReader, cost
 
 NOW = datetime(2026, 12, 3, 20, 0, tzinfo=UTC)
@@ -81,10 +82,9 @@ async def test_auto_is_the_default_finish_and_the_count_up_is_deferred(
     client: httpx.AsyncClient, seeded: HistoryReader
 ) -> None:
     html = (await client.get("/trends")).text
-    assert re.search(
-        r'<div class="segmented">\s*<button type="button" data-display="finish" data-value="auto"',
-        html,
-    )
+    # Auto is the first of its choices.
+    finishes = elements(html, "button", data_display="finish")
+    assert [b.attrs["data-value"] for b in finishes] == ["auto", "flat", "glow"]
     assert re.search(
         r'<script src="/static/js/count-up\.js\?v=[^"]*" defer></script>', html
     )

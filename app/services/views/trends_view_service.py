@@ -323,7 +323,7 @@ def repo_filter(
     every = LinkOption(
         label="all",
         url=link(_without(choice, HistoryDimension.REPO)),
-        selected=HistoryDimension.REPO not in choice.filters,
+        active=HistoryDimension.REPO not in choice.filters,
     )
     return groups[0].model_copy(update={"values": [every, *groups[0].values]})
 
@@ -356,7 +356,7 @@ def filter_groups(
                         url=link(
                             _with_filter(choice, dimension, value, value not in chosen)
                         ),
-                        selected=value in chosen,
+                        active=value in chosen,
                     )
                     for value in shown
                 ],
@@ -398,7 +398,7 @@ def range_options(link: Link, choice: HistoryChoice) -> list[LinkOption]:
         LinkOption(
             label=label,
             url=link(choice._replace(range=preset, first=None, last=None)),
-            selected=choice.range is preset,
+            active=choice.range is preset,
         )
         for preset, label in RANGE_LABELS.items()
     ]
@@ -435,7 +435,7 @@ def _options(
         LinkOption(
             label=label,
             url=page_url(request, choice._replace(measure=measure)),
-            selected=choice.measure is measure,
+            active=choice.measure is measure,
         )
         for measure, label in MEASURE_LABELS.items()
     ]
@@ -443,7 +443,7 @@ def _options(
         LinkOption(
             label=label,
             url=page_url(request, choice._replace(group=group)),
-            selected=choice.group is group,
+            active=choice.group is group,
         )
         for group, label in GROUP_LABELS.items()
     ]
@@ -451,7 +451,7 @@ def _options(
         LinkOption(
             label=label,
             url=page_url(request, choice._replace(stack=stack)),
-            selected=choice.stack is stack,
+            active=choice.stack is stack,
         )
         for stack, label in STACK_LABELS.items()
     ]

@@ -31,6 +31,7 @@ from app.services.core.install_core_service import (
     lxcfg_block,
 )
 from tests.conftest import signed_in_client
+from tests.markup import Link, links, ticked
 from tests.test_firmware import build
 
 API = "/api/v1/devices"
@@ -307,9 +308,9 @@ async def test_a_refused_save_shows_what_was_typed_not_what_is_stored(
     page = refused.text
     assert 'value="kitchen"' in page and 'value="dim"' in page
     assert '<option value="9" selected>' in page
-    assert 'name="theme_scheme" value="light" checked' in page
+    assert ticked(page, "theme_scheme") == ["light"]
     assert '<option value="24h" selected>' in page
-    assert 'name="auto_update" value="1" checked' not in page  # unticked, as sent
+    assert ticked(page, "auto_update") == []  # unticked, as sent
     device = await row(db, device_id)
     assert device is not None and device.name == "desk"
 
@@ -670,24 +671,10 @@ async def test_every_admin_page_links_back_to_today_and_trends_and_marks_admin(
     ):
         page = (await admin.get(path)).text
         assert '<main class="wrap">' in page, path
-        assert '<a class="nav-link" href="/">Today</a>' in page, path
-        assert '<a class="nav-link" href="/trends">Trends</a>' in page, path
-        assert (
-            '<a class="nav-link on" href="/admin/" aria-current="page">Admin</a>'
-            in page
-        ), path
-
-
-def _tabs(page: str) -> list[tuple[str, bool]]:
-    """The admin tabs a page draws: each label, and whether it is the marked one."""
-    row = page.split('<nav class="toggle tabs" aria-label="Admin">', 1)[1]
-    row = row.split("</nav>", 1)[0]
-    return [
-        (label, cls == "on")
-        for cls, label in re.findall(
-            r'<a class="(on)?" href="[^"]*"[^>]*>([^<]*)</a>', row
-        )
-    ]
+        pages = links(page, "Pages")
+        assert Link("Today", "/", False) in pages, path
+        assert Link("Trends", "/trends", False) in pages, path
+        assert [p for p in pages if p.active] == [Link("Admin", "/admin/", True)], path
 
 
 async def test_every_admin_page_draws_the_same_tabs_with_its_own_marked(
@@ -709,8 +696,8 @@ async def test_every_admin_page_draws_the_same_tabs_with_its_own_marked(
     }
     for path, tab in marked.items():
         page = (await admin.get(path)).text
-        tabs = _tabs(page)
-        assert [label for label, _ in tabs] == [
+        tabs = links(page, "Admin")
+        assert [t.label for t in tabs] == [
             "Displays",
             "Playlists",
             "USB",
@@ -720,7 +707,7 @@ async def test_every_admin_page_draws_the_same_tabs_with_its_own_marked(
             "Components",
             "Password",
         ], path
-        assert [label for label, on in tabs if on] == [tab], path
+        assert [t.label for t in tabs if t.active] == [tab], path
         # The layout draws the account and sign-out; no page adds links of its own.
         assert page.count('action="/logout"') == 1, path
         assert '<span class="dim account">deskadmin</span>' in page, path

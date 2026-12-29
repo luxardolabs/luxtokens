@@ -238,6 +238,11 @@ class Settings(BaseSettings):
     # The session layer's signing key (app/core/session_secret.py): required, from the environment.
     SECRET_KEY: SecretKey
 
+    @property
+    def dev_pages_shown(self) -> bool:
+        """The developer pages (the component catalogue) exist here: anywhere but production."""
+        return self.environment != "production"
+
     @field_validator("default_timezone")
     @classmethod
     def _zone_exists(cls, value: str) -> str:

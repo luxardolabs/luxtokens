@@ -1,5 +1,8 @@
 {% extends "layouts/base.html" %}
-{% from "macros/ui.html" import page_header, section, link_option, filter_chip, stat_card, bar_row, date_input, submit_button %}
+{% from "macros/ui.html" import page_header, section, sort_link, filter_chip, stat_card, bar_row %}
+{% from "macros/library/navigation.html" import tabs %}
+{% from "macros/library/forms.html" import input %}
+{% from "macros/library/buttons.html" import button %}
 {% block title %}Breakdowns{% endblock %}
 {% block content %}
 <div class="history page">
@@ -9,14 +12,14 @@
   {{ page_header("breakdowns", status=view.period_label, status_class="live " ~ ("stale" if view.stale else "ok")) }}
 
   <div class="history-controls">
-    <nav class="toggle" aria-label="Range">{% for o in view.range_options %}{{ link_option(o) }}{% endfor %}</nav>
+    {{ tabs(view.range_options, label="Range", class="toggle") }}
     <details class="drop custom-range">
       <summary class="drop-button">custom</summary>
       <form class="drop-menu custom-form" method="get" action="{{ view.custom.action }}">
         {% for f in view.custom.hidden %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}
-        {{ date_input("from", "from", view.custom.first, view.custom.earliest, view.custom.latest) }}
-        {{ date_input("to", "to", view.custom.last, view.custom.earliest, view.custom.latest) }}
-        {{ submit_button("show") }}
+        {{ input("from", label="from", type="date", value=view.custom.first, min=view.custom.earliest, max=view.custom.latest, class="date-field") }}
+        {{ input("to", label="to", type="date", value=view.custom.last, min=view.custom.earliest, max=view.custom.latest, class="date-field") }}
+        {{ button("show", type="submit", size="xs") }}
       </form>
     </details>
     {% if view.filter_groups %}
@@ -26,7 +29,7 @@
         {% for g in view.filter_groups %}
         <div class="filter-group">
           <span class="settings-label">{{ g.dimension }}</span>
-          <nav class="toggle" aria-label="Filter by {{ g.dimension }}">{% for o in g.values %}{{ link_option(o) }}{% endfor %}</nav>
+          {{ tabs(g.values, label="Filter by " ~ g.dimension, class="toggle") }}
         </div>
         {% endfor %}
       </div>
@@ -37,7 +40,7 @@
   {% if view.repo_filter %}
   <div class="filter-row">
     <span class="settings-label">{{ view.repo_filter.dimension }}</span>
-    <nav class="toggle" aria-label="Filter by {{ view.repo_filter.dimension }}">{% for o in view.repo_filter.values %}{{ link_option(o) }}{% endfor %}</nav>
+    {{ tabs(view.repo_filter.values, label="Filter by " ~ view.repo_filter.dimension, class="toggle") }}
   </div>
   {% endif %}
 
@@ -52,11 +55,11 @@
 
   <div class="filter-row">
     <span class="settings-label">by</span>
-    <nav class="toggle" aria-label="Break down by">{% for o in view.by_options %}{{ link_option(o) }}{% endfor %}</nav>
+    {{ tabs(view.by_options, label="Break down by", class="toggle") }}
   </div>
   <div class="filter-row">
     <span class="settings-label">then</span>
-    <nav class="toggle" aria-label="Split each by">{% for o in view.then_options %}{{ link_option(o) }}{% endfor %}</nav>
+    {{ tabs(view.then_options, label="Split each by", class="toggle") }}
   </div>
 
   {% call section("share of spend", view.title) %}
@@ -69,7 +72,7 @@
     {% if view.rows %}
     <div class="token-table">
       <ul class="rows breakdown-rows">
-        <li class="row head">{% for h in view.heads %}<span{% if h.num %} class="num"{% endif %}>{% if h.url %}{{ link_option(h) }}{% else %}{{ h.label }}{% endif %}</span>{% endfor %}</li>
+        <li class="row head">{% for h in view.heads %}<span{% if h.num %} class="num"{% endif %}>{% if h.url %}{{ sort_link(h) }}{% else %}{{ h.label }}{% endif %}</span>{% endfor %}</li>
         {% for r in view.rows %}<li class="row">{% if r.drill_url %}<a class="clip" href="{{ r.drill_url }}">{% else %}<span class="clip">{% endif %}<span class="name-part">{{ r.value }}</span>{% if r.then is not none %}<span class="name-part dim">· {{ r.then }}</span>{% endif %}{% if r.drill_url %}</a>{% else %}</span>{% endif %}<span class="num">{{ r.usd | usd }}</span><span class="num card-change {{ r.trend }}">{{ r.change | change_pct }}</span><span class="num">{{ r.tokens | compact }}</span><span class="num dim">{{ r.input_tokens | compact }}</span><span class="num dim">{{ r.output_tokens | compact }}</span><span class="num dim">{{ r.cache_read_tokens | compact }}</span><span class="num dim">{{ r.cache_write_tokens | compact }}</span><span class="num">{{ r.sessions | compact }}</span><span class="num">{{ r.requests | compact }}</span><span class="num dim">{{ r.lines_added | compact }}</span><span class="num dim">{{ r.lines_removed | compact }}</span><span class="num">{{ r.commits | compact }}</span><span class="row-spark">{% if r.spark %}<svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ r.spark }}"/></svg>{% endif %}</span></li>{% endfor %}
       </ul>
     </div>

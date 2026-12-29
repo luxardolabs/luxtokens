@@ -4,7 +4,8 @@
 {% from "macros/ui.html" import page_header %}
 {% from "macros/cards.html" import section_card, icon_box, empty_state %}
 {% from "macros/tables.html" import data_table, table_row, th, th_right, td %}
-{% from "macros/buttons.html" import button %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% block title %}Playlists{% endblock %}
 {% block content %}
 <div class="page">
@@ -13,7 +14,7 @@
 
 {% call(part) section_card("Playlists", (playlists | length) ~ " playlist" ~ ("" if playlists | length == 1 else "s"), "list-bullet") %}
     {% if part == 'actions' %}
-    {{ button("New playlist", href=new_url, size="sm", icon_left="plus") }}
+    {{ button("New playlist", href=new_url, size="sm", icon=icon("plus", "w-4 h-4")) }}
     {% elif part == 'body' %}
     {% if playlists %}
     {% call data_table(wrapper_class="overflow-x-auto") %}
@@ -30,14 +31,14 @@
             {% call td() %}{{ p.screens }} screen{{ "" if p.screens == 1 else "s" }}{% endcall %}
             {% call td() %}{% if p.displays %}{{ p.displays }} display{{ "" if p.displays == 1 else "s" }}{% else %}<span class="text-neutral-400">none</span>{% endif %}{% endcall %}
             {% call td() %}{{ p.created_at | timeago }}{% endcall %}
-            {% call td(align="right") %}{{ button("", variant="icon-square-primary", href=p.url, icon_left="pencil-square", title="Edit " ~ p.name) }}{% endcall %}
+            {% call td(align="right") %}{{ button(variant="secondary", size="icon", href=p.url, icon=icon("pencil-square", "w-4 h-4"), title="Edit " ~ p.name) }}{% endcall %}
         {% endcall %}
         {% endfor %}
         </tbody>
     {% endcall %}
     {% else %}
     {% call empty_state("No playlists yet", "A playlist is the screens a display shows, in order. Make one, then pick it on a display's Edit page.", "list-bullet") %}
-    <div class="mt-6">{{ button("New playlist", href=new_url, icon_left="plus") }}</div>
+    <div class="mt-6">{{ button("New playlist", href=new_url, icon=icon("plus", "w-4 h-4")) }}</div>
     {% endcall %}
     {% endif %}
     {% endif %}

@@ -4,7 +4,9 @@
    changing its screens is its playlist's page. #}
 {% extends "layouts/base.html" %}
 {% from "macros/cards.html" import section_card, stat_card_compact, status_banner %}
-{% from "macros/buttons.html" import button, arm_button %}
+{% from "macros/buttons.html" import arm_button %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% from "macros/tables.html" import data_table, table_row, th, th_right, td, td_mono %}
 {% from "macros/badges.html" import badge %}
 {% from "macros/ui.html" import empty, page_header %}
@@ -13,7 +15,7 @@
 <div class="page gap-4">
 
 {% call page_header(title, subtitle) %}
-    {{ button("Edit", href=edit_url, size="sm", icon_left="pencil-square") }}
+    {{ button("Edit", href=edit_url, size="sm", icon=icon("pencil-square", "w-4 h-4")) }}
 {% endcall %}
 
 {% if notice %}<p role="status" class="notice">{{ notice }}</p>{% endif %}
@@ -31,7 +33,7 @@
 <div class="grid gap-4 md:grid-cols-2">
     {% call(part) section_card("Display", "Its settings", "tv") %}
         {% if part == 'actions' %}
-        {{ button("", variant="icon-square-primary", href=edit_url, icon_left="pencil-square", title="Edit its settings") }}
+        {{ button(variant="secondary", size="icon", href=edit_url, icon=icon("pencil-square", "w-4 h-4"), title="Edit its settings") }}
         {% elif part == 'body' %}
         <dl class="p-4 m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {% for d in details %}
@@ -45,9 +47,9 @@
     {% call(part) section_card("Playlist", playlist_name, "list-bullet") %}
         {% if part == 'actions' %}
         {% if playlist_url %}
-        {{ button("", variant="icon-square-primary", href=playlist_url, icon_left="pencil-square", title="Edit this playlist") }}
+        {{ button(variant="secondary", size="icon", href=playlist_url, icon=icon("pencil-square", "w-4 h-4"), title="Edit this playlist") }}
         {% else %}
-        {{ button("", variant="icon-square-primary", href=edit_url, icon_left="arrows-right-left", title="Pick a playlist") }}
+        {{ button(variant="secondary", size="icon", href=edit_url, icon=icon("arrows-right-left", "w-4 h-4"), title="Pick a playlist") }}
         {% endif %}
         {% elif part == 'body' %}
         <ol class="m-0 px-3 py-1.5 flex flex-col list-none">
@@ -117,7 +119,7 @@
                 <p class="action-title">{{ toggle.label }}</p>
                 <p class="action-note">{{ toggle.note }}</p>
             </div>
-            {{ button(toggle.label, variant="secondary", type="submit", size="sm", icon_left="pause-circle" if toggle.label == "Turn off" else "play-circle") }}
+            {{ button(toggle.label, variant="secondary", type="submit", size="sm", icon=icon("pause-circle" if toggle.label == "Turn off" else "play-circle", "w-4 h-4")) }}
         </form>
         {% endif %}
         <form method="post" action="{{ key_url }}" class="action-row">

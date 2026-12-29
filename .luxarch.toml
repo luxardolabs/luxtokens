@@ -90,9 +90,24 @@ neutral             = "neutral"
 hues_in             = ["app/templates/web/macros"]
 text_floor          = "neutral-400"
 flat                = true
-interactive_macros  = ["button", "arm_button"]
+interactive_macros  = ["button", "post_button", "confirm_button", "arm_button"]
 figure_filters      = ["usd", "usd_fine", "compact", "count", "ktokens", "pct", "pct0", "filesize", "number_format"]
 closed_vocab_macros = ["badge", "info_box", "stat_card_compact", "card_section_header"]
+
+# The colours the fleet's macro library draws with (owner, 2026-12-29: today's own), each a Tailwind
+# name of tailwind.config.js, so each is a theme pack's variable (docs/DESIGN.md §1).
+[color_tokens]
+fg          = "white"
+"fg-muted"  = "neutral-400"
+surface     = "surface-800"
+"surface-2" = "neutral-800"
+border      = "neutral-700"
+accent      = "brand-300"
+"accent-fg" = "surface-900"
+success     = "emerald-400"
+warning     = "amber-400"
+danger      = "red-400"
+"danger-fg" = "surface-900"
 
 # Who pushes (repo.agent_push_declared): the agent pushes when its work lands.
 # The repo's agents (owner, 2026-12-04): `backend` works the app (pipeline, store, reads, API,
@@ -107,3 +122,12 @@ land = "queue"
 [dev_host]
 front = "app"
 service = "app-dev"
+
+# Prod runs behind the prod edge (repo.prod_host_declared; owner, 2026-12-20, LUXTOKENS-191): the app
+# is pinned on prod-edge and believes forwarded headers from the edge's address alone.
+[prod_host]
+front   = "app"
+service = "app"
+network = "prod-edge"
+edge    = "172.30.1.2"
+address = "172.30.1.35"

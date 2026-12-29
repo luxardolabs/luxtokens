@@ -21,6 +21,7 @@ from tests.conftest import (
     snapshot_with,
     use_reader,
 )
+from tests.markup import elements
 
 OPUS = "claude-opus-5-5"
 HAIKU = "claude-haiku-5-5"
@@ -336,7 +337,12 @@ async def test_the_toggle_shows_one_detail_table_and_keeps_the_breakdown(
     for d in DETAILS:
         assert f'hx-get="/panel?by=model&amp;detail={d}{q}"' in r.text
     assert f'hx-get="/panel?by=repo&amp;detail={detail}{q}"' in r.text
-    assert f'class="on" hx-get="/panel?by=model&amp;detail={detail}{q}"' in r.text
+    marked = [
+        b.attrs["hx-get"] for b in elements(r.text, "button") if "on" in b.classes
+    ]
+    assert (
+        marked.count(f"/panel?by=model&detail={detail}{q.replace('&amp;', '&')}") >= 1
+    )
 
 
 async def test_control_no_detail_given_shows_the_cache(

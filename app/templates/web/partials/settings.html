@@ -1,4 +1,6 @@
-{% from "macros/ui.html" import display_option, theme_swatch, gear_icon, text_button %}
+{% from "macros/ui.html" import display_option, theme_swatch, gear_icon %}
+{% from "macros/library/buttons.html" import button %}
+{% from "macros/library/navigation.html" import nav_links %}
 {# The display settings menu, behind the gear in the top bar. It lives in the layout, outside the
    panel htmx swaps every 30 s, so a refresh never closes it. app/static/js/display.js applies a
    choice, remembers it in this browser and marks the chosen buttons. #}
@@ -43,12 +45,12 @@
     </div>
     <div class="settings-row">
       <span class="settings-label">this page's sections</span>
-      {{ text_button("Reset order", "section-order-reset") }}
+      {{ button("Reset order", variant="link", size="xs", class="text-button", attrs={"data-section-order-reset": ""}) }}
     </div>
     <div class="settings-foot">
-      {{ text_button("Surprise me", "display-shuffle") }}
-      {% if layout is defined %}<span class="flex gap-3"><a class="settings-link" href="{{ layout.docs }}">Docs</a><a class="settings-link" href="{{ layout.releases }}">Releases</a></span>{% endif %}
-      {{ text_button("Reset", "display-reset") }}
+      {{ button("Surprise me", variant="link", size="xs", class="text-button", attrs={"data-display-shuffle": ""}) }}
+      {{ nav_links(navigation.groups.footer, label="About luxtokens", class="settings-links") }}
+      {{ button("Reset", variant="link", size="xs", class="text-button", attrs={"data-display-reset": ""}) }}
     </div>
     {# The running build (luxwx's nav.html footer): version and build time, the commit on hover,
        each only when the image set it. #}

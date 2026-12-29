@@ -51,14 +51,14 @@ BUILD   := $(VERSION)+$(COMMIT)$(DIRTY)
 
 # This machine's settings, the repo root's gitignored Makefile.local (its Makefile.local.example
 # lists them; an issue's worktree links the main checkout's copy in): REGISTRY, the registry the
-# simulator image comes from, DEV_DOMAIN and PROD_URL. A clean copy of the commit has none, and
+# simulator image comes from, DEV_DOMAIN and PROD_DOMAIN. A clean copy of the commit has none, and
 # the published build needs none.
 -include ../../Makefile.local
 # The servers a device build and the dev checks talk to: dev is dev-luxtokens on DEV_DOMAIN (the
-# name the root's smoke probes), prod is PROD_URL. Empty when this machine has no settings: a
+# name the root's smoke probes), prod is luxtokens on PROD_DOMAIN. Empty when this machine has no settings: a
 # device build then has no server built in, and the dev targets refuse.
 DEV_API  ?= $(if $(strip $(DEV_DOMAIN)),https://dev-luxtokens.$(strip $(DEV_DOMAIN)))
-PROD_API ?= $(strip $(PROD_URL))
+PROD_API ?= $(if $(strip $(PROD_DOMAIN)),https://luxtokens.$(strip $(PROD_DOMAIN)))
 API      ?= $(DEV_API)
 require_dev_api = [ -n '$(DEV_API)' ] || { echo "REFUSING: DEV_API is empty: set DEV_DOMAIN in the repo root's Makefile.local (Makefile.local.example), or pass DEV_API=https://<dev server>" >&2; exit 1; }
 

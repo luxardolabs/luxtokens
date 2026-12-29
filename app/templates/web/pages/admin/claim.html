@@ -3,8 +3,9 @@
    to confirm it matches. Step 2, the display that holds the code and the name it is given. #}
 {% extends "layouts/base.html" %}
 {% from "macros/cards.html" import section_card %}
-{% from "macros/forms.html" import input, checkbox %}
-{% from "macros/buttons.html" import button %}
+{% from "macros/library/forms.html" import input, checkbox %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% from "macros/badges.html" import info_box %}
 {% from "macros/ui.html" import page_header %}
 {% block title %}Claim a display{% endblock %}
@@ -19,12 +20,12 @@
     {% if part == 'body' %}
     <form method="post" action="{{ verify_url }}" class="p-4 flex flex-col gap-4">
         {% if error %}<p role="alert" class="note warn">{{ error }}</p>{% endif %}
-        {{ input("claim_code", "Claim code", value=prefill_code, maxlength=code_length, required=true, autocomplete="off", autofocus=not prefill_code, code=true, class="claim-code", placeholder="WX7K3M", help="The " ~ code_length ~ "-character code a display shows until it is claimed.") }}
+        {{ input("claim_code", "Claim code", value=prefill_code, attrs={"maxlength": code_length, "spellcheck": "false", "autocapitalize": "characters"}, required=true, autocomplete="off", autofocus=not prefill_code, class="claim-code", placeholder="WX7K3M", help="The " ~ code_length ~ "-character code a display shows until it is claimed.") }}
         {% if prefill_code %}
         <input type="hidden" name="prefilled" value="1">
-        {{ checkbox("code_confirmed", "This code matches the one on the display in front of me") }}
+        {{ checkbox("code_confirmed", "This code matches the one on the display in front of me", value="1") }}
         {% endif %}
-        {{ button("Check code", type="submit", full_width=true, icon_left="check") }}
+        {{ button("Check code", type="submit", full_width=true, icon=icon("check", "w-4 h-4")) }}
     </form>
     {% endif %}
 {% endcall %}
@@ -48,8 +49,8 @@
         <form method="post" action="{{ claim_url }}" class="flex flex-col gap-4">
             <input type="hidden" name="claim_code" value="{{ claim_code }}">
             {% if prefilled %}<input type="hidden" name="prefilled" value="1">{% endif %}
-            {{ input("name", "Name", value=name, maxlength=name_max, autocomplete="off", autofocus=true, placeholder="Desk") }}
-            {{ button("Claim display", type="submit", full_width=true, icon_left="check") }}
+            {{ input("name", "Name", value=name, attrs={"maxlength": name_max}, autocomplete="off", autofocus=true, placeholder="Desk") }}
+            {{ button("Claim display", type="submit", full_width=true, icon=icon("check", "w-4 h-4")) }}
             <p class="m-0 text-sm text-center"><a href="{{ claim_url }}">Not this display? Enter another code</a></p>
         </form>
     </div>

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.core import insights_core_service as insights
 from tests.canned_rows import seed
 from tests.conftest import FakeReader, signed_in_client
+from tests.markup import element
 
 STATIC = Path(__file__).resolve().parents[1] / "app" / "static"
 
@@ -117,7 +118,8 @@ async def test_insights_sections_carry_their_keys_and_arrows(
 
 async def test_the_settings_menu_resets_the_order(client: httpx.AsyncClient) -> None:
     html = (await client.get("/admin/")).text
-    assert "data-section-order-reset" in html and ">Reset order</button>" in html
+    reset = element(html, "button", data_section_order_reset="")
+    assert reset.text.strip() == "Reset order"
     # A page with no ordered column draws no arrows.
     assert "data-section-order=" not in html
     assert "data-section-up" not in html

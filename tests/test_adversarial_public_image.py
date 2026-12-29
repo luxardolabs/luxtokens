@@ -28,22 +28,20 @@ def test_public_release_is_built_without_default_provenance() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text()
     private_from = re.search(r"^ARG FIRMWARE_IMAGE=([^/\s]+)/", dockerfile, re.M)
     assert private_from is not None
-    # Default attestations off for every build the public copy can come from: make keeps a name's
-    # export flag and takes its last value, so the one export is the name's only line (no later
-    # assignment, override or unexport of it).
-    lines = [
-        line.strip()
+    # Each build that pushes says so itself: buildx attaches the default provenance otherwise.
+    pushes = [
+        line
         for line in makefile.splitlines()
-        if "BUILDX_NO_DEFAULT_ATTESTATIONS" in line
+        if "docker buildx build" in line
+        and " --push" in line
         and not line.lstrip().startswith("#")
     ]
-    assert len(lines) == 1 and re.fullmatch(
-        r"export BUILDX_NO_DEFAULT_ATTESTATIONS\s*:?=\s*1", lines[0]
-    ), (
+    assert pushes, "no build pushes an image: the guard reads nothing"
+    bare = [line[:120] for line in pushes if " --provenance=false" not in line]
+    assert not bare, (
         f"PLATFORMS={platforms} attaches default provenance naming {private_from.group(1)} "
         f"(the firmware stage's base) and the checkout path, and release-public copies it to "
-        f"{public}, unless the Makefile's only line for BUILDX_NO_DEFAULT_ATTESTATIONS is "
-        f"`export BUILDX_NO_DEFAULT_ATTESTATIONS := 1`; it has {lines}"
+        f"{public}: {bare}"
     )
 
 

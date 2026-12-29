@@ -26,6 +26,7 @@ from app.services.views import breakdowns_view_service as bd_view
 from app.services.views import report_view_service as report_view
 from app.services.views import trends_view_service as trends
 from tests.conftest import signed_in_client, store_down
+from tests.markup import Link, links
 from tests.test_history_core import HistoryReader, activity, cost, tokens
 from tests.test_trends import NOW, TODAY
 
@@ -449,10 +450,7 @@ async def test_the_breakdown_splits_the_range_by_repo_against_the_period_before(
     assert re.search(r'title="luxwx">luxwx</span>.*?\$12\.00.*?23%', share, re.S)
     assert "requests" in html and "Requests are counted" not in html
     # The navigation marks Breakdowns.
-    assert (
-        '<a class="nav-link on" href="/breakdowns" aria-current="page">Breakdowns</a>'
-        in html
-    )
+    assert Link("Breakdowns", "/breakdowns", True) in links(html, "Pages")
 
 
 async def test_a_second_dimension_splits_each_value_and_drills_into_both(
@@ -539,9 +537,7 @@ async def test_this_month_s_report_and_the_redirect_to_it(
         assert title in html
     # The busiest day is Dec 1 ($42 of $52), opening it on Trends.
     assert "/trends?range=custom&from=2026-12-01&to=2026-12-01" in hrefs
-    assert (
-        '<a class="nav-link on" href="/report" aria-current="page">Report</a>' in html
-    )
+    assert Link("Report", "/report", True) in links(html, "Pages")
 
 
 async def test_the_first_month_says_where_the_data_starts(

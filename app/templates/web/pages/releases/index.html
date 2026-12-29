@@ -5,12 +5,12 @@
    Surface labels render as badges (app/core/templates.py). #}
 {% extends "layouts/base.html" %}
 {% from "macros/ui.html" import page_header %}
-{% from "macros/navigation.html" import tabs as tab_row %}
+{% from "macros/library/navigation.html" import tabs %}
 {% block title %}{{ "Change log" if active_tab == "change_logs" else "Release notes" }}{% endblock %}
 {% block content %}
 <div class="page">
 {{ page_header("releases", "what changed in each release") }}
-<div id="release-tabs">{{ tab_row(release_tabs, "Releases") }}</div>
+<div id="release-tabs">{{ tabs(release_tabs, label="Releases", class="toggle tabs") }}</div>
 
 {% if not entries %}
   <p class="text-center text-neutral-400 py-16">{{ empty_label }}</p>

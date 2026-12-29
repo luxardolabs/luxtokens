@@ -1,6 +1,5 @@
 """Adversarial probes of LUXTOKENS-80 (playlist show_countdown)."""
 
-import re
 from collections.abc import AsyncIterator, Iterator
 
 import httpx
@@ -11,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import limiter
 from tests.conftest import signed_in_client
+from tests.markup import ticked
 from tests.test_admin_device import (
     API,
     MAC,
@@ -21,8 +21,6 @@ from tests.test_admin_device import (
     show_playlist,
 )
 from tests.test_playlists import _alembic, to_head
-
-CHECKED = r'name="show_countdown" value="1"\s+checked'
 
 
 @pytest.fixture(autouse=True)
@@ -113,7 +111,7 @@ async def test_legacy_insert_without_the_column_reads_true(
     await db.flush()
     assert await _countdown(admin, device_id, auth) is True
     page = (await admin.get(f"/admin/playlists/{playlist_id}")).text
-    assert re.search(CHECKED, page)
+    assert ticked(page, "show_countdown") == ["1"]
 
 
 async def test_round_trip_through_007_downgrade_and_back(
@@ -141,12 +139,12 @@ async def test_refused_save_keeps_the_box_as_posted(
         data=playlist_form(name="", rotate_seconds="x"),
     )
     assert off.status_code == 422
-    assert not re.search(CHECKED, off.text)
+    assert ticked(off.text, "show_countdown") == []
     on = await admin.post(
         f"/admin/playlists/{playlist_id}",
         data=playlist_form(name="", rotate_seconds="x", show_countdown="1"),
     )
     assert on.status_code == 422
-    assert re.search(CHECKED, on.text)
+    assert ticked(on.text, "show_countdown") == ["1"]
     stored = await db.execute(text("SELECT show_countdown FROM device_playlist"))
     assert stored.scalars().all() == [True]

@@ -1,10 +1,11 @@
 {# The one layout of every signed-in page: the top bar (the pages, the admin's name and sign-out,
-   the settings gear), the current section's tabs, then the page. Its links are `layout`, which
-   the templates' context processor gives every render (layout_view_service.py). Every page is
-   Today's column. #}
+   the settings gear), the admin's tabs on its pages, then the page. Its links are `navigation`, the
+   one registry (navigation_view_service.py), which the templates' context processor gives every
+   render. Every page is Today's column. #}
 {% from "macros/ui.html" import brand_mark %}
-{% from "macros/navigation.html" import nav_link, tabs %}
-{% from "macros/buttons.html" import button %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/navigation.html" import nav_links, tabs %}
+{% from "macros/library/buttons.html" import post_button %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -34,15 +35,15 @@
 <body>
   <main class="wrap">
     <header class="appbar">
-      <a class="brand" href="{{ layout.home }}">{{ brand_mark() }}<span class="brand-name">luxtokens</span></a>
-      <nav class="appnav" aria-label="Pages">{% for link in layout.nav %}{{ nav_link(link) }}{% endfor %}</nav>
+      <a class="brand" href="{{ navigation.home }}">{{ brand_mark() }}<span class="brand-name">luxtokens</span></a>
+      {{ nav_links(navigation.groups.main, label="Pages", class="appnav") }}
       <span class="appbar-actions">
         {% block appbar_actions %}{% endblock %}
-        {% if layout.username %}<span class="dim account">{{ layout.username }}</span><form method="post" action="{{ layout.logout }}" class="sign-out">{{ button("", variant="icon-muted", type="submit", title="Sign out", extra_attrs='aria-label="Sign out"', icon_left="arrow-right-start-on-rectangle", icon_size="sign-out-icon", extra_classes="icon-button") }}</form>{% endif %}
+        {% if username %}<span class="dim account">{{ username }}</span><span class="sign-out">{{ post_button(action=navigation.sign_out.url, variant="ghost", size="icon", icon=icon("arrow-right-start-on-rectangle", "sign-out-icon"), title=navigation.sign_out.label, class="icon-button") }}</span>{% endif %}
         {% include "partials/settings.html" %}
       </span>
     </header>
-    {% if layout.tabs %}{{ tabs(layout.tabs, "Admin") }}{% endif %}
+    {% if admin_tabs %}{{ tabs(admin_tabs, label="Admin", class="toggle tabs") }}{% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

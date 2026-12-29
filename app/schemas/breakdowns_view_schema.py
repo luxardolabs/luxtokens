@@ -22,7 +22,7 @@ class SortHead(BaseModel):
 
     label: str
     url: str
-    selected: bool
+    active: bool
     num: bool = True
 
 

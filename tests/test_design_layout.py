@@ -9,7 +9,7 @@
   the sign-in pages' top space is padding (a margin collapses through <body> and leaves a band).
 
 Bite: write `<h1>` in a page, put `checkbox("confirmed", …)` back on a delete, give
-`.field-box:focus-within` an `outline-offset`, or set `.wrap.auth`'s top space as a margin, and
+a field's focus an outward `outline-offset`, or set `.wrap.auth`'s top space as a margin, and
 the matching test goes red.
 """
 
@@ -116,10 +116,13 @@ def _rule(selector: str) -> str:
 
 
 def test_a_fields_focus_mark_stays_inside_its_box() -> None:
-    focus = _rule(".field-box:focus-within")
-    assert "outline: none" in focus
-    assert "outline-offset" not in focus
-    assert "inset" in focus
+    focus = _rule(
+        '.field :is(input, select, textarea):not([type="checkbox"], [type="radio"])'
+        ":focus-visible"
+    )
+    assert "border-color: var(--accent)" in focus
+    # The library's 2px outline, drawn over the box's own edge and no further out.
+    assert "outline-offset: -2px" in focus
 
 
 def test_on_a_narrow_screen_the_signed_in_name_gives_way_to_the_pages() -> None:

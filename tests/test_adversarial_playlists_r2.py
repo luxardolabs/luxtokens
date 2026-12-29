@@ -251,17 +251,17 @@ NEW_PAIRS: list[tuple[str, str, str, list[tuple[str, str]], float]] = [
         4.5,
     ),
     (
-        "row number field text on surface-900",
+        "row number field text on its fill",
         ".text-fg",
         "color",
-        [CARD, ROW, (_sel("bg-surface-900"), "background-color")],
+        [CARD, ROW, (_sel("bg-surface"), "background-color")],
         4.5,
     ),
     (
         "row number field border (non-text)",
-        _sel("border-neutral-400"),
+        _sel("border-fg-muted"),
         "border-color",
-        [CARD, ROW, (_sel("bg-surface-900"), "background-color")],
+        [CARD, ROW, (_sel("bg-surface"), "background-color")],
         3.0,
     ),
     (

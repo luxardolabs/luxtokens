@@ -27,6 +27,7 @@ from app.services.views.trends_view_service import (
 )
 from app.web.template_filters import change_pct
 from tests.conftest import FakeReader, signed_in_client, store_down
+from tests.markup import Link, links
 from tests.test_history_core import HistoryReader, activity, cost, tokens
 
 NOW = datetime(2026, 12, 3, 20, 0, tzinfo=UTC)
@@ -242,11 +243,11 @@ async def test_the_trends_page_compares_and_charts_the_period(
     )
     assert "Tue Dec 1 · haiku: $2.00" in html and "Tue Dec 1 · opus: $40.00" in html
     # The navigation marks Trends; the 7d range and the spend measure are chosen.
-    assert (
-        '<a class="nav-link on" href="/trends" aria-current="page">Trends</a>' in html
+    assert Link("Trends", "/trends", True) in links(html, "Pages")
+    assert Link("7d", "/trends?range=7d", True) in links(html, "Range")
+    assert Link("spend", "/trends?range=7d", True) in links(
+        html, "What the chart shows"
     )
-    assert '<a class="on" href="/trends?range=7d" aria-current="true">7d</a>' in html
-    assert '<a class="on" href="/trends?range=7d" aria-current="true">spend</a>' in html
     hrefs = _hrefs(html)
     assert "/trends?range=7d&measure=tokens" in hrefs
     # A filter value is a link that adds it, keeping the range.
@@ -270,9 +271,8 @@ async def test_filters_narrow_every_figure_and_chips_remove_them(
     assert 'class="chip" href="/trends?range=mtd&amp;measure=tokens"' in html
     assert "month on pace for" in html
     # The chosen value is shown as chosen; its link removes it.
-    assert (
-        '<a class="on" href="/trends?range=mtd&amp;measure=tokens" aria-current="true">luxwx</a>'
-        in html
+    assert Link("luxwx", "/trends?range=mtd&measure=tokens", True) in links(
+        html, "Filter by repo"
     )
     assert '<input type="hidden" name="repo" value="luxwx">' in html
     r = await client.get("/trends", params=[("range", "mtd"), ("repo", "nope")])
@@ -315,7 +315,7 @@ async def test_repos_are_picked_on_the_page_one_or_several(
     html = (await client.get("/trends", params={"range": "mtd"})).text
     row = _section(html, '<div class="filter-row">', "</nav>")
     # "all" is chosen with no repo filter; each repo adds itself.
-    assert '<a class="on" href="/trends?range=mtd" aria-current="true">all</a>' in row
+    assert Link("all", "/trends?range=mtd", True) in links(row, "Filter by repo")
     assert {"/trends?range=mtd&repo=luxpm", "/trends?range=mtd&repo=luxwx"} <= set(
         _hrefs(row)
     )
@@ -358,7 +358,7 @@ async def test_today_and_trends_are_one_column_with_sign_out_and_no_tabs(
     for path in ("/", "/trends"):
         html = (await client.get(path)).text
         assert '<main class="wrap">' in html, path
-        assert '<nav class="toggle tabs"' not in html, path
+        assert links(html, "Admin") == [], path
         assert '<span class="dim account">deskadmin</span>' in html, path
         assert 'action="/logout"' in html, path
 
@@ -388,15 +388,16 @@ async def test_the_store_down_with_nothing_held_says_so(
     seeded.error = store_down()
     r = await client.get("/trends")
     assert r.status_code == 200 and "The usage database is not answering" in r.text
-    assert '<a class="nav-link on" href="/trends"' in r.text
+    assert Link("Trends", "/trends", True) in links(r.text, "Pages")
 
 
 async def test_the_today_page_links_to_trends(
     client: httpx.AsyncClient, seeded: HistoryReader
 ) -> None:
     r = await client.get("/")
-    assert '<a class="nav-link on" href="/" aria-current="page">Today</a>' in r.text
-    assert '<a class="nav-link" href="/trends">Trends</a>' in r.text
+    pages = links(r.text, "Pages")
+    assert Link("Today", "/", True) in pages
+    assert Link("Trends", "/trends", False) in pages
 
 
 async def test_today_and_trends_link_to_the_admin_pages(
@@ -404,4 +405,4 @@ async def test_today_and_trends_link_to_the_admin_pages(
 ) -> None:
     for path in ("/", "/trends"):
         r = await client.get(path)
-        assert '<a class="nav-link" href="/admin/">Admin</a>' in r.text, path
+        assert Link("Admin", "/admin/", False) in links(r.text, "Pages"), path

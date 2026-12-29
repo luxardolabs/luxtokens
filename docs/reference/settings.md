@@ -22,7 +22,7 @@ These are read by `compose.yml` itself.
 | --------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ALLOWED_HOSTS`       | required          | the names the app answers to, comma-separated                                                                                                                     |
 | `SECRET_KEY`          | required          | signs the sign-in cookie: 32 or more generated characters. Changing it signs everyone out                                                                         |
-| `FORWARDED_ALLOW_IPS` | `127.0.0.1`       | the proxy's address; `X-Forwarded-` headers from anywhere else are ignored                                                                                        |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1`       | the proxy's address; `X-Forwarded-` headers from anywhere else are ignored. `compose.yml` sets it to `172.30.1.2` in the `prod` profile                           |
 | `ENVIRONMENT`         | `production`      | any other value also shows a developer page of the interface's components                                                                                         |
 | `DEFAULT_TIMEZONE`    | `America/Chicago` | the time zone of days, weeks, months and every time shown, as a city: `Europe/London`, not `CET`. [Set it before you create the tables](limitations.md#time-zone) |
 | `FIRMWARE_DIR`        | `/app/firmware`   | where the display firmware is; the image holds the release's                                                                                                      |
@@ -40,15 +40,15 @@ The name is 2 to 64 letters, digits, `.`, `_` or `-`, starting with a letter or 
 
 ## Database
 
-| Setting                      | Default     | Is                                                            |
-| ---------------------------- | ----------- | ------------------------------------------------------------- |
-| `DATABASE__URL`              | required    | `postgresql+asyncpg://luxtokens:<password>@db:5432/luxtokens` |
-| `DATABASE__POOL_SIZE`        | `5`         | connections kept open                                         |
-| `DATABASE__MAX_OVERFLOW`     | `5`         | more connections allowed when busy                            |
-| `DATABASE__POOL_TIMEOUT`     | `30`        | seconds to wait for a free connection                         |
-| `DATABASE__POOL_RECYCLE`     | `300`       | seconds before a connection is replaced                       |
-| `DATABASE__COMMAND_TIMEOUT`  | `60`        | seconds one statement may take                                |
-| `DATABASE__APPLICATION_NAME` | `luxtokens` | the name PostgreSQL lists the connections under               |
+| Setting                      | Default     | Is                                              |
+| ---------------------------- | ----------- | ----------------------------------------------- |
+| `DATABASE__URL`              | required    | set by `compose.yml` from `POSTGRES_PASSWORD`   |
+| `DATABASE__POOL_SIZE`        | `5`         | connections kept open                           |
+| `DATABASE__MAX_OVERFLOW`     | `5`         | more connections allowed when busy              |
+| `DATABASE__POOL_TIMEOUT`     | `30`        | seconds to wait for a free connection           |
+| `DATABASE__POOL_RECYCLE`     | `300`       | seconds before a connection is replaced         |
+| `DATABASE__COMMAND_TIMEOUT`  | `60`        | seconds one statement may take                  |
+| `DATABASE__APPLICATION_NAME` | `luxtokens` | the name PostgreSQL lists the connections under |
 
 ## Claude Code intake
 

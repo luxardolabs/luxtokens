@@ -75,6 +75,11 @@ def _resolve(expr: str, pack: dict[str, str]) -> RGBA:
     if expr.startswith("#"):
         return _hex(expr)
     m = re.fullmatch(r"var\((--[a-z0-9-]+)\)", expr)
+    if m and m.group(1).startswith("--color-"):
+        # A library colour (input.css :root), itself a pack's variable.
+        named = re.search(re.escape(m.group(1)) + r":([^;}]+)", CSS)
+        assert named, expr
+        return _resolve(named.group(1), pack)
     if m:
         return _resolve(pack[m.group(1)[2:]], pack)
     if expr.startswith("color-mix(") and expr.endswith(")"):
@@ -127,20 +132,29 @@ def _color(selector: str, prop: str, pack: dict[str, str], under: RGBA) -> str:
 
 
 MACROS = Path(__file__).resolve().parent.parent / "app" / "templates" / "web" / "macros"
-BUTTONS = (MACROS / "buttons.html").read_text()
-FORMS = (MACROS / "forms.html").read_text()
-# The button variants the admin pages draw (pages/admin/*.html, account_password.html, login.html,
-# layouts/base.html): save, turn on or off, new key, delete, sign out.
-USED_VARIANTS = ("primary", "secondary", "ghost-warning", "ghost-danger", "link")
+BUTTONS = (MACROS / "library" / "buttons.html").read_text()
+FORMS = (MACROS / "library" / "forms.html").read_text()
+# Every button variant of the fleet's library.
+USED_VARIANTS = (
+    "primary",
+    "secondary",
+    "success",
+    "warning",
+    "danger",
+    "ghost",
+    "link",
+)
 
 
 def _variant(name: str) -> list[str]:
-    # A variant is a quoted class list, sometimes with more joined on (`'...' | replace(...) + ' bg-brand-300'`).
-    found = re.search(
-        r"'" + re.escape(name) + r"':\s*'([^']*)'([^\n]*?\+\s*'([^']*)')?", BUTTONS
-    )
-    assert found, name
-    return (found.group(1) + " " + (found.group(3) or "")).split()
+    return _skin(BUTTONS, name)
+
+
+def _skin(source: str, part: str) -> list[str]:
+    """The classes a library file's skin gives `part`."""
+    found = re.search(rf'"{re.escape(part)}": "([^"]*)"', source)
+    assert found, part
+    return found.group(1).split()
 
 
 def _one(classes: list[str], prefix: str) -> str | None:
@@ -197,20 +211,27 @@ def _pairs() -> list[tuple[str, str, str, str | None, float]]:
                     4.5,
                 )
             )
-    field = re.search(r'<input type="\{\{ type \}\}".*?class="([^"]*)"', FORMS, re.S)
-    assert field
-    classes = [c for c in field.group(1).split() if "{" not in c and "}" not in c]
-    bg = _one(classes, "bg-")
-    pairs.append(("field text", ".text-fg", "color", bg, 4.5))
-    placeholder = next(c for c in classes if c.startswith("placeholder-"))
+    control = _skin(FORMS, "control")
+    bg = _one(control, "bg-")
+    text = _one(control, "text-")
+    assert bg and text
+    pairs.append(("field text", text, "color", bg, 4.5))
+    placeholder = next(c for c in control if c.startswith("placeholder:"))
     pairs.append(
-        ("field placeholder", "." + placeholder + "::placeholder", "color", bg, 4.5)
+        (
+            "field placeholder",
+            "." + placeholder.replace(":", "\\:") + "::placeholder",
+            "color",
+            bg,
+            4.5,
+        )
     )
-    star = re.search(r'<span class="(text-[a-z]+-\d+)">\*</span>', FORMS)
-    assert star
-    pairs.append(("required star", "." + star.group(1), "color", None, 4.5))
+    for part in ("label", "help", "required", "error"):
+        color = _one(_skin(FORMS, part), "text-")
+        assert color, part
+        pairs.append((f"field {part}", color, "color", bg, 4.5))
     pairs.append(
-        ("checkbox accent (non-text)", ".accent-brand-300", "accent-color", None, 3.0)
+        ("checkbox accent (non-text)", ".accent-accent", "accent-color", bg, 3.0)
     )
     return pairs
 
@@ -249,7 +270,7 @@ def test_macro_pairing_is_readable_in_every_pack(
 
 
 def test_a_table_row_border_is_drawn() -> None:
-    # Preflight is off: a data_table row's border width and colour draw nothing without a style.
+    # A data_table row says its border's style itself.
     assert "border-solid" in (MACROS / "tables.html").read_text()
     assert re.search(r"\.border-solid\{border-style:solid\}", CSS)
 
@@ -257,9 +278,8 @@ def test_a_table_row_border_is_drawn() -> None:
 def test_keyboard_focus_keeps_the_accent_outline() -> None:
     # luxtokens' own `:focus-visible` accent outline (input.css) is the focus mark; a macro that
     # turned outlines off would leave only a faint ring. The accent stands 3:1 from every page.
-    base = re.search(r'base_classes = "([^"]*)"', BUTTONS)
-    assert base and "focus:outline-none" not in base.group(1)
-    assert "focus:outline-none" not in FORMS
+    assert "outline-none" not in BUTTONS
+    assert "outline-none" not in FORMS
     assert re.search(r":focus-visible\{outline:2px solid var\(--accent\)", CSS)
     failing = [
         f"{key[0]}-{key[1]}"

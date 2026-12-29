@@ -288,18 +288,24 @@ async def test_setup_with_the_logged_token_creates_the_first_admin(
 async def test_the_sign_in_pages_let_a_form_post_name_its_origin(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
-    """Under `Referrer-Policy: no-referrer` a browser posts a form with `Origin: null`, which the
-    cross-site guard refuses, so /setup and /login could never be submitted. The policy luxcapital
-    sends names this site's origin on its own posts and only the origin elsewhere."""
+    """The policy luxcapital sends names this site's origin on its own posts and only the origin
+    elsewhere. Under `Referrer-Policy: no-referrer` a browser posts a form with `Origin: null`: the
+    cross-site guard takes it only on the browser's own word that the form is this site's."""
     await db.execute(delete(User))
     for path in ("/setup", "/login"):
         page = await client.get(path, follow_redirects=True)
         assert page.headers["referrer-policy"] == "strict-origin-when-cross-origin", (
             path
         )
-    refused = await client.post(
+    form = {"login": USERNAME, "password": PASSWORD}
+    for said in ({}, {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}):
+        refused = await client.post(
+            "/login", data=form, headers={"Origin": "null", **said}
+        )
+        assert refused.status_code == 403, said
+    judged = await client.post(
         "/login",
-        data={"login": USERNAME, "password": PASSWORD},
+        data=form,
         headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"},
     )
-    assert refused.status_code == 403  # why the policy matters: null is never this site
+    assert judged.status_code == 401  # this site's own form: the sign-in answers it

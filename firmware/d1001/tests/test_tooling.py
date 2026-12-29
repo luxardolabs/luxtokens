@@ -75,7 +75,7 @@ def settings(work: Path) -> None:
     """The servers and the registry come from Makefile.local, and a machine with none still builds."""
 
     def make(*args: str) -> subprocess.CompletedProcess[str]:
-        own = ("REGISTRY", "DEV_DOMAIN", "PROD_URL", "MAKEFLAGS", "API", "DEV_API", "PROD_API", "RELEASE_API")
+        own = ("REGISTRY", "DEV_DOMAIN", "PROD_DOMAIN", "MAKEFLAGS", "API", "DEV_API", "PROD_API", "RELEASE_API")
         env = {k: v for k, v in os.environ.items() if k not in own}
         return subprocess.run(["make", *args], cwd=work, env=env, capture_output=True, text=True, timeout=60)
 
@@ -95,12 +95,12 @@ def settings(work: Path) -> None:
     expect("-no-server-" in make("-n", "compile").stdout, "compile, no settings: the image's name says so")
     local = work.parent.parent / "Makefile.local"
     local.write_text(
-        "REGISTRY := registry.example:5000\nDEV_DOMAIN := example.net\nPROD_URL := https://lux.example.org//\n"
+        "REGISTRY := registry.example:5000\nDEV_DOMAIN := example.net\nPROD_DOMAIN := example.org\n"
     )
     for args, host in (
         (["compile"], "dev-luxtokens.example.net"),
         (["flash"], "dev-luxtokens.example.net"),
-        (["compile", "API=$(PROD_API)"], "lux.example.org"),
+        (["compile", "API=$(PROD_API)"], "luxtokens.example.org"),
         (["compile", "DEV_API=https://dev.example.org/"], "dev.example.org"),
         (["release-firmware", "RELEASE_API=https://lux.example.org/"], "lux.example.org"),
     ):

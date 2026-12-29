@@ -29,8 +29,8 @@ BUILD_ARGS := --pull \
               --build-arg BUILD_COMMIT=$(COMMIT)
 
 # This machine's settings (gitignored, Makefile.local.example lists them): the private registry
-# (REGISTRY), the dev stack's domain (DEV_DOMAIN) and prod's node, directory and name (PROD_NODE,
-# PROD_DIR, PROD_URL). Read before the guard pins below, so it sets the registry host but never
+# (REGISTRY), the dev stack's domain (DEV_DOMAIN) and prod's node, directory and domain (PROD_NODE,
+# PROD_DIR, PROD_DOMAIN). Read before the guard pins below, so it sets the registry host but never
 # shadows a committed pin (repo.guard_pins_not_overridable).
 -include Makefile.local
 
@@ -53,9 +53,6 @@ POETRY_VERSION := 2.5.1
 PLATFORMS       := linux/amd64,linux/arm64
 PUBLIC_REGISTRY := ghcr.io
 PUBLIC_LATEST   := 1
-# No default build provenance: with two platforms buildx attaches it, release-public copies it public,
-# and it names every base image (the firmware stage's private registry) and the checkout's path.
-export BUILDX_NO_DEFAULT_ATTESTATIONS := 1
 
 # The display firmware, the artifact image the app image carries (`luxarch --emit artifact-image`,
 # below the image block): `make publish-artifact` runs firmware-release in a clean copy of the commit,
@@ -3489,13 +3486,15 @@ smoke: ## Probe the deployed dev stack: build commit, static asset, forged Host 
 
 # =============================================================================
 # Production — one node behind the prod edge (its name -> 172.30.1.35:8000). The node, its directory
-# and the name it serves are this machine's Makefile.local (PROD_NODE, PROD_DIR, PROD_URL).
+# and its domain are this machine's Makefile.local (PROD_NODE, PROD_DIR, PROD_DOMAIN).
 # Prod PULLS :$(VERSION) from the private registry; compose NEVER builds (docs/HOSTING.md).
 #   make release       # build + scan + push :sha-<commit> + :$(VERSION) + GitHub Release
 #   make prod-deploy   # the emitted prod-deploy block below: pin TAG, send compose.yml + .env.prod
 #                      # (as .env), pull, recreate, wait healthy, verify the live version
 # =============================================================================
 
+PROD_NAME := luxtokens
+PROD_URL = $(if $(PROD_DOMAIN),https://$(PROD_NAME).$(PROD_DOMAIN))
 PROD_PROFILES     := prod
 PROD_VERSION_PATH := /health/live
 

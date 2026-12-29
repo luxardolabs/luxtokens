@@ -14,6 +14,7 @@ from app.services.core import insights_core_service as insights
 from app.services.core import thresholds_core_service as thresholds
 from app.services.core.history_core_service import day_start, today
 from tests.conftest import signed_in_client
+from tests.markup import Link, links
 from tests.store_rows import event, insert
 
 # A fixed hour of a past day, so "today" and "yesterday" never move under the test.
@@ -75,13 +76,11 @@ async def test_the_page_offers_today_and_marks_it_chosen(
 ) -> None:
     page = await client.get("/insights?range=today")
     assert page.status_code == 200
-    nav = page.text.split('aria-label="Range">')[1].split("</nav>")[0]
-    assert (
-        '<a class="on" href="/insights?range=today" aria-current="true">today</a>'
-        in nav
-    )
+    ranges = links(page.text, "Range")
     # Today first, then the spans that end now.
-    assert nav.index(">today<") < nav.index(">24 hours<")
+    assert ranges[0] == Link("today", "/insights?range=today", True)
+    assert [r.label for r in ranges[1:]][:1] == ["24 hours"]
+    assert [r.label for r in ranges if r.active] == ["today"]
 
 
 async def test_figures_for_today_read_from_today_s_midnight(db: AsyncSession) -> None:

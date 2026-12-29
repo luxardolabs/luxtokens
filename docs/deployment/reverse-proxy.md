@@ -9,7 +9,7 @@ luxtokens speaks plain HTTP on a Docker network and needs an HTTPS proxy in fron
 - **Keep the `Host` header.** The app refuses any name not in `ALLOWED_HOSTS`.
 - **Set `X-Forwarded-For` and `X-Forwarded-Proto`.** Rate limits count per client address, and without them every client looks like the proxy.
 - **Allow request bodies of 4 MB.** That is the most the intake accepts, and nginx refuses anything over 1 MB unless told otherwise.
-- **Come from the address in `FORWARDED_ALLOW_IPS`.** Forwarded headers from anywhere else are ignored.
+- **Come from `172.30.1.2`**, the address `compose.yml` trusts (`FORWARDED_ALLOW_IPS`). Forwarded headers from anywhere else are ignored.
 
 There are no WebSockets and no long-lived responses to configure.
 

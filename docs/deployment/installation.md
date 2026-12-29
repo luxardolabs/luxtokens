@@ -55,17 +55,15 @@ chmod 600 .env
 
 Set these. [Settings](../reference/settings.md) describes every key.
 
-| Key                   | Value                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `REGISTRY`            | `ghcr.io`                                                                            |
-| `TAG`                 | a [release](https://github.com/luxardolabs/luxtokens/releases), such as `2026.12.32` |
-| `ENVIRONMENT`         | `production`                                                                         |
-| `ALLOWED_HOSTS`       | the name you open it at                                                              |
-| `FORWARDED_ALLOW_IPS` | your proxy's address on `prod-edge`: `172.30.1.2`                                    |
-| `POSTGRES_PASSWORD`   | a generated secret                                                                   |
-| `DATABASE__URL`       | the same password inside the URL                                                     |
-| `OTLP__TOKEN`         | a generated secret; every Claude Code machine sends it                               |
-| `SECRET_KEY`          | a generated secret; signs the sign-in cookie                                         |
+| Key                 | Value                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `REGISTRY`          | `ghcr.io`                                                                            |
+| `TAG`               | a [release](https://github.com/luxardolabs/luxtokens/releases), such as `2026.12.32` |
+| `ENVIRONMENT`       | `production`                                                                         |
+| `ALLOWED_HOSTS`     | the name you open it at                                                              |
+| `POSTGRES_PASSWORD` | a generated secret                                                                   |
+| `OTLP__TOKEN`       | a generated secret; every Claude Code machine sends it                               |
+| `SECRET_KEY`        | a generated secret; signs the sign-in cookie                                         |
 
 Generate each secret with:
 
@@ -73,7 +71,7 @@ Generate each secret with:
 python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 ```
 
-The output is safe inside `DATABASE__URL`. A password you type yourself may not be: a character such as `@` or `/` would have to be percent-encoded there (`%40`, `%2F`). Write one you typed in single quotes, in both settings: without them compose reads a `$` as the start of a variable and a `#` after a space as a comment.
+`compose.yml` writes `POSTGRES_PASSWORD` into the app's database address as it is, so a password you type yourself may hold only letters, digits, `-`, `_`, `.` and `~`. It also sets the one proxy address the app trusts, `172.30.1.2`, so neither `DATABASE__URL` nor `FORWARDED_ALLOW_IPS` belongs in `.env`.
 
 Delete the `INFLUX__` lines and `METRIC_HOSTS` unless you have an InfluxDB. Set `DEFAULT_TIMEZONE` to your own zone now, such as `Europe/London`: the next step builds the daily summary in it, and [changing it later](../reference/limitations.md#time-zone) does not rebuild that.
 

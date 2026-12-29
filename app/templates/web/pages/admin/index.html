@@ -5,7 +5,8 @@
 {% from "macros/cards.html" import section_card, stat_card_compact, icon_box, empty_state %}
 {% from "macros/tables.html" import data_table, table_row, th, th_right, td %}
 {% from "macros/badges.html" import badge %}
-{% from "macros/buttons.html" import button %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% block title %}Displays{% endblock %}
 {% block content %}
 <div class="page">
@@ -25,8 +26,8 @@
 
 {% call(part) section_card("Displays", (devices | length) ~ " display" ~ ("" if devices | length == 1 else "s"), "tv") %}
     {% if part == 'actions' %}
-    {{ button("Claim", href=claim_url, variant="secondary", size="sm", icon_left="qr-code") }}
-    {{ button("Install", href=install_url, size="sm", icon_left="plus") }}
+    {{ button("Claim", href=claim_url, variant="secondary", size="sm", icon=icon("qr-code", "w-4 h-4")) }}
+    {{ button("Install", href=install_url, size="sm", icon=icon("plus", "w-4 h-4")) }}
     {% elif part == 'body' %}
     {% if devices %}
     {% call data_table(wrapper_class="overflow-x-auto") %}
@@ -49,8 +50,8 @@
             {% call td() %}{% if d.last_seen_at %}{{ d.last_seen_at | timeago }}{% else %}<span class="text-neutral-400">never</span>{% endif %}{% endcall %}
             {% call td(align="right") %}
             <span class="inline-flex gap-2">
-                {{ button("", variant="icon-square-primary", href=d.url, icon_left="eye", title="View " ~ d.name) }}
-                {{ button("", variant="icon-square-primary", href=d.edit_url, icon_left="pencil-square", title="Edit " ~ d.name) }}
+                {{ button(variant="secondary", size="icon", href=d.url, icon=icon("eye", "w-4 h-4"), title="View " ~ d.name) }}
+                {{ button(variant="secondary", size="icon", href=d.edit_url, icon=icon("pencil-square", "w-4 h-4"), title="Edit " ~ d.name) }}
             </span>
             {% endcall %}
         {% endcall %}
@@ -59,7 +60,7 @@
     {% endcall %}
     {% else %}
     {% call empty_state("No displays yet", "Install the firmware on a D1001 over USB, then claim it with the code it shows.", "tv") %}
-    <div class="mt-6 flex justify-center gap-2">{{ button("Install a display", href=install_url, icon_left="plus") }}</div>
+    <div class="mt-6 flex justify-center gap-2">{{ button("Install a display", href=install_url, icon=icon("plus", "w-4 h-4")) }}</div>
     {% endcall %}
     {% endif %}
     {% endif %}

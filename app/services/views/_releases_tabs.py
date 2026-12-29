@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 from starlette.requests import Request
 
-from app.schemas.layout_schema import NavLink
+from app.services.views.navigation_view_service import NavItem
 
 NOTES = "releases.notes"
 CHANGES = "releases.changes"
@@ -14,7 +14,7 @@ CHANGES = "releases.changes"
 
 def releases_tabs(
     request: Request, active: str, version: str | None = None
-) -> list[NavLink]:
+) -> list[NavItem]:
     """The Releases page's two tabs, `active` (a route name) marked, each on `version` when one
     was chosen: flipping tabs keeps the release shown (a version the other tab lacks opens its
     newest under a not-found notice)."""
@@ -25,8 +25,8 @@ def releases_tabs(
         return str(request.app.url_path_for(route))
 
     return [
-        NavLink(label="Release notes", url=url(NOTES), active=active == NOTES),
-        NavLink(label="Change log", url=url(CHANGES), active=active == CHANGES),
+        NavItem(label="Release notes", url=url(NOTES), active=active == NOTES),
+        NavItem(label="Change log", url=url(CHANGES), active=active == CHANGES),
     ]
 
 

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rate_limit import limiter
 from tests.conftest import signed_in_client
+from tests.markup import elements, ticked
 from tests.test_admin_device import config, display, row, settings_form
 from tests.test_playlists import _alembic, to_head
 
@@ -52,7 +53,7 @@ async def test_the_flip_clock_round_trips_through_admin_and_config(
     device = await row(db, device_id)
     assert device is not None and device.clock_flip is True
     edit = (await admin.get(f"/admin/devices/{device_id}/edit")).text
-    assert 'name="clock_flip" value="1" checked' in edit
+    assert ticked(edit, "clock_flip") == ["1"]
     detail = (await admin.get(f"/admin/devices/{device_id}")).text
     assert "Flip clock" in detail
 
@@ -69,8 +70,8 @@ async def test_the_edit_page_labels_and_explains_the_flip_clock(
 ) -> None:
     device_id, _ = await display(admin, db)
     edit = (await admin.get(f"/admin/devices/{device_id}/edit")).text
-    assert 'name="clock_flip" value="1"' in edit
-    assert 'name="clock_flip" value="1" checked' not in edit
+    assert elements(edit, "input", name="clock_flip", value="1")
+    assert ticked(edit, "clock_flip") == []
     assert "<span>Flip clock</span>" in edit
     assert (
         "The clock's digits flip like a vintage split-flap clock when the time changes."

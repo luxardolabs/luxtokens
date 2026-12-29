@@ -17,6 +17,7 @@ from app.core.rate_limit import limiter
 from app.models.device_model import Device
 from app.services.core.device_core_service import DeviceCoreService
 from tests.conftest import signed_in_client
+from tests.markup import elements
 
 MAC = "70:B8:F6:7E:00:01"
 # A day and two hours before the run, to the minute: "how long ago" stays "1d" on every date.
@@ -78,6 +79,6 @@ async def test_turn_off_new_key_and_delete_are_rows_of_one_actions_card(
     assert len(rows) == 3
     titles = re.findall(r'<p class="action-title">([^<]*)</p>', page)
     assert titles == ["Turn off", "New key", "Delete"]
-    assert page.count("data-arm ") == 2
+    assert len(elements(page, "button", data_arm="", type="submit")) == 2
     for title in ("Turn off", "New key", "Delete"):
         assert f">{title}</h3>" not in page, title

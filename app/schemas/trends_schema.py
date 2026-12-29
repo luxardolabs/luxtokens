@@ -14,11 +14,12 @@ PERCENT = "percent"
 
 class LinkOption(BaseModel):
     """One choice among several, as a link: its label, the URL that chooses it, and whether it
-    is the chosen one."""
+    is the chosen one. The library's `tabs` draws a row of them (an item there may have an icon)."""
 
     label: str
     url: str
-    selected: bool
+    active: bool
+    icon: str = ""
 
 
 class FilterChip(BaseModel):

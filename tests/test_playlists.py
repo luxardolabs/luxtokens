@@ -4,7 +4,6 @@ shows is not deleted; every route is behind the sign-in and refuses a cross-site
 migration 006 turns each display's own screens into a playlist it shows, 007 drops the display's
 copies, and 007's downgrade puts them back from the playlist."""
 
-import re
 import uuid
 from collections.abc import AsyncIterator, Iterator
 
@@ -19,6 +18,7 @@ from app.main import app
 from app.services.core.device_core_service import DEFAULT_ROTATE_SECONDS
 from app.services.views.playlist_view_service import show_default_label
 from tests.conftest import signed_in_client
+from tests.markup import ticked
 from tests.test_admin_device import (
     STANDARD,
     config,
@@ -386,7 +386,7 @@ async def test_the_countdown_line_is_on_by_default_and_the_playlist_turns_it_off
     """LUXTOKENS-80: /config's show_countdown is the playlist's Countdown line box, true by
     default and with no playlist."""
     new = (await admin.get("/admin/playlists/new")).text
-    assert re.search(r'name="show_countdown" value="1"\s+checked', new)
+    assert ticked(new, "show_countdown") == ["1"]
     device_id, auth = await display(admin, db)
     assert (await config(admin, device_id, auth)).json()["data"][
         "show_countdown"
@@ -396,12 +396,12 @@ async def test_the_countdown_line_is_on_by_default_and_the_playlist_turns_it_off
         "show_countdown"
     ] is False
     page = (await admin.get(f"/admin/playlists/{off}")).text
-    assert not re.search(r'name="show_countdown" value="1"\s+checked', page)
-    ticked = await admin.post(
+    assert ticked(page, "show_countdown") == []
+    saved_on = await admin.post(
         f"/admin/playlists/{off}",
         data=playlist_form(name="Quiet", show_countdown="1"),
     )
-    assert ticked.status_code == 303, ticked.text
+    assert saved_on.status_code == 303, saved_on.text
     assert (await config(admin, device_id, auth)).json()["data"][
         "show_countdown"
     ] is True

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.rate_limit import limiter
 from app.main import app
 from tests.conftest import signed_in_client
+from tests.markup import ticked
 from tests.test_admin_device import config, display, row, settings_form
 from tests.test_playlists import _alembic, to_head
 
@@ -154,7 +155,7 @@ async def test_a_refused_save_reshows_the_ticked_box(
         data=settings_form(clock_flip="1", brightness_day="abc"),
     )
     assert refused.status_code == 422
-    assert 'name="clock_flip" value="1" checked' in refused.text
+    assert ticked(refused.text, "clock_flip") == ["1"]
     device = await row(db, device_id)
     assert device is not None and device.clock_flip is False
 

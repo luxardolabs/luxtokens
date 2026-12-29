@@ -442,4 +442,5 @@ async def test_a_page_is_whole_and_its_tabs_drawn_once(
     assert page.text.count('class="toggle tabs"') == plain.text.count(
         'class="toggle tabs"'
     )
+    assert plain.text.count('class="toggle tabs"') > 0
     assert "hx-swap-oob" not in page.text

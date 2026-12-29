@@ -228,7 +228,7 @@ def view(request: Request, found: Insights) -> InsightsView:
             LinkOption(
                 label=label,
                 url=page_url(request, span),
-                selected=span is found.range,
+                active=span is found.range,
             )
             for span, label in RANGE_LABELS.items()
         ],

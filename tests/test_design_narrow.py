@@ -55,9 +55,9 @@ def test_on_a_phone_the_page_links_take_their_own_row_in_one_line() -> None:
     nav = _rule(PHONE, ".appnav")
     assert "order: 3" in nav
     assert "flex: 1 0 100%" in nav
-    assert "flex-wrap: nowrap" in nav
+    assert "flex-wrap: nowrap" in _rule(PHONE, ".appnav ul")
     assert "flex-wrap: wrap" in _rule(PHONE, ".appbar")
-    assert "flex-wrap: nowrap" in _rule(PHONE, ".toggle.tabs")
+    assert "flex-wrap: nowrap" in _rule(PHONE, ".toggle.tabs ul")
 
 
 def test_on_a_phone_the_page_is_one_scrolling_document() -> None:

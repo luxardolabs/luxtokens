@@ -13,8 +13,10 @@ from app.models.enum_model import HostBand, HostSort
 from app.schemas.usage_schema import BandSeries, HostMetrics, MetricPoint
 from app.services.core import usage_core_service as core
 from app.services.core.usage_order_core_service import sorted_hosts
+from app.services.views.dashboard_view_service import SORT_LABELS
 from tests.canned_rows import seed
 from tests.conftest import NOW, FakeReader, signed_in_client
+from tests.markup import element
 
 
 @pytest.fixture
@@ -191,9 +193,11 @@ async def test_sorting_by_use_reorders_the_charts_but_never_the_buttons(
         f'hx-get="/panel?by=model&amp;detail=cache&amp;span=3h&amp;sort={sort}"'
         in r.text
     )
-    assert (
-        f'class="on" hx-get="/panel?by=repo&amp;detail=cache&amp;span=3h&amp;sort={sort}"'
-        in r.text
+    # The sort in force is the one marked.
+    chosen = element(r.text, "button", id=f"sort-{SORT_LABELS[HostSort(sort)]}")
+    assert "on" in chosen.classes
+    assert chosen.attrs["hx-get"] == (
+        f"/panel?by=repo&detail=cache&span=3h&sort={sort}"
     )
 
 

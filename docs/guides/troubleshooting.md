@@ -35,6 +35,7 @@ docker exec -it luxtokens_db psql -U luxtokens -c '\password luxtokens'
 
 - **`network prod-edge declared as external, but could not be found`**: [create it](../deployment/installation.md#2-create-the-edge-network).
 - **`Address already in use`** on the network: another container has `172.30.1.35`. `docker network inspect prod-edge` names it.
+- **`Pool overlaps with other one on this address space`**: another Docker network uses `172.28.57.0/24`, the app's and its database's own. `docker network ls` and `docker network inspect` find it; remove it, or give `luxtokens_front` another range in `compose.yml` and both services' addresses with it.
 - **An image is denied or not found**: check `REGISTRY` and `TAG` against the [releases](https://github.com/luxardolabs/luxtokens/releases).
 
 ## I cannot open the page

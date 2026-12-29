@@ -44,10 +44,10 @@
   {% call section("hosts", "processor · memory, last " ~ panel.host_span.value, move="hosts") %}
     <div class="host-controls">
       <div class="host-controls-start">
-        <nav class="toggle" aria-label="Host chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected, "span") }}{% endfor %}</nav>
-        <nav class="toggle" aria-label="Sort hosts">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected, "sort") }}{% endfor %}</nav>
+        <div class="toggle" role="group" aria-label="Host chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected, "span") }}{% endfor %}</div>
+        <div class="toggle" role="group" aria-label="Sort hosts">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected, "sort") }}{% endfor %}</div>
       </div>
-      <nav class="toggle host-toggles" aria-label="Show or hide hosts">{% for name in panel.host_names %}{{ host_toggle(name) }}{% endfor %}</nav>
+      <div class="toggle host-toggles" role="group" aria-label="Show or hide hosts">{% for name in panel.host_names %}{{ host_toggle(name) }}{% endfor %}</div>
     </div>
     <p class="legend host-legend"><span class="legend-group"><span>processor</span><span class="key b-user">apps</span><span class="key b-system">system</span><span class="key b-iowait">waiting on disk</span></span><span class="legend-group"><span>memory</span><span class="key b-used">in use</span><span class="key b-cache">cache</span><span class="key b-swap">on disk</span></span></p>
     {% for h in panel.hosts %}
@@ -98,9 +98,9 @@
   {% endcall %}
 
   {% call section("today by", size="fit", move="by") %}
-    <nav class="toggle">
+    <div class="toggle" role="group" aria-label="Today by">
       {% for opt in panel.breakdown_options %}{{ toggle(opt.label, opt.url, opt.selected, "by") }}{% endfor %}
-    </nav>
+    </div>
     {% if panel.breakdown %}
     <div class="donut-by">
       {{ donut_chart(panel.donut, panel.breakdown_total, "today", panel.donut_label) }}
@@ -119,9 +119,9 @@
   {% elif panel.detail == "tools" %}{% set aside = "most run time · typical / slow 1 in 10" %}
   {% else %}{% set aside = "by repo" %}{% endif %}
   {% call section("today", aside, size="fit", move="detail") %}
-    <nav class="toggle">
+    <div class="toggle" role="group" aria-label="Today's detail">
       {% for opt in panel.detail_options %}{{ toggle(opt.label, opt.url, opt.selected, "detail") }}{% endfor %}
-    </nav>
+    </div>
     {% if panel.detail == "cache" %}
       {% if panel.cache is none %}{{ empty("cache figures unavailable right now") }}
       {% elif panel.cache.models %}

@@ -4,8 +4,10 @@
 {% extends "layouts/base.html" %}
 {% from "macros/ui.html" import page_header %}
 {% from "macros/cards.html" import section_card %}
-{% from "macros/forms.html" import input, checkbox %}
-{% from "macros/buttons.html" import button, arm_button %}
+{% from "macros/library/forms.html" import input, checkbox %}
+{% from "macros/buttons.html" import arm_button %}
+{% from "macros/icons.html" import icon %}
+{% from "macros/library/buttons.html" import button %}
 {% from "macros/playlists.html" import screen_row, screen_picker %}
 {% block title %}{{ "New playlist" if is_new else name }}{% endblock %}
 {% block scripts %}<script src="/static/js/playlist-editor.js?v={{ static_version }}" defer></script>{% endblock %}
@@ -21,9 +23,9 @@
     {% call(part) section_card("Playlist", "What it is called, and how long a screen stays by default", "list-bullet") %}
         {% if part == 'body' %}
         <div class="p-4 flex flex-wrap items-start gap-4">
-            <div class="flex-1 min-w-[14rem] max-w-md">{{ input("name", "Name", value=name, required=true, maxlength=name_max, placeholder="Desk") }}</div>
+            <div class="flex-1 min-w-[14rem] max-w-md">{{ input("name", "Name", value=name, required=true, attrs={"maxlength": name_max}, placeholder="Desk") }}</div>
             <div class="w-56">{{ input("rotate_seconds", "Default show time (s)", type="number", value=rotate_seconds, min=0, max=3600, step=1, help="For a screen with no time of its own; 0: until you swipe.") }}</div>
-            <div class="pt-7" title="A thin line along the display's bottom edge fills over each screen's show time">{{ checkbox("show_countdown", "Countdown line", checked=show_countdown) }}</div>
+            <div class="pt-7" title="A thin line along the display's bottom edge fills over each screen's show time">{{ checkbox("show_countdown", "Countdown line", checked=show_countdown, value="1") }}</div>
         </div>
         {% endif %}
     {% endcall %}
@@ -45,7 +47,7 @@
 
     <div class="flex items-center justify-end gap-3">
         {{ button('Cancel', variant='secondary', href=playlists_url) }}
-        {{ button('Create playlist' if is_new else 'Save playlist', type='submit', icon_left='check') }}
+        {{ button('Create playlist' if is_new else 'Save playlist', type='submit', icon=icon('check', "w-4 h-4")) }}
     </div>
 </form>
 

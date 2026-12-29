@@ -1,48 +1,47 @@
 """Every text field and dropdown is one outlined box (the owner, 2026-12-06: "different size input
-boxes ... look at how labels are done in gtm where the label sits on the line"): gtm's
-outlined_text and outlined_select, a fieldset whose legend carries the label."""
+boxes ... look at how labels are done in gtm where the label sits on the line"): the fleet's field
+library (macros/library/forms.html), its skin drawing the label on the box's top line."""
 
-import re
 from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.web.templates import templates
 from tests.conftest import signed_in_client
+from tests.markup import element
 from tests.test_admin_device import display
 
 
 def _render(source: str) -> str:
     return templates.env.from_string(
-        '{% from "macros/forms.html" import input, select %}' + source
+        '{% from "macros/library/forms.html" import input, select %}' + source
     ).render()
 
 
-def _classes(html: str, tag: str) -> set[str]:
-    found = re.search(rf'<{tag}\b[^>]*class="([^"]*)"', html, re.S)
-    assert found, f"no <{tag}> with a class in {html}"
-    return set(found[1].split())
-
-
-def test_a_labelled_field_carries_its_label_in_the_outline() -> None:
+def test_a_labelled_field_carries_its_label_on_its_outline() -> None:
     html = _render('{{ input("name", "Name", required=true) }}')
-    assert re.search(r'<legend class="[^"]*">\s*<label for="name">Name</label>', html)
-    assert "</fieldset>" in html
-    assert "border-0" in _classes(html, "input")  # the outline is the border
+    label = element(html, "label", for_="name")
+    assert label.text.split() == ["Name", "*"]
+    # It sits over the box's top line, on the box's own fill, before the field it names.
+    assert {"relative", "z-10", "-mb-1.5", "bg-surface"} <= label.classes
+    box = element(html, "input", id="name").classes
+    assert {"border", "border-fg-muted", "bg-surface"} <= box
+    assert html.index("<label") < html.index("<input")
 
 
 def test_text_fields_and_dropdowns_share_one_box() -> None:
-    text = _render('{{ input("a", "A") }}')
-    drop = _render('{{ select("b", [{"value": "x", "label": "X"}], "B") }}')
-    assert _classes(text, "fieldset") == _classes(drop, "fieldset")
-    shared = {"py-2", "text-sm", "border-0", "bg-surface-900"}
-    assert shared <= _classes(text, "input") & _classes(drop, "select")
+    text = element(_render('{{ input("a", "A") }}'), "input").classes
+    drop = element(
+        _render('{{ select("b", [{"value": "x", "label": "X"}], "B") }}'), "select"
+    ).classes
+    assert text == drop
+    assert {"rounded-lg", "border", "text-sm", "bg-surface"} <= text
 
 
-def test_a_field_without_a_label_is_the_same_box_with_no_legend() -> None:
+def test_a_field_without_a_label_is_the_same_box_named_for_a_screen_reader() -> None:
     html = _render('{{ select("v", [{"value": "x", "label": "X"}]) }}')
-    assert "<legend" not in html
-    assert "border-neutral-400" in _classes(html, "fieldset")
+    assert element(html, "label", for_="v").classes == {"sr-only"}
+    assert "border-fg-muted" in element(html, "select").classes
 
 
 async def test_the_display_edit_page_sizes_each_field_to_what_it_holds(
@@ -62,15 +61,12 @@ async def test_the_display_edit_page_sizes_each_field_to_what_it_holds(
         "night_start_hour": "w-44",
         "night_end_hour": "w-44",
     }
-    for field, width in widths.items():
-        assert re.search(
-            rf'<div class="{width}">\s*<fieldset[^>]*>\s*<legend[^>]*>\s*<label for="{field}"',
-            page,
-        ), field
-    for field in ("brightness_day", "brightness_night"):
-        assert re.search(
-            rf'<div class="w-36">\s*<fieldset[^>]*>[\s\S]*?for="{field}"', page
-        )
+    sizes = {**widths, "brightness_day": "w-36", "brightness_night": "w-36"}
+    for field, width in sizes.items():
+        label = element(page, "label", for_=field)
+        # the label's field, and the box the page puts it in
+        assert label.inside[-1].classes >= {"field"}, field
+        assert label.inside[-2].classes == {width}, field
 
 
 INPUT_CSS = (
@@ -79,22 +75,19 @@ INPUT_CSS = (
 
 
 def test_a_focused_field_shows_one_mark_on_its_box() -> None:
-    """One focus mark on a field, on its own box: the box's border turns the accent and doubles
-    inside it (docs/DESIGN.md §10), so nothing is drawn outside the box to crowd its card; the
-    field inside draws none."""
+    """One focus mark on a field, on its own box: the box's border turns the accent and the
+    library's outline is drawn over it (docs/DESIGN.md §10), so nothing is drawn outside the box to
+    crowd its card."""
     html = _render('{{ input("a", "A") }}')
-    assert "field-box" in _classes(html, "fieldset")
-    assert "focus-within:ring-2" not in _classes(html, "fieldset")
+    assert not {c for c in element(html, "input").classes if "ring" in c}
     assert (
-        ".field-box:focus-within { outline: none; border-color: var(--accent); "
-        "box-shadow: inset 0 0 0 1px var(--accent); }"
+        '.field :is(input, select, textarea):not([type="checkbox"], [type="radio"])'
+        ":focus-visible { border-color: var(--accent); outline-offset: -2px; }"
     ) in INPUT_CSS
-    assert ".field-box :focus-visible { outline: none; }" in INPUT_CSS
 
 
 def test_a_one_sided_rule_draws_one_side() -> None:
-    """Preflight is off, so border-b with border-solid draws all four sides (the release notes'
-    heading in a box): the markdown rules set their widths per side."""
+    """The markdown rules set their widths per side, so no heading is drawn in a box."""
     assert "border-b border-solid" not in INPUT_CSS
     assert "border-t border-solid" not in INPUT_CSS
     assert "border-width: 0 0 1px; border-style: solid;" in INPUT_CSS

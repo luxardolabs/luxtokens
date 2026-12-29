@@ -55,7 +55,8 @@ async def test_sign_out_is_an_icon_button_with_a_hover_title(
         attrs, inner = button.groups()
         assert 'type="submit"' in attrs
         assert 'title="Sign out"' in attrs
-        assert 'aria-label="Sign out"' in attrs
         assert re.search(r'class="[^"]*\bicon-button\b', attrs), attrs
         assert "<svg" in inner
-        assert visible_text(inner) == "", inner
+        # Its only words are for a screen reader: they are its name, and are not drawn.
+        assert re.search(r'<span class="sr-only">Sign out</span>', inner), inner
+        assert visible_text(inner.replace(">Sign out<", "><")) == "", inner

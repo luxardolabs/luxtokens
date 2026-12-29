@@ -2,15 +2,14 @@
 carries the selected version (`?v=`), on the page and after the picker swaps the document (the
 swap redraws the tab row out of band, so its links follow the picker)."""
 
-import re
 from collections.abc import AsyncIterator
-from html import unescape
 
 import httpx
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.conftest import signed_in_client
+from tests.markup import links
 from tests.test_releases import _versions
 
 
@@ -21,14 +20,9 @@ async def admin(db: AsyncSession) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def _tab_hrefs(html: str) -> dict[str, str]:
-    nav = re.search(
-        r'<nav class="toggle tabs" aria-label="Releases">(.*?)</nav>', html, re.S
-    )
-    assert nav is not None, html[:500]
-    return {
-        label: unescape(href)
-        for href, label in re.findall(r'href="([^"]*)"[^>]*>([^<]+)</a>', nav.group(1))
-    }
+    tabs = {a.label: a.url for a in links(html, "Releases")}
+    assert tabs, html[:500]
+    return tabs
 
 
 def _older() -> str:

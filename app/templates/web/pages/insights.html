@@ -1,5 +1,6 @@
 {% extends "layouts/base.html" %}
-{% from "macros/ui.html" import page_header, section, link_option, context_chart, empty, clock_time, alert_list %}
+{% from "macros/ui.html" import page_header, section, context_chart, empty, clock_time, alert_list %}
+{% from "macros/library/navigation.html" import tabs %}
 {% block title %}Insights{% endblock %}
 {% block content %}
 <div class="history insights page" data-section-order="insights">
@@ -10,7 +11,7 @@
   {% set days_label = "by day since " ~ (view.days_from | localtime(display_tz) | time('%a %b %-d')) %}
 
   <div class="history-controls">
-    <nav class="toggle" aria-label="Range">{% for o in view.range_options %}{{ link_option(o) }}{% endfor %}</nav>
+    {{ tabs(view.range_options, label="Range", class="toggle") }}
   </div>
   {% if view.alerts %}
   {% call section("needs a look", "past a limit · " ~ view.span_label, move="needs") %}
