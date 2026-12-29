@@ -1,4 +1,4 @@
-# luxarch:session-layer-test asset v2 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-test`.
+# luxarch:session-layer-test asset v3 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-test`.
 """The session layer, asked of the running app (`luxarch --emit session-layer-test`).
 
 Save as `tests/test_session_layer.py`. It is one file of the session layer (`luxarch --emit
@@ -352,7 +352,12 @@ class _Core:
         monkeypatch.setattr(crud, "login_of", lambda _user, _kind: "someone")
         monkeypatch.setattr(crud, "identity_text", lambda _user: "7")
         monkeypatch.setattr(crud, "sessions_valid_after_of", lambda user: user.cut)
+        self.ended: list[object] = []
+        monkeypatch.setattr(crud, "end_sessions", self._end_sessions)
         self.reads(self.row, self.row)
+
+    async def _end_sessions(self, _db: object, user: object) -> None:
+        self.ended.append(user)
 
     def reads(self, unlocked: object, locked: object) -> None:
         crud = self.module.session_crud
@@ -363,7 +368,8 @@ class _Core:
         """A token this layer signs, of the claims a sign-in makes with `changed` put over them."""
         now = time.time()
         crd = self.module._credential(self.row)
-        claims = {"v": 1, "sub": "7", "iat": now, "act": now, "crd": crd} | changed
+        claims = {"v": self.module._VERSION, "sub": "7", "iat": now, "act": now}
+        claims |= {"crd": crd, "cut": self.row.cut} | changed
         return self.signed(json.dumps(claims).encode())
 
     def signed(self, raw: bytes) -> str:
@@ -388,11 +394,19 @@ async def test_a_token_this_layer_did_not_sign_or_that_ran_out_is_nobodys(
         good[:-1] + ("A" if good[-1] != "A" else "B"),
         core.signed(b"not json"),
         core.signed(b"[]"),
-        core.token(v=2),
+        core.token(v=1),
         core.token(sub=7),
         core.token(iat=True),
         core.token(act="now"),
         core.token(crd=None),
+        core.token(cut="now"),
+        core.token(cut=True),
+        core.signed(
+            json.dumps(
+                {"v": core.module._VERSION, "sub": "7", "iat": now, "act": now}
+                | {"crd": core.module._credential(core.row)}
+            ).encode()
+        ),
         core.token(iat=now + 60, act=now),
         core.token(iat=now + 9000, act=now + 9000),
         core.token(iat=old, act=now),
@@ -414,14 +428,42 @@ async def test_a_session_ends_with_its_user_their_password_or_a_cut_off(
         SimpleNamespace(may=False, hash="h1", cut=None),
         SimpleNamespace(may=True, hash="h2", cut=None),
         SimpleNamespace(may=True, hash="h1", cut=now + 60),
+        SimpleNamespace(may=True, hash="h1", cut=now - 60),
     ]
     for row in rows:
         core.reads(row, row)
         assert await core.service.current(None, token) is None, row
         assert await core.service.current_locked(None, token) is None, row
-    before = SimpleNamespace(may=True, hash="h1", cut=now - 60)
-    core.reads(before, before)
-    assert await core.service.current(None, token) is not None
+    for cut in (now - 60, now + 60):  # the cut-off it was issued under, on any clock
+        held = SimpleNamespace(may=True, hash="h1", cut=cut)
+        core.reads(held, held)
+        assert await core.service.current(None, core.token(cut=cut)) is not None
+        for other in (None, cut - 1e-6, cut + 1e-6):
+            moved = core.token(cut=other)
+            assert await core.service.current(None, moved) is None, other
+            assert await core.service.current_locked(None, moved) is None, other
+
+
+async def test_a_session_dated_ahead_is_ended_by_the_request_that_shows_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    core = _Core(monkeypatch)
+    now = time.time()
+    ahead = core.token(iat=now + 9000, act=now + 9000)
+    changed = SimpleNamespace(may=True, hash="h2", cut=None)
+    for token, unlocked, locked, ends in (
+        (ahead, core.row, core.row, True),
+        (ahead, None, None, False),
+        (ahead, changed, changed, False),
+        (ahead, core.row, changed, False),
+        (ahead, core.row, None, False),
+        (core.token(iat=0, act=0), core.row, core.row, False),
+        (ahead[:-1] + ("A" if ahead[-1] != "A" else "B"), core.row, core.row, False),
+    ):
+        core.reads(unlocked, locked)
+        core.ended.clear()
+        assert await core.service.current(None, token) is None
+        assert core.ended == ([locked] if ends else [])
 
 
 async def test_a_session_in_use_is_signed_again_with_its_issue_time_kept(
@@ -446,19 +488,12 @@ async def test_a_refused_sign_in_and_a_user_who_is_gone_get_no_session(
     monkeypatch.setattr(bootstrap, "change_password", _answering(None))
     given = await core.service.sign_in(None, "u", "p", client="", device=None)
     assert given is None
-    ended: list[object] = []
-
-    async def end_sessions(_db: object, user: object) -> float:
-        ended.append(user)
-        return time.time()
-
-    monkeypatch.setattr(core.module.session_crud, "end_sessions", end_sessions)
     for unlocked, locked in ((None, None), (core.row, None)):
         core.reads(unlocked, locked)
         with pytest.raises(LookupError):
             await core.service.change_password(None, "7", "old", "new")
     await core.service.sign_out(None, "7")
-    assert ended == []
+    assert core.ended == []
 
 
 def test_an_app_with_no_name_does_not_start() -> None:
@@ -483,6 +518,38 @@ class _Db:
         postgresql = importlib.import_module("sqlalchemy.dialects.postgresql")
         self.ran.append(str(statement.compile(dialect=postgresql.dialect())))
         return SimpleNamespace(first=lambda: "the row")
+
+
+class _Column:
+    """A database whose `sessions_valid_after` keeps what `kept` makes of a time."""
+
+    def __init__(self, kept: Any) -> None:
+        self.kept = kept
+
+    async def flush(self) -> None:
+        pass
+
+    async def refresh(self, row: Any, _names: list[str]) -> None:
+        row.sessions_valid_after = self.kept(row.sessions_valid_after)
+
+
+async def test_ending_the_sessions_always_moves_the_cut_off() -> None:
+    crud = importlib.import_module(CRUD)
+    ahead = datetime(2300, 1, 1, tzinfo=UTC)
+    exact = _Column(lambda at: at)
+    seconds = _Column(lambda at: at.replace(microsecond=0))
+    for column in (exact, seconds):
+        for cut in (None, datetime(2026, 1, 2, tzinfo=UTC), ahead):
+            row = SimpleNamespace(sessions_valid_after=cut)
+            await crud.end_sessions(column, row)
+            assert row.sessions_valid_after != cut
+            assert cut is None or row.sessions_valid_after > cut
+        endless = SimpleNamespace(sessions_valid_after=datetime.max.replace(tzinfo=UTC))
+        await crud.end_sessions(column, endless)
+        assert endless.sessions_valid_after < ahead
+    with pytest.raises(RuntimeError, match="did not move"):
+        row = SimpleNamespace(sessions_valid_after=ahead)
+        await crud.end_sessions(_Column(lambda _at: ahead), row)
 
 
 async def test_the_locked_read_locks_on_either_database(
@@ -587,9 +654,59 @@ def test_the_sign_ins_network_is_a_48_or_a_24() -> None:
         ("2001:db8:1:2::9", "2001:db8:1::/48"),
         ("testclient", "-"),
     ):
-        request = SimpleNamespace(client=SimpleNamespace(host=host))
+        request = SimpleNamespace(
+            client=SimpleNamespace(host=host), state=SimpleNamespace()
+        )
         assert view.login_network_key(request) == network
-    assert view.login_network_key(SimpleNamespace(client=None)) == "-"
+    nowhere = SimpleNamespace(client=None, state=SimpleNamespace())
+    assert view.login_network_key(nowhere) == "-"
+
+
+async def test_the_owners_own_browser_has_a_budget_apart_from_its_neighbours(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view = importlib.import_module(VIEW)
+    core = view.AdminBootstrapCoreService
+    for found, own in (("7", "browser:7|"), ("", ""), (OSError("no database"), "")):
+        monkeypatch.setattr(core, "trusted_browser", _answering(found))
+        request = _request("/login", "POST")
+        request.scope["client"] = ("203.0.113.9", 4711)
+        counted = await view.SessionViewService().know_browser(request, None, "someone")
+        assert view.login_network_key(counted) == f"{own}203.0.113.0/24"
+        assert (await view.network_turn(counted)).status_code == 200
+
+
+async def test_a_refusal_by_the_networks_limit_carries_that_limits_count() -> None:
+    view = importlib.import_module(VIEW)
+    request, counted = _request(), _request()
+    request.state.view_rate_limit = "the address's"
+    counted.state.view_rate_limit = "the network's"
+
+    async def refuses(_request: Request) -> Response:
+        raise view.RateLimitExceeded.__new__(view.RateLimitExceeded)
+
+    await view.within_limit(view.network_turn, request, counted)
+    assert request.state.view_rate_limit == "the address's"
+    with pytest.raises(view.RateLimitExceeded):
+        await view.within_limit(refuses, request, counted)
+    assert request.state.view_rate_limit == "the network's"
+
+
+async def test_a_session_is_open_while_the_core_honours_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = importlib.import_module(VIEW).SessionViewService()
+    for held in (None, SimpleNamespace(subject="7")):
+        monkeypatch.setattr(service.core, "current", _answering(held))
+        assert await service.still_open(None, "a token") is (held is not None)
+
+
+def test_the_login_page_is_no_page_to_come_back_to() -> None:
+    view = importlib.import_module(VIEW)
+    request = _request()
+    login = view._path(request, view.LOGIN_ROUTE)
+    for back, kept in ((login, ""), (f"{login}/", ""), ("/orders", "/orders")):
+        assert view._back(request, back) == kept
 
 
 async def test_the_login_page_leads_back_to_the_page_the_user_is_on() -> None:
@@ -630,6 +747,7 @@ class _Gated:
             yield None
 
         monkeypatch.setattr(self.module, "get_db_context", no_db)
+        self.still_open(True)
 
     async def _inner(self, scope: Any, _receive: Any, send: Any) -> None:
         self.reached += 1
@@ -642,6 +760,11 @@ class _Gated:
         given = self.module.GateVerdict(**verdict)
         view = self.module.SessionViewService
         self.monkeypatch.setattr(view, "gate", _answering(given))
+
+    def still_open(self, answer: object) -> None:
+        """What the gate hears when it asks for the session again, as the answer starts."""
+        view = self.module.SessionViewService
+        self.monkeypatch.setattr(view, "still_open", _answering(answer))
 
     async def ask(
         self, kind: str = "http", method: str = "GET", **headers: str
@@ -670,6 +793,9 @@ async def test_a_signed_in_request_goes_on_and_a_used_session_is_signed_again(
     assert name == b"set-cookie"
     assert value.startswith(f"{gated.module.SESSION_COOKIE}=again;".encode())
     assert gated.reached == 3
+    for ended in (False, OSError("the database is down")):
+        gated.still_open(ended)
+        assert (await gated.ask())[0]["headers"] == []
 
 
 async def test_a_response_that_writes_the_session_cookie_keeps_its_own(
@@ -703,6 +829,19 @@ async def test_a_refusal_is_in_the_form_the_client_can_read(
             {"type": "websocket.close", "code": 1008}
         ]
     assert gated.reached == 0
+
+
+async def test_a_refused_sign_out_clears_the_cookie() -> None:
+    gate = importlib.import_module(GATE)
+    verdict = gate.GateVerdict(signed_in=False, redirect="/login")
+    out = _app().url_path_for("auth.logout")
+    for path, method, clears in (
+        (out, "POST", True),
+        (out, "GET", False),
+        ("/x", "POST", False),
+    ):
+        answer = gate._refusal(_request(str(path), method), verdict)
+        assert ("set-cookie" in answer.headers) is clears
 
 
 async def test_a_middleware_before_the_gate_stops_the_app(

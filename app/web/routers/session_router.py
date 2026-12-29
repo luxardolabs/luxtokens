@@ -1,4 +1,4 @@
-# luxarch:session-layer-router asset v3 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-router`.
+# luxarch:session-layer-router asset v4 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-router`.
 """Login, logout and the password change. `luxarch --emit session-layer-router`.
 
 Drop this in at `app/web/routers/session_router.py` and include `router` in the app. HTTP only:
@@ -10,9 +10,10 @@ and cleared only through the gate's helpers (`luxarch --emit session-layer-gate`
 - `POST /login` (`auth.login_page`): sign in, set the session cookie, go to `next_path` or home (a
   seeded or reset account to the change form). One message for every failure (§7). Rate-limited
   per address by the app's limiter and per network (`login_network_key`: an IPv6 /48, an IPv4
-  /24), so one sender holding a network does not get a budget per address. The per-address
-  limit is the lower decorator: slowapi checks it first, so an address over its own budget fills
-  none of its network's.
+  /24), so one sender holding a network does not get a budget per address; the owner's own browser
+  (`know_browser`) has a budget apart from its neighbours'. The per-address
+  limit is the decorator, checked first: an address over its own budget fills none of its network's
+  and costs no read of the login it names.
 - `POST /logout` (`auth.logout`): end every session of the user on the server, clear the cookie,
   go to the login page (§2.1). Never a GET: a link must not sign anyone out.
 - `GET /account/password`, `POST /account/password` (`account.password`): the user's own change;
@@ -42,6 +43,8 @@ from app.services.views.session_view_service import (
     PasswordForm,
     SessionViewService,
     login_network_key,
+    network_turn,
+    within_limit,
 )
 from app.web.session_gate import (
     SignedIn,
@@ -72,6 +75,12 @@ Db = Annotated[AsyncSession, Depends(get_db, scope="function")]
 User = Annotated[SignedIn, Depends(signed_in)]
 _SEE_OTHER = status.HTTP_303_SEE_OTHER
 
+# The network's limit on the sign-in, counted by its handler once the address is within its own.
+# Fleet choice: thirty people behind one network; no source gives a figure.
+network_limited = session_limiter.limit("30/minute", key_func=login_network_key)(
+    network_turn
+)
+
 
 @router.get(
     "/login",
@@ -93,7 +102,7 @@ async def login_page(request: Request, db: Db, next_path: str = "") -> Response:
     response_class=HTMLResponse,
     include_in_schema=False,
 )
-@session_limiter.limit("30/minute", key_func=login_network_key)
+# Fleet choice: ten people behind one address; no source gives a figure.
 @session_limiter.limit("10/minute")
 async def login_submit(
     request: Request,
@@ -102,9 +111,10 @@ async def login_submit(
     db: Db,
     next_path: Annotated[str, Form()] = "",
 ) -> Response:
-    page = await SessionViewService().submit_login(
-        request, db, login.strip(), password, next_path
-    )
+    view = SessionViewService()
+    counted = await view.know_browser(request, db, login.strip())
+    await within_limit(network_limited, request, counted)
+    page = await view.submit_login(request, db, login.strip(), password, next_path)
     if not page.token:
         again: Response = templates.TemplateResponse(
             request, LOGIN_TEMPLATE, page.context, status_code=page.status_code
@@ -144,6 +154,7 @@ async def password_page(request: Request, user: User) -> Response:
     response_class=HTMLResponse,
     include_in_schema=False,
 )
+# Fleet choice: one person changing one password; no source gives a figure.
 @session_limiter.limit("5/minute")
 async def change_password(
     request: Request,

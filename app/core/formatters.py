@@ -1,4 +1,4 @@
-# luxarch:formatters asset v4 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit formatters`.
+# luxarch:formatters asset v5 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit formatters`.
 """Shared display formatters (dates, times, relative time) — the fleet-canonical display EDGE.
 
 Emitted by `luxarch --emit formatters`; drop it in at `app/core/formatters.py`. This is the ONE home
@@ -180,9 +180,9 @@ _ARTICLE = re.compile(r"\ban? (?=(?:second|minute|hour|day|week|month|year)s?\b)
 
 
 def abbreviate_time(text: str) -> str:
-    """'5 minutes ago' → '5m ago' (compact relative time). v4: humanize writes one unit with an
-    article ('a minute ago', 'an hour ago'), which v3 abbreviated to 'am ago' / 'anh ago'; the article
-    becomes '1' first. Every unit is abbreviated, so '1 year, 1 month ago' → '1y, 1mo ago'."""
+    """'5 minutes ago' → '5m ago' (compact relative time). humanize writes one unit with an
+    article ('a minute ago', 'an hour ago'); the article becomes '1' first, so it never reads 'am ago'
+    or 'anh ago'. Every unit is abbreviated, so '1 year, 1 month ago' → '1y, 1mo ago'."""
     text = _ARTICLE.sub("1 ", text)
     for long_unit, short_unit in _TIME_ABBREVIATIONS:
         text = text.replace(long_unit, short_unit)

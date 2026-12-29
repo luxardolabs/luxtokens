@@ -1,4 +1,4 @@
-# luxarch:session-layer-crud asset v1 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-crud`.
+# luxarch:session-layer-crud asset v2 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-crud`.
 """The user-table half of the session layer. `luxarch --emit session-layer-crud`.
 
 Drop this in at `app/crud/session_crud.py`. With the admin bootstrap's crud it is the only module of
@@ -12,15 +12,17 @@ than one column cannot be named by one value and refuses loudly. The login a ses
 column the admin bootstrap core's `LOGIN_KIND` names, read here as fixed text: the user model's
 import is the one region.
 
-Revocation is the user's `sessions_valid_after` (§2.1): a session issued at or before it is refused
-on its next request. It is stamped here from the app's clock after the user's row lock is held: the
-clock and the order of the admin bootstrap crud's `_end_sessions`, so a sign-in that committed first
-is ended too. SQLite returns a stored time without its zone; it was written in UTC and is read so.
+Revocation is the user's `sessions_valid_after` (§2.1): a session carries the one it was issued under,
+and is refused on its next request once the row holds another. It is moved here after the user's row
+lock is held, the order of the admin bootstrap crud's `_end_sessions`, so a sign-in that committed first
+is ended too. It is the app's clock, and always later than the one before it, so a clock that was set
+back or has not ticked never puts back a cut-off that ended sessions carry. SQLite returns a stored
+time without its zone; it was written in UTC and is read so.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import MAXYEAR, UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import ColumnElement, delete, false, inspect, select
@@ -113,26 +115,41 @@ async def get_for_update(db: AsyncSession, subject: str) -> User | None:
     return user
 
 
-def sessions_valid_after_of(user: User) -> float | None:
-    """The user's revocation cut-off as a UTC timestamp, None when no session was ever ended."""
+def _cut_off(user: User) -> datetime | None:
     if "sessions_valid_after" not in inspect(User).column_attrs:
         raise RuntimeError(
             "session layer: the user model maps no `sessions_valid_after` column, so a logout "
             "could revoke nothing. Map it (FLEET-AUTH-SESSION-STANDARD §2.1)"
         )
     cut: datetime | None = user.sessions_valid_after
-    if cut is None:
-        return None
-    if cut.tzinfo is None:
-        cut = cut.replace(tzinfo=UTC)
-    return cut.timestamp()
+    return cut.replace(tzinfo=UTC) if cut is not None and cut.tzinfo is None else cut
 
 
-async def end_sessions(db: AsyncSession, user: User) -> float:
-    """Every session the user holds ends now: stamp `sessions_valid_after` on the row the caller
-    read through `get_for_update`, and return the cut-off as a UTC timestamp."""
-    sessions_valid_after_of(user)  # refuses a model without the column
-    now = datetime.now(UTC)
-    user.sessions_valid_after = now
-    await db.flush()
-    return now.timestamp()
+def sessions_valid_after_of(user: User) -> float | None:
+    """The user's revocation cut-off as a UTC timestamp, None when no session was ever ended."""
+    cut = _cut_off(user)
+    return None if cut is None else cut.timestamp()
+
+
+async def end_sessions(db: AsyncSession, user: User) -> None:
+    """Every session the user holds ends now: move `sessions_valid_after` on the row the caller read
+    through `get_for_update` to a later one, and read it back, since a session carries it as the column
+    keeps it. A column that rounds is moved a whole second. A cut-off with no later one (PostgreSQL's
+    `infinity`) is moved to now."""
+    before = _cut_off(user)
+    held = sessions_valid_after_of(user)
+    last = before is not None and before.year == MAXYEAR
+    for step in (timedelta(microseconds=1), timedelta(seconds=1)):
+        cut = datetime.now(UTC)
+        if before is not None and not last:
+            cut = max(cut, before + step)
+        user.sessions_valid_after = cut
+        await db.flush()
+        await db.refresh(user, ["sessions_valid_after"])
+        kept = sessions_valid_after_of(user)
+        if kept is not None and (held is None or kept > held or (last and kept < held)):
+            return
+    raise RuntimeError(
+        "session layer: `sessions_valid_after` did not move, so no session was ended: keep it as an "
+        "aware timestamp of whole seconds or finer (FLEET-AUTH-SESSION-STANDARD §2.1)"
+    )

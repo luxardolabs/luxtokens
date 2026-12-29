@@ -1,4 +1,4 @@
-# luxarch:session-layer asset v3 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer`.
+# luxarch:session-layer asset v4 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer`.
 """How a fleet app signs a person in, keeps them signed in, and signs them out.
 
 `luxarch --emit session-layer`. Drop this in at `app/services/core/session_core_service.py`. The
@@ -49,8 +49,10 @@ Delete the app's own login, logout, password-change, token and gate code in the 
   returns, a session is issued in the same request transaction: a fresh token each time (a session
   never outlives the sign-in that made it, so a planted one is replaced: OWASP session fixation).
 - **A session** is a token signed with HMAC-SHA256 under a key derived from `SECRET_KEY`. It
-  carries the user's primary key, when it was issued (`iat`), when it was last used (`act`), and
-  an HMAC of the user's password hash when it was issued (`crd`, Django's session auth hash).
+  carries the user's primary key, when it was issued (`iat`), when it was last used (`act`), an
+  HMAC of the user's password hash when it was issued (`crd`, Django's session auth hash), and the
+  user's `sessions_valid_after` when it was issued (`cut`, null for none). A token without one of
+  them, or of another version, is nobody's.
   It is refused once `SESSION_MAX_SECONDS` have passed since `iat` (the absolute maximum, §2.4:
   8 hours) or `SESSION_IDLE_SECONDS` since `act` (the idle timeout: 30 minutes). An app may make
   either shorter in its EDIT THIS settings (`SHORTER_MAX_SECONDS`, `SHORTER_IDLE_SECONDS`), never
@@ -59,17 +61,21 @@ Delete the app's own login, logout, password-change, token and gate code in the 
 - **Every request** that is not public is checked against the database: the user exists, may sign
   in (`is_active`, the bootstrap crud's `may_sign_in`), still has the password hash the token was
   issued on (so a password set ends every other session, and a new row that reuses a deleted
-  user's primary key is not that user), and the token was issued after the user's
-  `sessions_valid_after` (§2.1). A user on a seeded or reset password reaches only the change form
+  user's primary key is not that user), and still has the `sessions_valid_after` the token carries
+  (§2.1). A user on a seeded or reset password reaches only the change form
   and logout (the bootstrap view's `forced_change_redirect`).
-- **Logout** stamps `sessions_valid_after` (every session of the user ends, on every device), then
+- **Logout** moves `sessions_valid_after` (every session of the user ends, on every device), then
   the router clears the cookie.
 - **A password change** re-verifies the current password under the bootstrap's lockout
   (`change_password`; `CurrentPasswordLockedError` answered as its own refusal, never as a wrong
   password), ends every session (§2.5), and issues this session again.
 
-Times are the app's clock, as `sessions_valid_after` is: a re-issued session is stamped strictly
-after the cut-off it follows, so it survives and every earlier one does not.
+A session's age is counted on the app's clock, from its sign-in. Its revocation is no comparison of
+times: the cut-off it carries is the account's or it is not, so a clock that ran ahead, runs behind or
+stands still when a cut-off is stamped ends every earlier session and no later one. A session signed
+while the clock ran more than five minutes ahead is refused once the clock is right, and the first
+request that shows it ends the account's sessions, itself included. A copy nobody shows before its
+date opens on that date, for what its idle and maximum time leave.
 """
 
 from __future__ import annotations
@@ -80,7 +86,7 @@ import hmac
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -154,7 +160,7 @@ _FUTURE_SKEW_SECONDS = 300
 # The longest token read. Fleet choice: the token's shape is at most 944 characters.
 _MAX_TOKEN_LENGTH = 1024
 _TOKEN_SHAPE = re.compile(r"[A-Za-z0-9_-]{1,900}\.[A-Za-z0-9_-]{43}")
-_VERSION = 1
+_VERSION = 2
 
 
 def _named(name: str) -> str:
@@ -206,6 +212,7 @@ class _Claims:
     credential: (
         str  # `_credential` of the user's password hash when the session was issued
     )
+    cut_off: float | None  # the user's `sessions_valid_after` when it was issued
 
 
 def _b64(raw: bytes) -> str:
@@ -238,6 +245,7 @@ def _sign(claims: _Claims) -> str:
                 "iat": claims.issued_at,
                 "act": claims.active_at,
                 "crd": claims.credential,
+                "cut": claims.cut_off,
             },
             separators=(",", ":"),
         ).encode("utf-8")
@@ -251,9 +259,9 @@ def _number(value: object) -> float | None:
     return float(value)
 
 
-def _claims(token: str, now: float) -> _Claims | None:
-    """The claims of a token this layer signed and that has not expired, else None. Never raises:
-    any token a client can send is an unauthenticated request."""
+def _signed(token: str) -> _Claims | None:
+    """The claims of a token this layer signed, whatever its times, else None. Never raises: any token
+    a client can send is an unauthenticated request."""
     if len(token) > _MAX_TOKEN_LENGTH or not _TOKEN_SHAPE.fullmatch(token):
         return None
     body, signature = token.split(".")
@@ -271,40 +279,59 @@ def _claims(token: str, now: float) -> _Claims | None:
     credential = data.get("crd")
     if not isinstance(subject, str) or issued_at is None or active_at is None:
         return None
-    if not isinstance(credential, str):
+    if not isinstance(credential, str) or "cut" not in data:
         return None
-    if not (issued_at <= active_at <= now + _FUTURE_SKEW_SECONDS):
+    cut_off = _number(data["cut"])
+    if cut_off is None and data["cut"] is not None:
         return None
+    if issued_at > active_at:
+        return None
+    return _Claims(subject, issued_at, active_at, credential, cut_off)
+
+
+def _dated_ahead(claims: _Claims, now: float) -> bool:
+    """Whether this process's clock has not reached the session: the clock that dated it ran ahead."""
+    return claims.active_at > now + _FUTURE_SKEW_SECONDS
+
+
+def _claims(token: str, now: float) -> _Claims | None:
+    """The claims of a token this layer signed and that has not expired, else None."""
+    claims = _signed(token)
     if (
-        now - issued_at >= SESSION_MAX_SECONDS
-        or now - active_at >= SESSION_IDLE_SECONDS
+        claims is None
+        or _dated_ahead(claims, now)
+        or now - claims.issued_at >= SESSION_MAX_SECONDS
+        or now - claims.active_at >= SESSION_IDLE_SECONDS
     ):
         return None
-    return _Claims(subject, issued_at, active_at, credential)
+    return claims
 
 
-def _issue(user: session_crud.UserRow, cut_off: float | None) -> str:
-    """A new session for `user`, bound to its current password hash (`_credential`) and issued
-    strictly after `cut_off` (its `sessions_valid_after`), so it survives the revocation it
-    follows."""
+def _issue(user: session_crud.UserRow) -> str:
+    """A new session for `user`, a row read under its lock: issued now, and bound to its current
+    password hash (`_credential`) and its current `sessions_valid_after`."""
     now = time.time()
-    issued_at = now if cut_off is None else max(now, cut_off + 1e-6)
     return _sign(
         _Claims(
-            session_crud.identity_text(user), issued_at, issued_at, _credential(user)
+            session_crud.identity_text(user),
+            now,
+            now,
+            _credential(user),
+            session_crud.sessions_valid_after_of(user),
         )
     )
 
 
 def _honoured(claims: _Claims, user: session_crud.UserRow) -> bool:
     """Whether `user`, as just read, may sign in, still has the password hash the session was issued
-    on, and has had no cut-off since."""
+    on, and has had no cut-off since: its `sessions_valid_after` is the one the session carries. Which
+    of the two is later is not asked: they may be stamps of clocks that disagree."""
     if not admin_bootstrap_crud.may_sign_in(user):
         return False
     if not hmac.compare_digest(claims.credential, _credential(user)):
         return False
-    cut_off = session_crud.sessions_valid_after_of(user)
-    return cut_off is None or claims.issued_at > cut_off
+    cut_off: float | None = session_crud.sessions_valid_after_of(user)
+    return claims.cut_off == cut_off
 
 
 class SessionCoreService:
@@ -330,7 +357,7 @@ class SessionCoreService:
         )
         if user is None:
             return None
-        token = _issue(user, session_crud.sessions_valid_after_of(user))
+        token = _issue(user)
         return IssuedSession(
             token,
             session_crud.login_of(user, LOGIN_KIND),
@@ -340,22 +367,38 @@ class SessionCoreService:
     async def current(self, db: AsyncSession, token: str) -> CurrentSession | None:
         """The session `token` holds, if it is still honoured: signed here, within its maximum and
         idle time, naming a user who exists and may sign in, whose password hash is still the one
-        it was issued on, issued after that user's `sessions_valid_after`. None otherwise."""
+        it was issued on, and whose `sessions_valid_after` is the one it carries. None otherwise. One
+        that is refused only because it is dated ahead of this clock is ended (`_end_dated_ahead`)."""
         now = time.time()
         claims = _claims(token, now)
         if claims is None:
+            await self._end_dated_ahead(db, token, now)
             return None
         user = await session_crud.get_unlocked(db, claims.subject)
         if user is None or not _honoured(claims, user):
             return None
         refreshed = ""
         if now - claims.active_at >= SESSION_TOUCH_SECONDS:
-            refreshed = _sign(
-                _Claims(claims.subject, claims.issued_at, now, claims.credential)
-            )
+            refreshed = _sign(replace(claims, active_at=now))
         login = session_crud.login_of(user, LOGIN_KIND)
         left = max(0, int(SESSION_MAX_SECONDS - (now - claims.issued_at)))
         return CurrentSession(claims.subject, login, refreshed, left)
+
+    @staticmethod
+    async def _end_dated_ahead(db: AsyncSession, token: str, now: float) -> None:
+        """End the account's sessions when `token` is one of them, but for its time: signed while a clock
+        ran ahead, it is refused now and would open on its date. Nothing tells it from the account's
+        other sessions, so they end with it; it then carries a cut-off the row no longer holds, and
+        shown again it ends nothing. The row is locked only for a token that would do so."""
+        claims = _signed(token)
+        if claims is None or not _dated_ahead(claims, now):
+            return
+        user = await session_crud.get_unlocked(db, claims.subject)
+        if user is None or not _honoured(claims, user):
+            return
+        locked = await session_crud.get_for_update(db, claims.subject)
+        if locked is not None and _honoured(claims, locked):
+            await session_crud.end_sessions(db, locked)
 
     async def current_locked(
         self, db: AsyncSession, token: str
@@ -402,9 +445,9 @@ class SessionCoreService:
         locked = await session_crud.get_for_update(db, subject)
         if locked is None:
             raise LookupError(subject)
-        cut_off = await session_crud.end_sessions(db, locked)
+        await session_crud.end_sessions(db, locked)
         return IssuedSession(
-            _issue(locked, cut_off),
+            _issue(locked),
             session_crud.login_of(locked, LOGIN_KIND),
             AdminBootstrapCoreService().device_cookie(locked),
         )

@@ -1,4 +1,4 @@
-# luxarch:session-layer-gate asset v3 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-gate`.
+# luxarch:session-layer-gate asset v4 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-gate`.
 """The auth gate: every request needs a current session unless its path is listed public.
 
 `luxarch --emit session-layer-gate`. Drop this in at `app/web/session_gate.py` and install it on the
@@ -15,6 +15,8 @@ other middleware runs inside the gate):
 
 On an app where any other middleware runs before it, the gate stops the app at startup and answers
 500 to every request it sees (`placement_problem`).
+
+Declare in pyproject.toml `starlette` and `sqlalchemy` beside `fastapi`: it imports each itself.
 
 It is one file of the session layer (`luxarch --emit session-layer` has the table of the set); the
 standard is `luxarch --doc FLEET-AUTH-SESSION-STANDARD` §2.
@@ -38,17 +40,20 @@ the page it names, not the prefix it starts with. Paths are compared under the a
 **What a closed path needs** is the session cookie (`SESSION_COOKIE`, `__Host-` prefixed, so a
 browser only accepts it set `Secure`, for `/`, from this host) holding a session the core still
 honours (`SessionCoreService.current`: signature, maximum and idle time, the user exists and may
-sign in, issued after the user's `sessions_valid_after`). The check reads the database in a short
-transaction of its own (`get_db_context`), closed before the request's handler runs, so it never
-holds a second connection while the handler holds the request's.
+sign in, the user's `sessions_valid_after` is the one the session carries). The check reads the database in a short
+transaction of its own (`get_db_context`), closed before the request's handler runs, so it holds no
+second connection while the handler works.
 
 A signed-out GET or HEAD is sent to the login page (303) with the page's path as `next_path`; an HTMX
 request gets 401 with `HX-Redirect` to it, its `next_path` the page it was sent from
 (`HX-Current-URL`, on this host), not the fragment it fetched; anything else (a POST, a JSON call, a handshake) gets 401
-(a handshake is closed with 1008 before it is accepted). A user on a seeded or reset password is
+(a handshake is closed with 1008 before it is accepted). A refused `POST /logout` clears the cookie
+too. A user on a seeded or reset password is
 sent to the change form the same way (403 where it cannot be redirected). A session in use is
 re-signed (`refreshed`) on the response, unless the response sets or clears the cookie itself, with
-the seconds its session has left as its `Max-Age`.
+the seconds its session has left as its `Max-Age`. The session is asked for again as that response
+starts: a password change or a logout that ended it while the handler ran leaves the browser the cookie
+it has, never the ended session's.
 
 Every router of signed-in pages is included with `dependencies=[Depends(signed_in)]`, and a route
 that needs the user takes `Annotated[SignedIn, Depends(signed_in)]` (the user's primary key as text
@@ -67,7 +72,10 @@ them): it runs outside the app's own headers middleware.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from fastapi import HTTPException, status
@@ -84,6 +92,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.same_origin import SameOriginMiddleware
 from app.core.trusted_host import AllowedHostsMiddleware
 from app.services.views.session_view_service import (
+    LOGOUT_ROUTE,
     SESSION_COOKIE_MAX_AGE,
     GateVerdict,
     SessionViewService,
@@ -112,6 +121,9 @@ SESSION_COOKIE = "__Host-session"
 # A new session's cookie lasts no longer than a session can: the core's maximum, the app's own
 # shorter one included. A re-signed one lasts what its session has left.
 COOKIE_MAX_AGE = SESSION_COOKIE_MAX_AGE
+# How long an answer waits for the second look at its session (`_still_open`).
+# Fleet choice: a look takes milliseconds; a pool with no connection to give must not hold the page.
+SECOND_LOOK_SECONDS = 2.0
 _SAFE = frozenset({"GET", "HEAD"})
 _SEGMENT = re.compile(r"/[^/]+")
 REFUSAL_HEADERS = {
@@ -121,6 +133,9 @@ REFUSAL_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
 }
+
+
+logger = logging.getLogger(__name__)
 
 
 def _check_prefixes(prefixes: tuple[str, ...]) -> tuple[str, ...]:
@@ -169,13 +184,25 @@ def is_public(scope: Scope) -> bool:
     url_path_for = getattr(scope.get("app"), "url_path_for", None)
     if url_path_for is None:
         return False
-    for name in PUBLIC_ROUTE_NAMES:
-        try:
-            if str(url_path_for(name)) == path:
-                return True
-        except NoMatchFound:  # a name the app does not serve, or a path with parameters
-            continue
-    return False
+    return any(_is_route(url_path_for, name, path) for name in PUBLIC_ROUTE_NAMES)
+
+
+def _is_route(url_path_for: Callable[..., object], name: str, path: str) -> bool:
+    try:
+        return str(url_path_for(name)) == path
+    except NoMatchFound:  # a name the app does not serve, or a path with parameters
+        return False
+
+
+def _is_sign_out(request: Request) -> bool:
+    """Whether the request is the sign-out: a browser that asks for it keeps no session cookie, even one
+    that opens nothing now."""
+    url_path_for = getattr(request.scope.get("app"), "url_path_for", None)
+    return (
+        request.method == "POST"
+        and url_path_for is not None
+        and _is_route(url_path_for, LOGOUT_ROUTE, route_path(request.scope))
+    )
 
 
 def _cookie(scope: Scope) -> str:
@@ -228,6 +255,8 @@ def _refusal(request: Request, verdict: GateVerdict) -> Response:
         if "hx-request" in request.headers:
             response.headers["HX-Redirect"] = verdict.redirect
     response.headers.update(REFUSAL_HEADERS)
+    if not verdict.signed_in and _is_sign_out(request):
+        clear_session_cookie(response)
     return response
 
 
@@ -342,9 +371,23 @@ class SessionGateMiddleware:
         )
 
 
+async def _still_open(token: str) -> bool:
+    """Whether the session `token` holds is honoured now, asked as the answer starts. A database that
+    fails, or does not answer in SECOND_LOOK_SECONDS, is a no: the page is sent without the cookie, and
+    the next request re-signs the session."""
+    try:
+        async with asyncio.timeout(SECOND_LOOK_SECONDS), get_db_context() as db:
+            still_open: bool = await SessionViewService().still_open(db, token)
+            return still_open
+    except Exception:
+        logger.warning("session_second_look_failed", exc_info=True)
+        return False
+
+
 def _refreshing(send: Send, token: str, max_age: int) -> Send:
     """`send`, adding the re-signed session's cookie, as `session_cookie` writes it, to a response
-    that writes no session cookie of its own (a login, a logout, a password change)."""
+    that writes no session cookie of its own (a login, a logout, a password change), when the session
+    is still open then."""
     carrier = Response()
     plain = set(carrier.raw_headers)
     session_cookie(carrier, token, max_age)
@@ -355,7 +398,8 @@ def _refreshing(send: Send, token: str, max_age: int) -> Send:
     async def wrapped(message: Message) -> None:
         if message["type"] == "http.response.start":
             headers = list(message.get("headers", []))
-            if not any(k.lower() == field and v.startswith(mine) for k, v in headers):
+            own = any(k.lower() == field and v.startswith(mine) for k, v in headers)
+            if not own and await _still_open(token):
                 message = {**message, "headers": headers + added}
         await send(message)
 
