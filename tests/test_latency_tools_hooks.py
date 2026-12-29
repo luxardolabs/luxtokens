@@ -337,12 +337,11 @@ async def test_the_toggle_shows_one_detail_table_and_keeps_the_breakdown(
     for d in DETAILS:
         assert f'hx-get="/panel?by=model&amp;detail={d}{q}"' in r.text
     assert f'hx-get="/panel?by=repo&amp;detail={detail}{q}"' in r.text
-    marked = [
-        b.attrs["hx-get"] for b in elements(r.text, "button") if "on" in b.classes
-    ]
-    assert (
-        marked.count(f"/panel?by=model&detail={detail}{q.replace('&amp;', '&')}") >= 1
-    )
+    # The detail shown is the one button of its row that is marked.
+    row = [b for b in elements(r.text, "button") if b.attrs["id"].startswith("detail-")]
+    assert len(row) == len(DETAILS)
+    marked = [b.attrs["hx-get"] for b in row if "on" in b.classes]
+    assert marked == [f"/panel?by=model&detail={detail}&span=6h&sort=name"]
 
 
 async def test_control_no_detail_given_shows_the_cache(
