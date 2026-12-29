@@ -124,7 +124,7 @@ function audit() {
     }
   }
   for (const bar of document.querySelectorAll(".appnav, .tabs")) {
-    const tops = new Set([...bar.children].map((c) => Math.round(c.getBoundingClientRect().top)));
+    const tops = new Set([...bar.querySelectorAll("li")].map((c) => Math.round(c.getBoundingClientRect().top)));
     if (tops.size > 1) out.crowded.push(`${bar.className}: its links wrap onto ${tops.size} lines`);
   }
   for (const grid of document.querySelectorAll(".cards, .tiles")) {
@@ -165,6 +165,8 @@ function audit() {
     if (!box.width || !box.height) continue;
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || style.display === "none") continue;
+    // Words for a screen reader alone (Tailwind's sr-only): a 1 px box, never drawn.
+    if (style.position === "absolute" && box.width <= 1 && box.height <= 1) continue;
     if ((box.right > width + 1 || box.left < -1) && !scrolled(el)) out.overflow.push(describe(el));
     if (el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 &&
         (style.overflow.includes("hidden") || style.textOverflow === "ellipsis")) {
