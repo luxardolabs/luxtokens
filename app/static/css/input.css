@@ -131,7 +131,7 @@ button.popout:hover, .icon-button:hover, .sign-out button.icon-button:hover, .se
    wraps under. */
 .page-top { align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding-top: 4px; }
 .page-top-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 14rem; }
-.page-top-text h1 { flex: none; }
+.page-top-text h1 { flex: none; overflow-wrap: anywhere; }
 .page-subtitle { margin: 0; font-size: .78rem; color: var(--dim); }
 .page-top-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 h1 { font-size: .85rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0; }
@@ -893,6 +893,9 @@ ewt-install-dialog {
 .field select { padding-right: 2rem; }
 /* A group of choices and a file have no box for their label to sit on: it stands above them. */
 .field > legend, .field > label:has(+ input[type="file"]) { margin: 0 0 4px; padding: 0; }
+/* A button's words for a screen reader stay inside the button: hung from the page instead, they
+   widen it past the screen when the button sits in a table that scrolls sideways. */
+:is(button, a, summary):has(> .sr-only) { position: relative; }
 /* A button's icon is centred on its text, not set on its baseline. */
 :is(button, a, summary) > span[aria-hidden="true"]:first-child { display: inline-flex; }
 /* Press again to confirm (macros/buttons.html arm_button, static/js/arm.js): in its tone's line,

@@ -1,9 +1,11 @@
-"""`make screens`: one claimed display that has sent a report, so Admin lands on a display's own
-page (its tiles filled, the battery tile with its power) and the run renders it at every width. It
+"""`make screens`: a claimed display that has sent a report, so its own page (its tiles filled, the
+battery tile with its power) is rendered at every width; with the argument `second`, another beside
+it, so Admin lists them (with one alone it lands on that one's page). It
 prints the display's id and its key, a line each: run.sh reads the display's own answers with them.
 Runs only in the throwaway stack (scripts/screens/run.sh), through the app's own services."""
 
 import asyncio
+import sys
 
 from app.db.database import get_db_context
 from app.models.enum_model import HardwareModel
@@ -41,6 +43,15 @@ async def main() -> None:
                 uptime_seconds=93_784,
             ),
         )
+        if "second" in sys.argv[1:]:
+            other = await devices.register(
+                DeviceRegisterRequest(
+                    mac_address="02:00:00:5c:4e:02",
+                    hardware_model=HardwareModel.D1001,
+                    firmware_version="2026.12.14+screens",
+                )
+            )
+            assert await devices.claim(other.claim_code, "Kitchen") is not None
     print(identity.id, registration.api_key, sep="\n")
 
 

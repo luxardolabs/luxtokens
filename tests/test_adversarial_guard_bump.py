@@ -77,6 +77,14 @@ def test_a_nested_list_in_a_guide_is_indented_and_a_link_underlined() -> None:
     assert re.search(r"\.markdown-content a\{text-decoration:underline\}", css)
 
 
+def test_a_buttons_hidden_words_stay_inside_it() -> None:
+    """An absolutely placed word hangs from the nearest positioned box: outside a table that
+    scrolls sideways, that is the page, which then slides sideways on a phone."""
+    css = Path("/app/app/static/css/app.css").read_text()
+    rule = r":is\(button, ?a, ?summary\):has\(> ?\.sr-only\)\{position:relative\}"
+    assert re.search(rule, css)
+
+
 def test_a_machine_that_still_sets_prod_url_is_told_what_to_set() -> None:
     makefile = (ROOT / "Makefile").read_text()
     told = makefile.index("$(warning Makefile.local sets PROD_URL")

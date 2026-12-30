@@ -43,8 +43,9 @@ function slug(path) {
 
 // In the page: elements past the viewport's edge (unless a row of their own scrolls them), and
 // text cut short by an ellipsis or hidden overflow.
-function audit() {
-  const width = document.documentElement.clientWidth;
+// `asked` is the window's width: a phone's browser widens its own to a page that overflows.
+function audit(asked) {
+  const width = asked;
   const out = { pageWidth: document.documentElement.scrollWidth, width, overflow: [], cut: [] };
   const scrolled = (el) => {
     for (let a = el.parentElement; a; a = a.parentElement) {
@@ -227,19 +228,19 @@ async function movesItsSections(page) {
     await answerFromApp(context);
     const page = await context.newPage();
     await signInOrChange(page);
-    // With a display (DAYS above 0), Admin draws its page: its edit page is drawn too.
+    // With displays (DAYS above 0), Admin lists them: one's own page and its edit page are drawn too.
     await page.goto(BASE + "/admin/", { waitUntil: "networkidle", timeout: 60000 });
     const edit = await page.evaluate(() => {
       const a = document.querySelector('a[href^="/admin/devices/"][href$="/edit"]');
       return a ? a.getAttribute("href") : null;
     });
-    const paths = edit ? [...PAGES, edit] : PAGES;
+    const paths = edit ? [...PAGES, edit.replace(/\/edit$/, ""), edit] : PAGES;
     for (const path of paths) {
       const key = `${size.name}-${slug(path)}`;
       const response = await page.goto(BASE + path, { waitUntil: "networkidle", timeout: 60000 });
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${OUT}/${key}.png` });
-      const found = await page.evaluate(audit);
+      const found = await page.evaluate(audit, size.width);
       found.cut = found.cut.filter((c) => !SHORTENED_ON_PURPOSE.test(c.text)).map((c) => c.where);
       found.status = response.status();
       // A page that sent the run to the sign-in form was never checked: that fails.

@@ -91,6 +91,7 @@ for (const panel of document.querySelectorAll("[data-usb-logs]")) {
     } catch (error) {
       if (error.name !== "NotFoundError") show(`Could not reach the display: ${error.message}`);
       port = null;
+      setConnected(false);
       return;
     }
     lines.length = 0;

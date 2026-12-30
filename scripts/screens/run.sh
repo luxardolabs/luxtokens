@@ -102,10 +102,11 @@ done
 docker exec "$run-db" pg_isready -q -h 127.0.0.1 -U luxtokens -d luxtokens
 app_run() { docker run --label "$run" --rm -i --network "$run" --memory 2g --cpus 2 --env-file "$secrets/env" "$@"; }
 app_run "luxtokens:$run" alembic upgrade head >/dev/null
-# With data, one claimed display with a report, so Admin lands on its page and that page is
-# rendered too; with none (DAYS=0), Admin's empty list of displays is.
+# With data, two claimed displays, one with a report: Admin lists them, and that one's own page is
+# rendered too. The pictures have the one, and Admin lands on its page. With none (DAYS=0), Admin's
+# empty list of displays is rendered.
 if [ "$days" -gt 0 ] || [ -n "$pictures" ]; then
-  app_run "luxtokens:$run" python - < "$here/display.py" > "$secrets/display"
+  app_run "luxtokens:$run" python - ${pictures:-second} < "$here/display.py" > "$secrets/display"
 fi
 
 if [ -n "$pictures" ]; then

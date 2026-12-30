@@ -109,6 +109,11 @@ def settings(work: Path) -> None:
         for image in ("factory", "ota") if args[0] == "compile" else ():
             named = re.search(rf"cp \S+ \S+-{re.escape(host)}-\S+\.{image}\.bin", make("-n", *args).stdout)
             expect(named is not None, f"{' '.join(args)}: the {image} image is named for {host}")
+    local.write_text("PROD_URL := https://luxtokens.example.org\n")
+    expect("set PROD_DOMAIN there" in make("-n", "compile").stderr, "a PROD_URL no longer read: make says what to set")
+    local.write_text("PROD_URL := https://luxtokens.example.org\nPROD_DOMAIN := example.org\n")
+    expect("PROD_DOMAIN" not in make("-n", "compile").stderr, "both set: nothing to say")
+    local.write_text("REGISTRY := registry.example:5000\nDEV_DOMAIN := example.net\nPROD_DOMAIN := example.org\n")
     flashing(work)
     # An install page's block names the server before the one built in: `make flash` blanks it first.
     where = re.search(r"^lxcfg,\s*data,\s*\S+\s*(0x\w+),\s*(0x\w+),", (ROOT / "partitions-d1001.csv").read_text(), re.M)
