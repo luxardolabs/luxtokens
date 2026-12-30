@@ -2,7 +2,7 @@
 
 LuxTokens is released as an open-source give-back. Contributions are welcome but not expected, and they aren't actively solicited. This file exists mainly so anyone who finds the tool useful can run its checks locally and understand how it's put together before changing it.
 
-If you do send a patch: fork, branch, open a PR. A good PR is small, focused, has a clear description of what changed and why, keeps the existing layering (below), and passes `make check`. That's it — no templates to fill out.
+If you do send a patch: fork, branch, open a PR. A good PR is small, focused, has a clear description of what changed and why, keeps the existing layering (below), and passes `make test`. That's it — no templates to fill out.
 
 ______________________________________________________________________
 
@@ -24,7 +24,7 @@ cp Makefile.local.example Makefile.local   # your registry, dev domain and prod 
 
 `Makefile.local` holds what is particular to your machines (`REGISTRY`, `DEV_DOMAIN`, `PROD_NODE`, `PROD_DIR`, `PROD_DOMAIN`).
 
-The checks below run the fleet's guard images (luxlint, luxarch and luxaudit), which are internal tooling pulled from `REGISTRY`, not published images. Without access to that registry the linters do not run, but the tests do: `make test-one` and `make test-fast` then read the committed `test-suite.pytest.ini`.
+The checks below run the fleet's guard images (luxlint, luxarch and luxaudit), which are internal tooling pulled from `REGISTRY`, not published images. With no `REGISTRY` set, `make lint`, `make mypy`, `make format`, `make arch` and `make audit` say they are skipped, and `make check` stops, because it needs them. The tests run: they then read the committed `test-suite.pytest.ini`.
 
 ### Tests, lint, and the full check
 

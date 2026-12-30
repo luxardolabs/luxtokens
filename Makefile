@@ -4058,28 +4058,50 @@ override guard_caps_at = $(guard_caps_from)--oom-score-adj=500 --memory=$(strip 
 # guard_slot is `:`, so a repo recipe that starts with `$(guard_slot);` runs as written.
 override guard_slot = :
 
+# With no registry an image's name starts with `/`: a clone without luxardolabs' guards. These five legs
+# then say they are skipped. `honest` still fails there, so `make check` never passes on skipped legs.
 lint: ## ruff + eslint (canonical fleet config, mount-only)
+ifeq ($(filter /%,$(LUXLINT_IMAGE)),)
 	$(GUARD_RUN) $(LUXLINT_IMAGE)
+else
+	@echo "lint skipped: REGISTRY is not set (luxardolabs' own tooling, see CONTRIBUTING.md)"
+endif
 
 mypy: ## mypy — fleet stubs baked, mount-only (luxlint owns the config; no in-repo pip tail)
+ifeq ($(filter /%,$(LUXLINT_IMAGE)),)
 	$(GUARD_RUN) $(LUXLINT_IMAGE) --mypy
+else
+	@echo "mypy skipped: REGISTRY is not set (luxardolabs' own tooling, see CONTRIBUTING.md)"
+endif
 
 honest: ## FAIL iff a scan saw NOTHING (hollow green) or the mypy tail is dishonest — NOT a reds gate
 	@$(GUARD_RUN) $(LUXARCH_IMAGE) --assert-scans
 	@$(GUARD_RUN) $(LUXLINT_IMAGE) --preflight
 
 arch: ## Architecture conformance via luxarch (full red board: luxarch --plan)
+ifeq ($(filter /%,$(LUXARCH_IMAGE)),)
 	$(GUARD_RUN) $(LUXARCH_IMAGE)
+else
+	@echo "arch skipped: REGISTRY is not set (luxardolabs' own tooling, see CONTRIBUTING.md)"
+endif
 
 format: ## Canonical fixer: luxlint --format (ruff --fix + ruff format + markdown) — writes to host
+ifeq ($(filter /%,$(LUXLINT_IMAGE)),)
 	$(GUARD_RUN) $(LUXLINT_IMAGE) --format
+else
+	@echo "format skipped: REGISTRY is not set (luxardolabs' own tooling, see CONTRIBUTING.md)"
+endif
 
 # TAIL AUDIT (ONBOARDING §"Required in-repo tails"): no required in-repo tail — no
 # import-linter (layering is luxarch's AST rules) and no live registry to execute.
 test-arch: arch ## Alias for `arch` (fleet-canonical name)
 
 audit: ## Dependency CVE scan via luxaudit (mount-only; live advisory feed)
+ifeq ($(filter /%,$(LUXAUDIT_IMAGE)),)
 	$(GUARD_RUN) $(LUXAUDIT_IMAGE)
+else
+	@echo "audit skipped: REGISTRY is not set (luxardolabs' own tooling, see CONTRIBUTING.md)"
+endif
 
 # Committed guard-status files (luxarch --doc FLEET-STATUS): the fleet reads these instead of
 # re-running every guard; repo.guard_status_current reds them when stale/unstamped/off-pin.
