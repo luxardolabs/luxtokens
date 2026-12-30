@@ -1,4 +1,4 @@
-# luxarch:session-layer-gate asset v4 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-gate`.
+# luxarch:session-layer-gate asset v5 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-gate`.
 """The auth gate: every request needs a current session unless its path is listed public.
 
 `luxarch --emit session-layer-gate`. Drop this in at `app/web/session_gate.py` and install it on the
@@ -44,11 +44,13 @@ sign in, the user's `sessions_valid_after` is the one the session carries). The 
 transaction of its own (`get_db_context`), closed before the request's handler runs, so it holds no
 second connection while the handler works.
 
-A signed-out GET or HEAD is sent to the login page (303) with the page's path as `next_path`; an HTMX
+A signed-out GET or HEAD is sent to the login page (303) with the page's path as `next_path`. So is a
+form the browser sent (`Sec-Fetch-Mode: navigate`), with the page it was on (`Referer`, on this host) as
+`next_path` where that page answers a GET: a 303 is followed with a GET (RFC 9110 section 15.4.4), so the form is not sent again. A
+refused `POST /logout` goes to the login page alone, whoever sent it, and clears the cookie. An HTMX
 request gets 401 with `HX-Redirect` to it, its `next_path` the page it was sent from
-(`HX-Current-URL`, on this host), not the fragment it fetched; anything else (a POST, a JSON call, a handshake) gets 401
-(a handshake is closed with 1008 before it is accepted). A refused `POST /logout` clears the cookie
-too. A user on a seeded or reset password is
+(`HX-Current-URL`, on this host), not the fragment it fetched; anything else (a script's POST, a JSON
+call, a handshake) gets 401 (a handshake is closed with 1008 before it is accepted). A user on a seeded or reset password is
 sent to the change form the same way (403 where it cannot be redirected). A session in use is
 re-signed (`refreshed`) on the response, unless the response sets or clears the cookie itself, with
 the seconds its session has left as its `Max-Age`. The session is asked for again as that response
@@ -243,9 +245,23 @@ def clear_session_cookie(response: Response) -> None:
     )
 
 
+def _shown_as_a_page(request: Request) -> bool:
+    """Whether a person is shown the answer as a page, so a refusal leads them on: a GET or HEAD, a form
+    the browser itself sent (`Sec-Fetch-Mode: navigate`, a header no script can write: Fetch Metadata
+    section 4.2), or the sign-out, which answers so when it is let in too. htmx asks for its redirect in a
+    header of its own. A browser that sends no `Sec-Fetch-Mode` gets the bare refusal for any other form."""
+    if "hx-request" in request.headers:
+        return False
+    return (
+        request.method in _SAFE
+        or request.headers.get("sec-fetch-mode", "").strip().lower() == "navigate"
+        or _is_sign_out(request)
+    )
+
+
 def _refusal(request: Request, verdict: GateVerdict) -> Response:
     status = 401 if not verdict.signed_in else 403
-    if request.method in _SAFE and "hx-request" not in request.headers:
+    if _shown_as_a_page(request):
         response: Response = RedirectResponse(verdict.redirect, status_code=303)
     else:
         text = (

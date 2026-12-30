@@ -301,7 +301,7 @@ async def test_a_refresh_with_no_answer_does_not_leave_live_on_the_page(
     """htmx swaps nothing on a 5xx or a lost connection (its default), so only a script of ours
     can take "live" off the figures it leaves up."""
     await _busy_day(client)
-    assert "● live" in (await client.get("/")).text
+    assert 'live-word">live<' in (await client.get("/")).text
 
     async def broken(*_: object) -> None:
         raise RuntimeError("broken")

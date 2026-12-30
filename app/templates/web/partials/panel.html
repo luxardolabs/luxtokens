@@ -5,7 +5,7 @@
 {% else %}
   <header class="top">
     <h1>Spend at API prices</h1>
-    <span class="live {{ 'stale' if panel.stale else 'ok' }}">● {{ 'stale' if panel.stale else 'live' }} {{ clock_time(panel.read_at, display_tz) }}</span>
+    <span class="live {{ 'stale' if panel.stale else 'ok' }}"><span class="live-dot" aria-hidden="true">●</span> <span class="live-word">{{ 'stale' if panel.stale else 'live' }}</span> {{ clock_time(panel.read_at, display_tz) }}</span>
   </header>
 
   <div class="stats">

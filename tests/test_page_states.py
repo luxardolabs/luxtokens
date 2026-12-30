@@ -140,7 +140,7 @@ async def test_a_job_that_failed_is_marked(
     )
     page = await admin.get("/admin/database")
     assert page.status_code == 200 and re.search(
-        r"text-red-400[^>]*>\s*failed\s*</span>", page.text, re.IGNORECASE
+        r"text-red-200[^>]*>\s*failed\s*</span>", page.text, re.IGNORECASE
     )
 
 

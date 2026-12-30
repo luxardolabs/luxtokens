@@ -1,4 +1,4 @@
-# luxarch:session-layer-view asset v5 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-view`.
+# luxarch:session-layer-view asset v6 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-view`.
 """The web seam of the session layer. `luxarch --emit session-layer-view`.
 
 Drop this in at `app/services/views/session_view_service.py`. It turns the login and password forms
@@ -17,14 +17,15 @@ safe-redirect helper (`luxarch --emit safe-redirect`, §6); the gate's own `next
 alone (a query can hold a token). The login page is no page to come back to: a sign-in would end on
 its form again. For an htmx request that page is the one the user is on
 (`HX-Current-URL`, when it is on this host), never the fragment the request fetched, which renders
-bare as a document.
+bare as a document; for a form the browser sent, the page that held it (`Referer`, the same way), since
+the form's own path may answer no GET. Either is come back to only where the app answers a GET. A sign-out has no page to come back to.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlencode, urlsplit
 
@@ -32,6 +33,8 @@ from fastapi import Request, Response
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.routing import BaseRoute, Match
+from starlette.types import Scope
 
 # isort: split
 # The session core, the admin bootstrap and the redirect helper, at their fleet homes: fixed text.
@@ -325,18 +328,55 @@ def _login_with_next(request: Request) -> str:
 
 
 def _page_path(request: Request) -> str:
-    """The path of the page the user is on: the request's own, or for an htmx request the path of
-    `HX-Current-URL` (the page htmx sent it from), "" when that page is not on this host."""
-    if "hx-request" not in request.headers:
+    """The path of the page the user is on, "" when there is none on this host to come back to. For a GET
+    or HEAD it is the request's own. An htmx request says it in `HX-Current-URL`, and a form the browser
+    sent in `Referer`: the path either asks for is a fragment, or answers no GET. A page that only a POST
+    draws (a form shown again with its errors) is none, and after a sign-out there is none."""
+    method = request.scope.get("method", "GET")  # a websocket handshake names none
+    if method == "POST" and request.url.path == _path(request, LOGOUT_ROUTE):
+        return ""
+    if "hx-request" in request.headers:
+        return _on_this_host(request, request.headers.get("hx-current-url", ""))
+    if method in ("GET", "HEAD"):
         return request.url.path
+    return _on_this_host(request, request.headers.get("referer", ""))
+
+
+def _on_this_host(request: Request, url: str) -> str:
+    """The path of `url` when it is a page of this host that answers a GET, else ""."""
     try:
-        current = urlsplit(request.headers.get("hx-current-url", ""))
-        host = current.netloc
+        page = urlsplit(url)
+        host = page.netloc
     except ValueError:  # an unbalanced IPv6 bracket
         return ""
-    if current.scheme not in ("http", "https") or host != request.url.netloc:
+    if page.scheme not in ("http", "https") or host != request.url.netloc:
         return ""
-    return current.path
+    return page.path if _answers_get(request, page.path) else ""
+
+
+def _answers_get(request: Request, path: str) -> bool:
+    """Whether the app answers a GET of `path`, a path as the browser addresses it: asked of the router
+    the redirects' paths are resolved through, so a mount's prefix and the app's `root_path` are in both."""
+    scope = {
+        **request.scope,
+        "method": "GET",
+        "path": unquote(path),
+        "root_path": request.scope.get(
+            "app_root_path", request.scope.get("root_path", "")
+        ),
+    }
+    return _routed(request.scope["router"].routes, scope)
+
+
+def _routed(routes: Iterable[BaseRoute], scope: Scope) -> bool:
+    """Whether the first of `routes` to take the request whole, inside a mount too, is there. A mount with
+    no route table (the static files) answers for itself."""
+    for route in routes:
+        found, inner = route.matches(scope)
+        if found is Match.FULL:
+            below = getattr(route, "routes", None)
+            return not below or _routed(below, {**scope, **inner})
+    return False
 
 
 def _path(request: Request, name: str) -> str:

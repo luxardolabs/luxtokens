@@ -18,7 +18,7 @@ The mechanical subset is held by luxarch's `fw.design_*` rules (`[design]` in `.
 
 Every colour is a theme pack's variable (`app/static/css/themes.css`, 15 packs, each dark and light; `tailwind.config.js` maps Tailwind's names onto them). The neutral steps are `neutral-*` (and the tokens `fg`, `fg-muted`, `fg-subtle`, `surface-*`); Tailwind's `slate`, `gray`, `zinc` and `stone` are not used: two neutral families read as two products. *(Material; Refactoring UI)*
 
-The macro library draws with eleven names, the owner's choice of 2026-12-29 (`[color_tokens]` in `.luxarch.toml`, `--color-*` in `input.css`), so it follows the reader's theme too:
+The macro library draws with twelve names (`[color_tokens]` in `.luxarch.toml`, `--color-*` in `input.css`), the owner's choice of 2026-12-29 with `danger-text`, the same red, beside `danger`, so it follows the reader's theme too:
 
 | Token                  | Is the pack's                                  | Why                                              |
 | ---------------------- | ---------------------------------------------- | ------------------------------------------------ |
@@ -27,11 +27,14 @@ The macro library draws with eleven names, the owner's choice of 2026-12-29 (`[c
 | `border`               | line                                           | every rule and card edge                         |
 | `accent`, `accent-fg`  | accent, background                             | the primary action and the focus mark (§3)       |
 | `success`, `warning`   | ok, accent                                     | §3's emerald and amber                           |
-| `danger`, `danger-fg`  | warn, background                               | a destructive action or an error (§3)            |
+| `danger`, `danger-fg`  | warn, background                               | a destructive action (§3)                        |
+| `danger-text`          | warn                                           | an error in words, the required mark (§3)        |
 
 ## 2. Text contrast
 
 Body text is `text-fg` or `text-neutral-200`, labels and meta `text-fg-muted` (`text-fg-subtle`, `neutral-400`: the pack's `--dim`, held at 4.5:1 by `tests/test_theme_packs.py`). Nothing smaller than 18px is darker than `neutral-400`. Hierarchy between label and meta comes from size and weight, not a darker grey. *(WCAG 1.4.3; Refactoring UI)*
+
+Words on a tint of their own colour (a badge, a note box) are a step brighter than it: a tenth of the colour behind, `text-<colour>-200` in front, 4.5:1 in every pack (`tests/test_text_on_tints.py`). Words never fade to draw the eye: the dot beside "live" breathes, the word does not. A link inside a sentence is underlined. *(WCAG 1.4.1, 1.4.3)*
 
 ## 3. Colour carries meaning, and only meaning
 

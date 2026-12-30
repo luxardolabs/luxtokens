@@ -5,6 +5,7 @@ import re
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, date, datetime
 from html import unescape
+from pathlib import Path
 
 import httpx
 import pytest
@@ -27,7 +28,7 @@ from app.services.views.trends_view_service import (
 )
 from app.web.template_filters import change_pct
 from tests.conftest import FakeReader, signed_in_client, store_down
-from tests.markup import Link, links
+from tests.markup import Link, elements, links
 from tests.test_history_core import HistoryReader, activity, cost, tokens
 
 NOW = datetime(2026, 12, 3, 20, 0, tzinfo=UTC)
@@ -406,3 +407,24 @@ async def test_today_and_trends_link_to_the_admin_pages(
     for path in ("/", "/trends"):
         r = await client.get(path)
         assert Link("Admin", "/admin/", False) in links(r.text, "Pages"), path
+
+
+async def test_a_heatmap_with_links_is_a_group_and_names_each(
+    client: httpx.AsyncClient, seeded: HistoryReader
+) -> None:
+    """An image's insides are hidden from a screen reader, so one that holds links is a group."""
+    page = (await client.get("/trends", params={"range": "mtd"})).text
+    figures = re.findall(r'<figure class="heatmap.*?</figure>', page, re.DOTALL)
+    figures = [f for f in figures if "<svg" in f]
+    linked = [f for f in figures if "<a " in f]
+    assert linked, "no heatmap links"
+    for figure in figures:
+        role = elements(figure, "svg")[0].attrs.get("role")
+        assert role == ("group" if "<a " in figure else "img")
+    for link in (a for f in linked for a in elements(f, "a")):
+        assert re.search(r".+: .+", link.attrs.get("aria-label") or ""), link
+
+
+def test_a_link_in_the_comparison_sentence_is_underlined() -> None:
+    css = Path("app/static/css/input.css").read_text()
+    assert ".compare a.text-button { text-decoration: underline; }" in css

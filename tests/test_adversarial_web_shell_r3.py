@@ -198,8 +198,8 @@ def _alert_is_warn(html: str) -> tuple[bool, str]:
     assert main
     in_auth = "auth" in main.group(1).split()
     detail = f"alert class={alert.group(1)!r}, main class={main.group(1)!r}"
-    # The emitted sign-in form's alert is the library's form_error, drawn in the danger colour.
-    emitted = "text-danger" in classes
+    # The emitted sign-in form's alert is the library's form_error, drawn in the error-text colour.
+    emitted = "text-danger-text" in classes
     return emitted or ("note" in classes and ("warn" in classes or in_auth)), detail
 
 
@@ -207,8 +207,8 @@ def test_the_built_stylesheet_draws_a_bare_note_dim_and_an_alert_note_warn() -> 
     # The minifier sorts a rule's selectors.
     assert re.search(r"\.compare,\.note\{[^}]*color:var\(--dim\)", CSS)
     assert re.search(r"\.note\.warn\{color:var\(--warn\)\}", CSS)
-    assert re.search(r"\.text-danger\{[^}]*var\(--color-danger\)", CSS)
-    assert re.search(r"--color-danger:var\(--warn\)", CSS)
+    assert re.search(r"\.text-danger-text\{[^}]*var\(--color-danger-text\)", CSS)
+    assert re.search(r"--color-danger-text:var\(--warn\)", CSS)
 
 
 async def test_control_the_sign_in_alert_is_drawn_warn() -> None:

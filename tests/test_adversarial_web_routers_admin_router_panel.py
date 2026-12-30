@@ -174,7 +174,7 @@ async def test_two_huge_finite_costs_do_not_freeze_a_held_board(
     asked for directly: the suite's one shared connection cannot serve a page after a failed
     statement, which production's pool can."""
     await send_points(client, COST, [(1.0, {"model": OPUS})])
-    assert "● live" in (await client.get("/panel")).text
+    assert 'live-word">live<' in (await client.get("/panel")).text
     if huge:
         await send_points(client, COST, [(1.7e308, {"n": 1}), (1.7e308, {"n": 2})])
     await send_events(client, [("api_request", {"model": "claude-late-1"})])

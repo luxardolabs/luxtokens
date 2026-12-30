@@ -330,7 +330,7 @@ async def test_a_host_row_with_no_time_costs_the_hosts_only(
     page = await client.get("/")
     assert page.status_code == 200
     assert '<span class="stat-value">$3.75</span>' in page.text
-    assert "● stale" in page.text
+    assert 'live-word">stale<' in page.text
 
 
 # ── 4. The calendar windows ─────────────────────────────────────────────────────────────────

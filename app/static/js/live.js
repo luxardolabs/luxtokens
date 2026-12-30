@@ -11,8 +11,7 @@ function markStale(event) {
     return;
   }
   live.classList.replace("ok", "stale");
-  // The word is the first text; the clock after it keeps its two forms.
-  live.firstChild.textContent = live.firstChild.textContent.replace("live", "stale");
+  live.querySelector(".live-word").textContent = "stale";
 }
 
 for (const name of ["htmx:sendError", "htmx:responseError", "htmx:timeout"]) {

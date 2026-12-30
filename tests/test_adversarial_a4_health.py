@@ -25,7 +25,7 @@ from tests.conftest import FakeReader, board_windows, serve_reads, signed_in_cli
 svc = core.usage_core_service
 HEALTHCHECK_S = 2.0  # scripts/healthcheck.py: the whole exchange
 HOST_QUERIES = (core.Q_HOST_CPU, core.Q_HOST_MEM, core.Q_HOST_NOW)
-STALE = "● stale"
+STALE = 'live-word">stale<'
 
 
 class Paced(FakeReader):

@@ -240,7 +240,11 @@ async def test_ready_is_503_when_any_bucket_the_page_reads_is_refused(
     assert (await client.get("/health/ready")).status_code == 503
     # The host charts are their own part: the spend figures still show, marked stale.
     page = await client.get("/panel")
-    assert page.status_code == 200 and "● stale" in page.text and "$" in page.text
+    assert (
+        page.status_code == 200
+        and 'live-word">stale<' in page.text
+        and "$" in page.text
+    )
     await core.usage_core_service.close()
 
 
@@ -262,7 +266,7 @@ async def test_ready_stays_200_when_only_the_day_figures_fail(
     serve_reads(monkeypatch, DayQueriesTimeOut())
     assert (await client.get("/health/ready")).status_code == 200
     page = await client.get("/panel")
-    assert page.status_code == 200 and "● live" in page.text
+    assert page.status_code == 200 and 'live-word">live<' in page.text
     assert "unavailable" in page.text  # the day sections say so themselves
     await core.usage_core_service.close()
 
@@ -284,7 +288,7 @@ async def test_a_revoked_token_is_not_ready_after_the_loop_s_next_cycle(
     await asyncio.sleep(ready_ttl + 0.05)
     assert (await client.get("/health/ready")).status_code == 503
     page = await client.get("/panel")
-    assert page.status_code == 200 and "● stale" in page.text
+    assert page.status_code == 200 and 'live-word">stale<' in page.text
     await core.usage_core_service.close()
 
 
@@ -344,7 +348,7 @@ async def test_a_cold_start_snapshot_never_waits_on_the_day_read(
         assert ready.status_code == 200
         assert held.day_started.is_set() and not held.release.is_set()
         page = await client.get("/panel")
-        assert page.status_code == 200 and "● live" in page.text
+        assert page.status_code == 200 and 'live-word">live<' in page.text
     finally:
         held.release.set()
         await core.usage_core_service.close()
@@ -379,7 +383,7 @@ async def test_ready_is_503_while_the_page_shows_a_stale_snapshot(
     await core.usage_core_service.read_now()  # the loop's next cycle fails
     assert (await client.get("/health/ready")).status_code == 503
     page = await client.get("/panel")
-    assert page.status_code == 200 and "● stale" in page.text
+    assert page.status_code == 200 and 'live-word">stale<' in page.text
 
 
 async def test_concurrent_probes_share_one_readiness_check(

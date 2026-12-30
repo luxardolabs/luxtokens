@@ -197,7 +197,7 @@
 {% endmacro %}
 
 {# A heatmap (a Heatmap): shaded squares with their labels, each square's figure as its
-   tooltip; a square with a URL opens it. Shades are l0 (nothing) to l4 (the most); l-1 is a
+   tooltip; a square with a URL opens it (and is then named, in a group: an image holds no links). Shades are l0 (nothing) to l4 (the most); l-1 is a
    day before the data starts. #}
 {% macro heatmap(map) %}
 <figure class="heatmap{{ ' full' if map.full else '' }}{{ ' calendar' if map.calendar else '' }}">
@@ -205,10 +205,10 @@
   <p class="empty">Nothing in this range.</p>
   {% else %}
   <div class="heat-scroll">
-  <svg viewBox="0 0 {{ map.width }} {{ map.height }}" style="--w: {{ map.width }}" role="img" aria-label="a heatmap; each square's figure is its tooltip">
+  <svg viewBox="0 0 {{ map.width }} {{ map.height }}" style="--w: {{ map.width }}" role="{{ 'group' if map.cells | selectattr('url') | first | default(none) else 'img' }}" aria-label="a heatmap; each square's figure is its tooltip">
     {% for l in map.row_labels %}<text class="heat-label" x="{{ l.x }}" y="{{ l.y }}" text-anchor="end">{{ l.text }}</text>{% endfor %}
     {% for l in map.col_labels %}{% if l.text12 %}<text class="heat-label clock-12" x="{{ l.x }}" y="{{ l.y }}">{{ l.text12 }}</text><text class="heat-label clock-24" x="{{ l.x }}" y="{{ l.y }}">{{ l.text }}</text>{% else %}<text class="heat-label" x="{{ l.x }}" y="{{ l.y }}">{{ l.text }}</text>{% endif %}{% endfor %}
-    {% for c in map.cells %}{% if c.url %}<a href="{{ c.url }}">{% endif %}<rect class="cell l{{ c.level }}{% if c.level > 0 %} s{{ c.stop }}{% endif %}" style="--i: {{ loop.index0 }}; --t: {{ c.t }}%" x="{{ c.x }}" y="{{ c.y }}" width="{{ c.width or c.size }}" height="{{ c.size }}" rx="2"><title>{{ c.label12 or c.label }}: {{ amount(c.value, map.unit) }}</title></rect>{% if c.url %}</a>{% endif %}{% endfor %}
+    {% for c in map.cells %}{% if c.url %}<a href="{{ c.url }}" aria-label="{{ c.label12 or c.label }}: {{ amount(c.value, map.unit) }}">{% endif %}<rect class="cell l{{ c.level }}{% if c.level > 0 %} s{{ c.stop }}{% endif %}" style="--i: {{ loop.index0 }}; --t: {{ c.t }}%" x="{{ c.x }}" y="{{ c.y }}" width="{{ c.width or c.size }}" height="{{ c.size }}" rx="2"><title>{{ c.label12 or c.label }}: {{ amount(c.value, map.unit) }}</title></rect>{% if c.url %}</a>{% endif %}{% endfor %}
   </svg>
   </div>
   <figcaption class="heat-legend"><span>none</span><i class="cell-key l0"></i><span>less</span><i class="heat-ramp"></i><span>more</span></figcaption>

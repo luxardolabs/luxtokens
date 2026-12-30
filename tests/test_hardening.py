@@ -96,10 +96,12 @@ async def test_one_dirty_attributes_row_does_not_freeze_a_live_page(
     """With a good snapshot already shown, the next refresh after a bad row lands stays live."""
     fake = _install(monkeypatch, fail_cache=False)
     first = await client.get("/panel", params={"by": "repo"})
-    assert "● live" in first.text
+    assert 'live-word">live<' in first.text
     fake.fail_cache = True
     later = await client.get("/panel", params={"by": "repo"})
-    assert "● live" in later.text  # not "● stale" until Chicago midnight
+    assert (
+        'live-word">live<' in later.text
+    )  # not 'live-word">stale<' until Chicago midnight
 
 
 async def test_an_in_band_flux_error_shows_the_last_snapshot_not_a_500(
@@ -108,11 +110,13 @@ async def test_an_in_band_flux_error_shows_the_last_snapshot_not_a_500(
     """An error the server reports inside a 200 answer raises FluxQueryException, which is
     not an InfluxDBError."""
     fake = _install(monkeypatch, fail_cache=False)
-    assert "● live" in (await client.get("/panel", params={"by": "repo"})).text
+    assert (
+        'live-word">live<' in (await client.get("/panel", params={"by": "repo"})).text
+    )
     fake.error = FluxQueryException(message="panic", reference=0)
     await core.usage_core_service.read_now()  # the loop's next cycle sees it
     r = await client.get("/panel", params={"by": "repo"})
-    assert r.status_code == 200 and "● stale" in r.text
+    assert r.status_code == 200 and 'live-word">stale<' in r.text
 
 
 class _Raising:
@@ -172,11 +176,13 @@ async def test_an_unreadable_answer_shows_the_last_snapshot_not_a_500(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake = _install(monkeypatch, fail_cache=False)
-    assert "● live" in (await client.get("/panel", params={"by": "repo"})).text
+    assert (
+        'live-word">live<' in (await client.get("/panel", params={"by": "repo"})).text
+    )
     fake.error = InfluxAnswerError("ValueError")
     await core.usage_core_service.read_now()  # the loop's next cycle sees it
     r = await client.get("/panel", params={"by": "repo"})
-    assert r.status_code == 200 and "● stale" in r.text
+    assert r.status_code == 200 and 'live-word">stale<' in r.text
 
 
 async def test_a_stale_page_whose_snapshot_had_no_cache_figures_renders(
@@ -184,12 +190,14 @@ async def test_a_stale_page_whose_snapshot_had_no_cache_figures_renders(
 ) -> None:
     fake = _install(monkeypatch, fail_cache=True)
     first = await client.get("/panel", params={"by": "repo"})
-    assert "● live" in first.text and _UNAVAILABLE in first.text
+    assert 'live-word">live<' in first.text and _UNAVAILABLE in first.text
     fake.error = InfluxDBError(message="503")
     await core.usage_core_service.read_now()  # the loop's next cycle sees it
     r = await client.get("/panel", params={"by": "repo"})
     assert r.status_code == 200
-    assert "● stale" in r.text and _UNAVAILABLE in r.text and "$12.50" in r.text
+    assert (
+        'live-word">stale<' in r.text and _UNAVAILABLE in r.text and "$12.50" in r.text
+    )
 
 
 def _lexes_on_influxdb(source: str) -> bool:

@@ -5,9 +5,9 @@
 // its background and panel, `neutral` the steps between its text and its background, and `fg`
 // its text. Opacity modifiers (`bg-brand-300/10`) mix the variable with transparent.
 //
-// The fleet's macro library (app/templates/web/macros/library/) draws with eleven names, the
-// owner's choice (.luxarch.toml [color_tokens], docs/DESIGN.md §1): fg, fg-muted, surface,
-// surface-2, border, accent, accent-fg, success, warning, danger and danger-fg. It is made over
+// The fleet's macro library (app/templates/web/macros/library/) draws with twelve names
+// (.luxarch.toml [color_tokens], docs/DESIGN.md §1): fg, fg-muted, surface, surface-2, border,
+// accent, accent-fg, success, warning, danger, danger-fg and danger-text. It is made over
 // Tailwind's reset, so preflight is on.
 
 // A colour Tailwind can give an opacity: `expr` is any CSS colour (a variable, a color-mix).
@@ -88,7 +88,7 @@ module.exports = {
         accent: { DEFAULT: tone('var(--color-accent)'), fg: tone('var(--color-accent-fg)') },
         success: tone('var(--color-success)'),
         warning: tone('var(--color-warning)'),
-        danger: { DEFAULT: tone('var(--color-danger)'), fg: tone('var(--color-danger-fg)') },
+        danger: { DEFAULT: tone('var(--color-danger)'), fg: tone('var(--color-danger-fg)'), text: tone('var(--color-danger-text)') },
         brand: {
           50: accent(85),
           100: accent(70),

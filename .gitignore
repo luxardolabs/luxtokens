@@ -62,3 +62,6 @@ app/static/css/app.css
 
 # make screens: the rendered pages and their report
 .screens/
+
+# The browser smoke's sign-in on the dev stack (make smoke-browser). Last, so no line above wins.
+**/tests/browser/.env

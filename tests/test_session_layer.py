@@ -1,4 +1,4 @@
-# luxarch:session-layer-test asset v3 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-test`.
+# luxarch:session-layer-test asset v4 - DO NOT edit this marker line; it is how repo.emitted_assets_current knows your copy is current. Re-emit with `luxarch --emit session-layer-test`.
 """The session layer, asked of the running app (`luxarch --emit session-layer-test`).
 
 Save as `tests/test_session_layer.py`. It is one file of the session layer (`luxarch --emit
@@ -42,13 +42,14 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import pytest
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import NoMatchFound
+from starlette.routing import Mount, NoMatchFound, Route
 
 # --- EDIT THIS ---------------------------------------------------------------------------------------
 # The app the entry point serves.
@@ -709,20 +710,53 @@ def test_the_login_page_is_no_page_to_come_back_to() -> None:
         assert view._back(request, back) == kept
 
 
+def _logout_path() -> str:
+    return str(_app().url_path_for("auth.logout"))
+
+
 async def test_the_login_page_leads_back_to_the_page_the_user_is_on() -> None:
     view = importlib.import_module(VIEW)
+    own = str(_app().url_path_for("account.password"))
+    at, out = quote(own, safe=""), _logout_path()
     for request, back in (
         (_request("/orders"), "%2Forders"),
-        (_request("/rows", hx_request="true", hx_current_url=f"{BASE_URL}/p"), "%2Fp"),
+        (_request("/rows", hx_request="true", hx_current_url=f"{BASE_URL}{own}"), at),
         (
             _request("/rows", hx_request="true", hx_current_url="https://x.example/p"),
             "",
         ),
         (_request("/rows", hx_request="true", hx_current_url="https://[x/p"), ""),
+        (_request("/rows/1/delete", "POST", referer=f"{BASE_URL}{own}?q=1"), at),
+        (_request("/rows/1/delete", "POST"), ""),
+        (_request(out, "POST", referer=f"{BASE_URL}{own}"), ""),
     ):
         verdict = await view.SessionViewService().gate(request, None, "")
         assert not verdict.signed_in
         assert verdict.redirect.partition("next_path=")[2] == back
+
+
+def test_only_a_page_that_answers_a_get_is_come_back_to() -> None:
+    view = importlib.import_module(VIEW)
+
+    async def answer(*_args: object) -> None: ...
+
+    router = SimpleNamespace(
+        routes=[
+            Route("/form", answer, methods=["POST"]),
+            Mount("/in", routes=[Route("/page", answer)]),
+            Mount("/files", app=answer),
+        ]
+    )
+    for path, kept in (
+        ("/form", ""),
+        ("/in/page", "/in/page"),
+        ("/in/other", ""),
+        ("/files/a.css", "/files/a.css"),
+        ("/other", ""),
+    ):
+        request = _request("/x", "POST")
+        request.scope["router"] = router
+        assert view._on_this_host(request, f"{BASE_URL}{path}") == kept
 
 
 # ── the gate, driven as the server drives it ──
@@ -822,6 +856,8 @@ async def test_a_refusal_is_in_the_form_the_client_can_read(
         page = (await gated.ask())[0]
         assert page["status"] == 303 and (b"location", b"/go") in page["headers"]
         assert (await gated.ask(method="POST"))[0]["status"] == refused
+        form = (await gated.ask(method="POST", sec_fetch_mode="navigate"))[0]
+        assert form["status"] == 303 and (b"location", b"/go") in form["headers"]
         htmx = (await gated.ask(hx_request="true"))[0]
         assert htmx["status"] == refused
         assert (b"hx-redirect", b"/go") in htmx["headers"]
@@ -831,16 +867,17 @@ async def test_a_refusal_is_in_the_form_the_client_can_read(
     assert gated.reached == 0
 
 
-async def test_a_refused_sign_out_clears_the_cookie() -> None:
+async def test_a_refused_sign_out_leads_to_the_login_and_clears_the_cookie() -> None:
     gate = importlib.import_module(GATE)
     verdict = gate.GateVerdict(signed_in=False, redirect="/login")
-    out = _app().url_path_for("auth.logout")
-    for path, method, clears in (
-        (out, "POST", True),
-        (out, "GET", False),
-        ("/x", "POST", False),
+    out = _logout_path()
+    for path, method, status, clears in (
+        (out, "POST", 303, True),
+        (out, "GET", 303, False),
+        ("/x", "POST", 401, False),
     ):
-        answer = gate._refusal(_request(str(path), method), verdict)
+        answer = gate._refusal(_request(path, method), verdict)
+        assert answer.status_code == status
         assert ("set-cookie" in answer.headers) is clears
 
 

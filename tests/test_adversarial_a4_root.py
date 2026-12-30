@@ -468,6 +468,6 @@ async def test_a_new_store_has_a_whole_page(
     page = await client.get("/", params={"detail": detail})
     assert page.status_code == 200
     panel = page.text.split('id="panel"')[1]
-    assert "● live" in panel
+    assert 'live-word">live<' in panel
     assert not re.search(r"\b(None|nan|inf)\b", panel)
     assert panel.count(f'<span class="stat-value">${points * 0.25:.2f}</span>') == 3

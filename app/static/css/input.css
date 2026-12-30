@@ -28,7 +28,7 @@
 @tailwind components;
 
 :root {
-  /* The eleven colours the fleet's macro library draws with (the owner's choice, .luxarch.toml
+  /* The twelve colours the fleet's macro library draws with (.luxarch.toml
      [color_tokens], docs/DESIGN.md §1), each the reader's theme pack's own. */
   --color-fg: var(--text);
   --color-fg-muted: var(--dim);
@@ -41,6 +41,7 @@
   --color-warning: var(--accent);
   --color-danger: var(--warn);
   --color-danger-fg: var(--bg);
+  --color-danger-text: var(--warn);
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   --lh: 1.35;
@@ -470,6 +471,8 @@ a.text-button:hover, button.text-button:hover, .settings-links a:hover { text-de
 .chip { font-size: .85rem; color: var(--text); text-decoration: none; border: 1px solid var(--accent); border-radius: 999px; padding: 1px 9px; }
 .chip:hover { background: var(--panel); }
 .note, .compare { font-size: .85rem; color: var(--dim); margin: 0; }
+/* A link inside a sentence is underlined: colour alone does not set it apart (WCAG 1.4.1). */
+.compare a.text-button { text-decoration: underline; }
 .compare strong { color: var(--accent); font-family: var(--mono); font-weight: 600; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
 /* Up to six tiles share one row; more go five to a row (ten: two full rows). */
@@ -670,13 +673,14 @@ a.text-button:hover, button.text-button:hover, .settings-links a:hover { text-de
    draw themselves in as they open: bars rise one after another, the average line traces across
    them, heatmap squares and cards fade up, and figures count up (app/static/js/count-up.js).
    They do not refresh, so it happens once; the Today panel's 30 s swap animates nothing. */
+/* Only the dot breathes: words that fade fall below the contrast they are read at. */
 @keyframes breathe { 50% { opacity: .55; } }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes rise { from { transform: scaleY(0); } }
 @keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(.4); } }
 @keyframes lift { from { opacity: 0; transform: translateY(6px); } }
-:root[data-motion="full"] .live.ok { animation: breathe 2.8s ease-in-out infinite; }
+:root[data-motion="full"] .live.ok .live-dot { animation: breathe 2.8s ease-in-out infinite; }
 :root[data-motion="full"] .settings[open] > .settings-menu, :root[data-motion="full"] .drop[open] > .drop-menu { animation: menu-in .14s ease-out; }
 :root[data-motion="full"].theming, :root[data-motion="full"].theming * { transition: background-color .35s, color .35s, border-color .35s, fill .35s, stroke .35s; }
 :root[data-motion="full"] .history .bar-chart .fill { transform-box: fill-box; transform-origin: 50% 100%; animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 22ms); }
@@ -846,12 +850,12 @@ ewt-install-dialog {
     @apply inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider align-middle ml-1 border border-solid;
   }
 
-  .markdown-content li code.badge-today   { @apply bg-brand-300/15 text-brand-300 border-brand-300/30; }
-  .markdown-content li code.badge-trends  { @apply bg-teal-500/15 text-teal-300 border-teal-500/30; }
-  .markdown-content li code.badge-admin   { @apply bg-purple-500/15 text-purple-300 border-purple-500/30; }
-  .markdown-content li code.badge-display { @apply bg-emerald-500/15 text-emerald-300 border-emerald-500/30; }
-  .markdown-content li code.badge-page    { @apply bg-amber-500/15 text-amber-300 border-amber-500/30; }
-  .markdown-content li code.badge-setup   { @apply bg-orange-500/15 text-orange-300 border-orange-500/30; }
+  .markdown-content li code.badge-today   { @apply bg-brand-300/10 text-brand-200 border-brand-300/30; }
+  .markdown-content li code.badge-trends  { @apply bg-teal-500/10 text-teal-100 border-teal-500/30; }
+  .markdown-content li code.badge-admin   { @apply bg-purple-500/10 text-purple-100 border-purple-500/30; }
+  .markdown-content li code.badge-display { @apply bg-emerald-500/10 text-emerald-200 border-emerald-500/30; }
+  .markdown-content li code.badge-page    { @apply bg-amber-500/10 text-amber-200 border-amber-500/30; }
+  .markdown-content li code.badge-setup   { @apply bg-orange-500/10 text-orange-200 border-orange-500/30; }
 
   /* Tables inside change logs / markdown content */
   .markdown-content table {

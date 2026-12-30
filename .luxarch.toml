@@ -108,6 +108,7 @@ success     = "emerald-400"
 warning     = "amber-400"
 danger      = "red-400"
 "danger-fg" = "surface-900"
+"danger-text" = "red-400"
 
 # Who pushes (repo.agent_push_declared): the agent pushes when its work lands.
 # The repo's agents (owner, 2026-12-04): `backend` works the app (pipeline, store, reads, API,

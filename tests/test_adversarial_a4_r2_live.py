@@ -83,7 +83,7 @@ async def test_a_viewer_coming_back_does_not_make_a_healthy_app_unready(
     await asyncio.sleep(0.05)
     ready = (await client.get("/health/ready")).status_code
     if page is not None:
-        assert "● live" in (await page).text
+        assert 'live-word">live<' in (await page).text
     await svc.close()
     assert ready == 200
 
@@ -100,7 +100,7 @@ async def test_midnight_does_not_make_a_healthy_viewed_app_unready(
     fake = Slow()
     serve_reads(monkeypatch, fake)
     board_windows(monkeypatch, 15.0, 120.0)
-    assert "● live" in (await client.get("/panel")).text
+    assert 'live-word">live<' in (await client.get("/panel")).text
     held = svc._board
     assert held is not None
     if midnight:
