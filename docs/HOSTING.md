@@ -153,21 +153,23 @@ It has a compose profile of its own, `backup`, which only our production names (
 - **Its settings** are in `.env.prod`, under the names in `.env.example`. The bucket's five come from infra; `BACKUP_SIGNING_KEY` is `openssl rand -hex 32`; `BACKUP_AGE_RECIPIENT` is the owner's public key. None is printed, pasted in a chat or put in an issue. The owner keeps the age private key, the bucket's key pair and the signing key in their password manager: without the first no copy opens, and without the second nobody can fetch one if the server is lost.
 - **Is it working:** `docker ps` shows `luxtokens_backup` healthy while copies leave on time and one was restored in the last two days, and each round posts to the monitor. `docker logs luxtokens_backup` says what each round did.
 - **What it needs:** room in the `luxtokens_backups` volume for 48 hours of dumps and one restored database.
-- **Before a migration that takes minutes:** `docker compose --profile backup stop backup`, and start it again after.
+- **Before a migration that takes minutes:** `docker compose --profile prod --profile backup stop backup`, and `… up -d backup` after it.
+- **A deploy waits for it:** `make prod-deploy` ends with a failure when any service it starts is not healthy within `PROD_WAIT` (3 minutes), this one included. While it has never sent a copy, or the bucket or the monitor is down, deploy the app alone with `make prod-deploy PROD_PROFILES=prod`, then on the node, in `PROD_DIR`, `docker compose --profile prod --profile backup up -d backup`.
 
-The full drill, when it first runs, after any key change and every three months. On the prod node, in `PROD_DIR`:
+The full drill, when it first runs, after any key change and every three months. An opened dump holds everything the database does, so each command that writes one keeps it to its owner. On the prod node, in `PROD_DIR`:
 
 ```sh
+umask 077
 docker compose --profile prod --profile backup run --rm -T --no-deps backup fetch > luxtokens.dump.age
 ```
 
-The owner opens it on their own computer, where the private key is: `age -d -i backups.key luxtokens.dump.age > luxtokens.dump`. Then, back on the node:
+The owner opens it on their own computer, where the private key is: `umask 077; age -d -i backups.key luxtokens.dump.age > luxtokens.dump`. They copy it back with `scp -p`, and on the node:
 
 ```sh
 docker compose --profile prod --profile backup run --rm -T --no-deps backup drill < luxtokens.dump
 ```
 
-It prints every table's restored and live row counts and ends with `drill OK`. Delete the opened dump. A real restore is [Restore](deployment/upgrading.md#restore), with this dump.
+It prints every table's restored and live row counts and ends with `drill OK`. Delete the opened dump in both places. A real restore is [Restore](deployment/upgrading.md#restore), with this dump.
 
 ## Checks
 

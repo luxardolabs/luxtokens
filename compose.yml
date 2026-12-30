@@ -71,6 +71,11 @@ services:
     environment:
       FORWARDED_ALLOW_IPS: "172.30.1.2"
       DATABASE__URL: *database-url
+      # The backup's own secrets share .env, and this container is the one the network reaches.
+      BACKUP_S3_ACCESS_KEY_ID: ""
+      BACKUP_S3_SECRET_ACCESS_KEY: ""
+      BACKUP_SIGNING_KEY: ""
+      BACKUP_HEARTBEAT_URL: ""
     networks:
       backend:
       luxtokens_front:

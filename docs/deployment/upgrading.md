@@ -72,7 +72,7 @@ Run it from cron, and copy the file off the machine:
 0 3 * * * docker exec luxtokens_db pg_dump -U luxtokens -Fc luxtokens > /backups/luxtokens-$(date +\%F).dump
 ```
 
-`compose.yml` also has a `backup` service, for a server with an S3 bucket whose objects are locked: it sends an encrypted copy every hour and restores one a day to prove it can. It is off unless you name its profile (`--profile backup`), and needs every setting under [Off-site backup](../reference/settings.md#off-site-backup).
+`compose.yml` also has a `backup` service, for a server with an S3 bucket whose objects are locked: it sends an encrypted copy every hour and restores one a day to prove it can. It is off unless you name its profile beside the other (`--profile prod --profile backup`), and needs every setting under [Off-site backup](../reference/settings.md#off-site-backup).
 
 ## Restore
 
@@ -80,6 +80,7 @@ This **replaces the whole database** with the backup. Do it on the release the b
 
 ```sh
 docker compose --profile prod stop app
+docker compose --profile prod --profile backup stop backup   # only if you run it
 docker compose --profile prod up -d db
 
 docker exec luxtokens_db psql -U luxtokens -d postgres \
