@@ -72,12 +72,10 @@ async def test_the_admin_s_pages_send_a_stranger_to_sign_in(
     client: httpx.AsyncClient, method: str, path: str
 ) -> None:
     answer = await client.request(method, path)
-    # A page opened by a link is sent to sign in and returns there; a POST is refused.
-    if method == "GET":
-        assert answer.status_code == 303
-        assert answer.headers["location"] == f"/login?{urlencode({'next_path': path})}"
-    else:
-        assert answer.status_code == 401
+    # A page opened by a link is sent to sign in and returns there; a sign-out, to sign in alone.
+    back = f"?{urlencode({'next_path': path})}" if method == "GET" else ""
+    assert answer.status_code == 303
+    assert answer.headers["location"] == f"/login{back}"
 
 
 async def test_a_cookie_that_is_no_token_is_not_trusted(

@@ -269,7 +269,7 @@ async def test_a_token_from_before_a_password_change_cannot_act(
         assert (refused.status_code, refused.headers.get("location")) == (
             (303, f"/login?{urlencode({'next_path': path})}")
             if method == "GET"
-            else (401, None)
+            else (303, "/login")
         ), path
     again = await client.post(
         "/account/password",

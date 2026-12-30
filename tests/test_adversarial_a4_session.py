@@ -223,10 +223,13 @@ async def test_a_button_pressed_after_the_session_ended_leads_back_to_a_page(
     client: httpx.AsyncClient, db: AsyncSession, path: str
 ) -> None:
     """Trends left open 31 minutes, then a form's button: the browser is now at the form's own
-    address. Loading that address again and signing in must end on a page."""
+    address, or, after a sign-out, at the sign-in page. Loading the form's address again and signing
+    in must end on a page."""
     await _admin(db)
     pressed = await client.post(path, headers=BROWSER)
-    assert pressed.status_code == 401
+    assert (pressed.status_code, pressed.headers.get("location")) == (
+        (303, "/login") if path == "/logout" else (401, None)
+    )
     again = await client.get(path, headers=BROWSER)
     assert again.status_code == 303
     next_path = str(httpx.URL(again.headers["location"]).params["next_path"])

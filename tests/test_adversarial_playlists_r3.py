@@ -179,7 +179,12 @@ PAIRS: list[tuple[str, str, list[str], float]] = [
         [CARD, ROW, _bg("bg-surface-2")],
         3.0,
     ),
-    ("arm_button danger label on card", _fg("text-danger"), [CARD], 4.5),
+    (
+        "error text and arm_button danger label on card",
+        _fg("text-danger-text"),
+        [CARD],
+        4.5,
+    ),
     ("arm_button warning label on card", _fg("text-warning"), [CARD], 4.5),
     (
         "secondary label on card",
