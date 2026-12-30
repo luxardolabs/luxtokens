@@ -110,7 +110,7 @@ def settings(work: Path) -> None:
             named = re.search(rf"cp \S+ \S+-{re.escape(host)}-\S+\.{image}\.bin", make("-n", *args).stdout)
             expect(named is not None, f"{' '.join(args)}: the {image} image is named for {host}")
     local.write_text("PROD_URL := https://luxtokens.example.org\n")
-    expect("set PROD_DOMAIN there" in make("-n", "compile").stderr, "a PROD_URL no longer read: make says what to set")
+    expect("set PROD_DOMAIN there" in make("-n", "compile").stderr, "a PROD_URL make does not read: make says what to set")
     local.write_text("PROD_URL := https://luxtokens.example.org\nPROD_DOMAIN := example.org\n")
     expect("PROD_DOMAIN" not in make("-n", "compile").stderr, "both set: nothing to say")
     local.write_text("REGISTRY := registry.example:5000\nDEV_DOMAIN := example.net\nPROD_DOMAIN := example.org\n")

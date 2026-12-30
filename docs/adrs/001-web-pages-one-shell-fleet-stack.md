@@ -34,7 +34,7 @@ The owner, 2026-12-05:
 
 ## Decision
 
-1. **One navigation registry.** `app/services/views/navigation_view_service.py` (luxarch's navigation-registry, since 0.392.0; before it, luxcapital's `layout_view_service.py`) lists the pages, the admin section's tabs and the gear menu's links by route name. It is wired as the templates' context processor, and the library's `nav_links` and `tabs` draw its groups. Adding, removing or reordering a page or a tab is an edit to `NAVIGATION` there, and a page draws no navigation of its own.
+1. **One navigation registry.** `app/services/views/navigation_view_service.py` (luxarch's navigation-registry) lists the pages, the admin section's tabs and the gear menu's links by route name. It is wired as the templates' context processor, and the library's `nav_links` and `tabs` draw its groups. Adding, removing or reordering a page or a tab is an edit to `NAVIGATION` there, and a page draws no navigation of its own.
 
 1. **One layout.** `layouts/base.html` draws, on every signed-in page:
 
@@ -48,12 +48,12 @@ The owner, 2026-12-05:
 1. **The fleet's front-end stack.**
 
    - Tailwind compiles `app/static/css/input.css` to `app/static/css/app.css` in the image's css stage (`luxarch --emit css-stage`); the output is gitignored, and `make css-watch` rebuilds it locally.
-   - Every button, field, menu and tab row comes from luxarch's macro library (`macros/library/`, since luxarch 0.392.0), unedited but for its skins; tables, badges and icons are luxcapital's.
+   - Every button, field, menu and tab row comes from luxarch's macro library (`macros/library/`), unedited but for its skins; tables, badges and icons are luxcapital's.
    - Every macro is drawn live at `/admin/components` (`partials/components.html`, the catalogue `fw.component_registry` reads).
 
 1. **luxtokens' look is kept.** Tailwind's colours are the theme packs' variables (`tailwind.config.js` maps `brand`, `surface`, `neutral`, `fg` and the fleet macros' red, emerald, amber, orange and purple onto them). So every fleet macro follows the reader's pack and scheme, and the 15 packs keep their contrast and colour-blind checks (`tests/test_theme_packs.py`).
 
-   - Tailwind's preflight is on since luxarch 0.392.0, whose library is made over it; `input.css` puts back what the pages want of a browser (a dropdown's chevron, a link's line in text).
+   - Tailwind's preflight is on, as luxarch's library is made over it; `input.css` puts back what the pages want of a browser (a dropdown's chevron, a link's line in text).
    - Today's and Trends' own components (`macros/ui.html` and the rules in `input.css`) are unchanged.
    - A change to the web stylesheet is checked by comparing screenshots of Today and Trends pixel for pixel.
 

@@ -1,4 +1,4 @@
-"""Adversarial probes of LUXTOKENS-258: the macro library, the one navigation registry and the
+"""Adversarial probes of the pages' shell and the stack: the macro library, the one navigation registry and the
 compose file's own database address. A `control` passes; the others state what should hold."""
 
 import re

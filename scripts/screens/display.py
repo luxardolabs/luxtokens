@@ -56,4 +56,5 @@ async def main() -> None:
     print(identity.id, registration.api_key, sep="\n")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,11 +1,11 @@
-"""Round 3 probes of LUXTOKENS-258: the display whose own page `make screens` renders."""
+"""The display whose own page `make screens` renders."""
 
+import importlib.util
 import re
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,13 +33,13 @@ async def test_the_display_with_a_report_is_the_one_whose_page_is_rendered(
         yield db
         await db.flush()
 
-    text = SCRIPT.read_text()
-    assert text.rstrip().endswith("asyncio.run(main())")
-    names: dict[str, Any] = {}
-    exec(compile(text.replace("asyncio.run(main())", ""), str(SCRIPT), "exec"), names)
-    names["get_db_context"] = this_session
+    spec = importlib.util.spec_from_file_location("screens_display", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setattr(script, "get_db_context", this_session)
     monkeypatch.setattr(sys, "argv", ["-", *argv])
-    await names["main"]()
+    await script.main()
     reported = capsys.readouterr().out.split()[0]
     async with signed_in_client(db) as admin:
         page = (await admin.get("/admin/")).text

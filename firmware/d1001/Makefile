@@ -54,7 +54,7 @@ BUILD   := $(VERSION)+$(COMMIT)$(DIRTY)
 # simulator image comes from, DEV_DOMAIN and PROD_DOMAIN. A clean copy of the commit has none, and
 # the published build needs none.
 -include ../../Makefile.local
-$(if $(and $(PROD_URL),$(if $(PROD_DOMAIN),,x)),$(warning Makefile.local sets PROD_URL, which is no longer read: set PROD_DOMAIN there, the domain after https://luxtokens.))
+$(if $(and $(PROD_URL),$(if $(PROD_DOMAIN),,x)),$(warning Makefile.local sets PROD_URL, which make does not read: set PROD_DOMAIN there, the domain after https://luxtokens.))
 # The servers a device build and the dev checks talk to: dev is dev-luxtokens on DEV_DOMAIN (the
 # name the root's smoke probes), prod is luxtokens on PROD_DOMAIN. Empty when this machine has no settings: a
 # device build then has no server built in, and the dev targets refuse.
