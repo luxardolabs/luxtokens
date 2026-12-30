@@ -2,7 +2,7 @@
 
 LuxTokens is released as an open-source give-back. Contributions are welcome but not expected, and they aren't actively solicited. This file exists mainly so anyone who finds the tool useful can run its checks locally and understand how it's put together before changing it.
 
-If you do send a patch: fork, branch, open a PR. A good PR is small, focused, has a clear description of what changed and why, keeps the existing layering (below), and passes `make test`. That's it — no templates to fill out.
+If you do send a patch: fork, branch, open a PR. A good PR is small, focused, has a clear description of what changed and why, keeps the existing layering (below), and passes `make test-fast`. That's it — no templates to fill out.
 
 ______________________________________________________________________
 
@@ -24,12 +24,13 @@ cp Makefile.local.example Makefile.local   # your registry, dev domain and prod 
 
 `Makefile.local` holds what is particular to your machines (`REGISTRY`, `DEV_DOMAIN`, `PROD_NODE`, `PROD_DIR`, `PROD_DOMAIN`).
 
-The checks below run the fleet's guard images (luxlint, luxarch and luxaudit), which are internal tooling pulled from `REGISTRY`, not published images. With no `REGISTRY` set, `make lint`, `make mypy`, `make format`, `make arch` and `make audit` say they are skipped, and `make check` stops, because it needs them. The tests run: they then read the committed `test-suite.pytest.ini`.
+The checks below run the fleet's guard images (luxlint, luxarch and luxaudit), which are internal tooling pulled from `REGISTRY`, not published images. With no `REGISTRY` set, `make lint`, `make mypy`, `make format`, `make arch` and `make audit` say they are skipped, and `make check` stops, because it needs them. `make test-fast` runs the whole suite and passes there, reading the committed `test-suite.pytest.ini`; `make test` runs it too, then fails, because its coverage check needs luxlint.
 
 ### Tests, lint, and the full check
 
 ```bash
 make test        # the whole suite against an isolated TimescaleDB, started and removed for the run
+make test-fast   # the whole suite, with no coverage check
 make test-one FILES=tests/test_trends.py   # one file
 make lint        # ruff, and eslint for the browser scripts
 make mypy        # types

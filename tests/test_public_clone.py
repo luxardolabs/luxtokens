@@ -33,3 +33,10 @@ def test_contributing_names_every_skipped_target() -> None:
         "With no `REGISTRY` set, `make lint`, `make mypy`, `make format`, `make arch` and `make audit` "
         "say they are skipped, and `make check` stops" in told
     )
+
+
+def test_a_patch_is_asked_for_checks_a_clone_with_no_registry_passes() -> None:
+    told = (ROOT / "CONTRIBUTING.md").read_text()
+    asked = re.search(r"A good PR .* passes `(make [\w-]+)`", told)
+    assert asked
+    assert asked[1] == "make test-fast"
