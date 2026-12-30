@@ -50,6 +50,13 @@ def test_it_dumps_with_the_databases_own_image() -> None:
     ]
 
 
+def test_it_runs_as_the_images_own_user_on_a_read_only_root() -> None:
+    dockerfile = (ROOT / "docker/backup/Dockerfile").read_text()
+    assert re.findall(r"^USER (\S+)", dockerfile, re.MULTILINE) == ["postgres"]
+    assert BACKUP["read_only"] is True
+    assert BACKUP["security_opt"] == ["no-new-privileges:true"]
+
+
 def test_it_reaches_the_database_and_its_bucket_and_nothing_else() -> None:
     assert set(BACKUP["networks"]) == {"backend", "backup_egress"}
     joined = [
@@ -58,4 +65,9 @@ def test_it_reaches_the_database_and_its_bucket_and_nothing_else() -> None:
     assert joined == ["backup"]
     assert "backup_egress" not in SERVICES["db"]["networks"]
     assert "ports" not in BACKUP
+    networks = COMPOSE["networks"]
+    assert networks["backend"] == {"internal": True}
+    # Made by compose itself: one that must exist already would stop the service from starting.
+    assert not networks["backup_egress"]
+    assert "external" not in COMPOSE["volumes"]["luxtokens_backups"]
     assert BACKUP["environment"]["PGHOST"] == SERVICES["db"]["container_name"]
