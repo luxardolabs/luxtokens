@@ -50,6 +50,21 @@ def test_it_dumps_with_the_databases_own_image() -> None:
     ]
 
 
+def test_it_carries_no_helper_it_does_not_run() -> None:
+    """The database image's Go helpers fail the release's vulnerability scan, and only the database's
+    own entrypoint runs them."""
+    helpers = ("gosu", "timescaledb-tune", "timescaledb-parallel-copy")
+    removed = re.search(
+        r"^RUN rm (.+)$",
+        (ROOT / "docker/backup/Dockerfile").read_text(),
+        re.MULTILINE,
+    )
+    assert removed is not None
+    assert set(removed[1].split()) == {f"/usr/local/bin/{h}" for h in helpers}
+    script = (ROOT / "scripts/backup.sh").read_text()
+    assert not [h for h in helpers if h in script]
+
+
 def test_it_runs_as_the_images_own_user_on_a_read_only_root() -> None:
     dockerfile = (ROOT / "docker/backup/Dockerfile").read_text()
     assert re.findall(r"^USER (\S+)", dockerfile, re.MULTILINE) == ["postgres"]

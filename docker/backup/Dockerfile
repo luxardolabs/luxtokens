@@ -5,6 +5,9 @@
 FROM timescale/timescaledb:2.32.2-pg18 AS production
 ARG OS_UPGRADE_DATE
 RUN apk upgrade --no-cache && apk add --no-cache age aws-cli
+# The database's helpers, which its own entrypoint uses and nothing here does: Go programs whose
+# libraries the base image does not keep patched.
+RUN rm /usr/local/bin/gosu /usr/local/bin/timescaledb-tune /usr/local/bin/timescaledb-parallel-copy
 COPY --chmod=0555 scripts/backup.sh /usr/local/bin/backup.sh
 # A named volume mounted here takes this owner: the image's own postgres user.
 RUN mkdir -m 0700 /backups && chown postgres:postgres /backups
