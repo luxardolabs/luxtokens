@@ -80,8 +80,10 @@ def chain(real_commits: None, tmp_path: Path) -> Iterator[Chain]:
     child.write_text(CHILD)
     made = Chain(child)
     yield made
-    made.down("base")
-    made.must("upgrade", "head")
+    try:
+        made.down("base")
+    finally:
+        made.must("upgrade", "head")
 
 
 def test_a_refused_zone_leaves_the_rows_and_the_documented_rerun_ends_at_head(
@@ -115,7 +117,7 @@ async def today(db: AsyncSession, reader: FakeReader) -> str:
 def _journeys_button() -> str:
     source = (ROOT / "tests/browser/journeys.py").read_text()
     journey = source.split("def test_a_toggle_swaps_the_panel_in_place")[1]
-    found = re.search(r'get_by_role\("button", name="([^"]+)"', journey)
+    found = re.search(r'locator\("#by-([^"]+)"\)', journey)
     assert found is not None
     return found.group(1)
 
@@ -128,8 +130,8 @@ def test_the_toggle_journey_clicks_a_choice_that_is_not_already_on(today: str) -
     assert "on" not in buttons[0].classes
 
 
-def test_control_another_choice_is_off_when_the_page_opens(today: str) -> None:
-    assert "on" not in elements(today, "button", id="by-host")[0].classes
+def test_control_the_choice_the_page_opens_with_is_on(today: str) -> None:
+    assert "on" in elements(today, "button", id="by-repo")[0].classes
 
 
 # ── the heatmap's names ──────────────────────────────────────────────────────────────────────────

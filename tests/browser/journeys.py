@@ -98,7 +98,7 @@ def test_the_report_opens_on_this_month(user_page: Page) -> None:
 
 def test_a_toggle_swaps_the_panel_in_place(user_page: Page) -> None:
     user_page.goto("/")
-    toggle = user_page.locator("#panel").get_by_role("button", name="host", exact=True)
-    toggle.first.click()
-    expect(toggle.first).to_have_class(re.compile(r"\bon\b"))
+    toggle = user_page.locator("#by-host")
+    toggle.click()
+    expect(toggle).to_have_class(re.compile(r"\bon\b"))
     expect(user_page).to_have_url(re.compile(r"/$"))
