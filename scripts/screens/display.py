@@ -29,6 +29,16 @@ async def main() -> None:
         )
         identity = await devices.claim(registration.claim_code, "Office Desk")
         assert identity is not None
+        # Before the first one's report: the list has the last heard from first, and the run follows it.
+        if "second" in sys.argv[1:]:
+            other = await devices.register(
+                DeviceRegisterRequest(
+                    mac_address="02:00:00:5c:4e:02",
+                    hardware_model=HardwareModel.D1001,
+                    firmware_version="2026.12.14+screens",
+                )
+            )
+            assert await devices.claim(other.claim_code, "Kitchen") is not None
         await devices.telemetry(
             DeviceIdentity(id=identity.id, status=identity.status, pending=False),
             DeviceTelemetryIn(
@@ -43,15 +53,6 @@ async def main() -> None:
                 uptime_seconds=93_784,
             ),
         )
-        if "second" in sys.argv[1:]:
-            other = await devices.register(
-                DeviceRegisterRequest(
-                    mac_address="02:00:00:5c:4e:02",
-                    hardware_model=HardwareModel.D1001,
-                    firmware_version="2026.12.14+screens",
-                )
-            )
-            assert await devices.claim(other.claim_code, "Kitchen") is not None
     print(identity.id, registration.api_key, sep="\n")
 
 

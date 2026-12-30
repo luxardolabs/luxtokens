@@ -188,7 +188,7 @@ h1 { font-size: .85rem; font-weight: 600; letter-spacing: .06em; text-transform:
 .section-move button:hover:not(:disabled) { color: var(--text); }
 .section-move button:disabled { opacity: .35; cursor: default; }
 h2 { font-size: .77rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 0; }
-.aside { font-size: .77rem; color: var(--dim); }
+.aside { min-width: 0; font-size: .77rem; color: var(--dim); overflow-wrap: anywhere; }
 
 .share { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: var(--track, var(--line)); }
 .seg { width: var(--w); }

@@ -69,6 +69,13 @@ function audit(asked) {
       if (block.getBoundingClientRect().right > edge) out.cut.push({ text: "", where: `${describe(block)}: past its guide's edge` });
     }
   }
+  // The column a page scrolls in is as wide as what it holds: it would hide a block too wide for it
+  // from the check of the page's edge, which passes what a row of its own scrolls.
+  for (const column of document.querySelectorAll(".page")) {
+    if (column.scrollWidth > column.clientWidth + 1) {
+      out.overflow.push(`the page's column: ${column.scrollWidth} of ${column.clientWidth} px shown`);
+    }
+  }
   // Crowding: a row of links that wrapped, a row of tiles left half empty, a list row blanked
   // because its section ran out of window, a heatmap label drawn smaller than 8 px.
   out.crowded = [];
