@@ -1,7 +1,8 @@
-"""TimescaleDB compression on the telemetry hypertables (migration 009): both compress chunks
-older than 7 days by a policy, segmented by `name` (every read filters on it) and ordered by time;
-a compressed chunk still answers the reads, and a retried export landing in one is still stored
-once (the insert's ON CONFLICT DO NOTHING holds on compressed chunks)."""
+"""TimescaleDB compression on the telemetry hypertables (migrations 009 and 021): both compress each
+chunk a day after it ends by a policy, segmented by `name` (every read filters on it) and ordered by
+time; events are in chunks of a day, metrics of 7. A compressed chunk still answers the reads, and a
+retried export landing in one is still stored once (the insert's ON CONFLICT DO NOTHING holds on
+compressed chunks)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -47,7 +48,7 @@ async def test_both_hypertables_compress_by_name_ordered_by_time(
         assert orderby == '"time" DESC,id DESC', orderby
 
 
-async def test_a_policy_compresses_each_chunk_older_than_7_days(
+async def test_a_policy_compresses_each_chunk_older_than_a_day(
     db: AsyncSession,
 ) -> None:
     jobs = (
@@ -60,7 +61,7 @@ async def test_a_policy_compresses_each_chunk_older_than_7_days(
             {"t": list(TABLES)},
         )
     ).all()
-    assert sorted(jobs) == [(t, "7 days") for t in TABLES]
+    assert sorted(jobs) == [(t, "1 day") for t in TABLES]
 
 
 async def _compress_old_chunks(db: AsyncSession, table: str) -> int:
@@ -227,3 +228,21 @@ async def test_a_column_type_change_needs_the_chunks_decompressed_first(
             await db.execute(
                 text("ALTER TABLE claude_metric ALTER COLUMN value TYPE numeric")
             )
+
+
+async def test_events_are_in_chunks_of_a_day_and_metrics_of_a_week(
+    db: AsyncSession,
+) -> None:
+    """Metric points are kept for good, so a chunk a day would be 365 a year for each read of the
+    whole history to open."""
+    lengths = await db.execute(
+        text(
+            "SELECT hypertable_name, time_interval FROM timescaledb_information.dimensions"
+            " WHERE hypertable_name = ANY(:t)"
+        ),
+        {"t": list(TABLES)},
+    )
+    assert dict(lengths.all()) == {
+        "claude_event": timedelta(days=1),
+        "claude_metric": timedelta(days=7),
+    }
