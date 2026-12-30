@@ -120,7 +120,7 @@ async def test_no_influx_real_reader_ready_panel_and_api_hosts(
     for path in ("/", "/panel", "/panel?span=24h", "/panel?span=1h", "/panel?span=12h"):
         page = await client.get(path)
         assert page.status_code == 200, (path, page.status_code)
-        assert 'live-word">stale<' not in page.text, path
+        assert 'live-word">live<' in page.text, path
         assert "processor · memory" not in page.text, path
     key = await claimed_device_key(client, db)
     auth = {"Authorization": f"Bearer {key}"}

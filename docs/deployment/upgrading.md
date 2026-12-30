@@ -24,7 +24,7 @@ Read the [release's notes](https://github.com/luxardolabs/luxtokens/releases) fi
 
 **From 2026.12.32 or older:** `compose.yml` now sets `DATABASE__URL`, from `POSTGRES_PASSWORD`, and `FORWARDED_ALLOW_IPS`, so the ones in your `.env` are no longer read: check that `POSTGRES_PASSWORD` is the password your `DATABASE__URL` holds. Your proxy has to be at `172.30.1.2` on `prod-edge`. A database password with any character but letters, digits, `-`, `_`, `.` and `~` has to be [changed](../guides/troubleshooting.md#the-app-does-not-start) first. Everyone signs in again once.
 
-If `alembic upgrade head` stops with `claude_event_daily holds … day(s) … that the raw events can no longer rebuild`, nothing was changed. Your server counted requests in `America/Chicago` days while `DEFAULT_TIMEZONE` named another zone, and it is too old to count them again. With the app still stopped, keep those days as they are for this one run:
+If `alembic upgrade head` stops with `claude_event_daily holds … day(s) … that the raw events can no longer rebuild`, no usage was changed. Your server counted requests in `America/Chicago` days while `DEFAULT_TIMEZONE` named another zone, and it is too old to count them again. With the app still stopped, keep those days as they are for this one run:
 
 ```sh
 docker compose --profile prod run --rm -e DEFAULT_TIMEZONE=America/Chicago app alembic upgrade head

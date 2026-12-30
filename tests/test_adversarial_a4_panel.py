@@ -317,6 +317,8 @@ async def test_a_refresh_with_no_answer_does_not_leave_live_on_the_page(
     for name in ("htmx:sendError", "htmx:responseError", "htmx:timeout"):
         assert f'"{name}"' in script, name
     assert 'live.classList.replace("ok", "stale");' in script
+    # The word it rewrites is the element the panel draws it in.
+    assert 'live.querySelector(".live-word").textContent = "stale";' in script
     page = (await client.get("/trends")).text
     assert "/static/js/live.js" in page
 

@@ -26,6 +26,7 @@ svc = core.usage_core_service
 HEALTHCHECK_S = 2.0  # scripts/healthcheck.py: the whole exchange
 HOST_QUERIES = (core.Q_HOST_CPU, core.Q_HOST_MEM, core.Q_HOST_NOW)
 STALE = 'live-word">stale<'
+LIVE = 'live-word">live<'
 
 
 class Paced(FakeReader):
@@ -117,11 +118,11 @@ async def test_a_far_influxdb_that_answers_every_read_leaves_the_app_ready(
 ) -> None:
     paced.ping_s = paced.host_s = ping_s
     page = await client.get("/panel")
-    assert page.status_code == 200 and STALE not in page.text
+    assert page.status_code == 200 and LIVE in page.text
     answers = [(await client.get("/health/ready")).status_code for _ in range(3)]
     after = await client.get("/panel")
     await svc.close()
-    assert STALE not in after.text
+    assert LIVE in after.text
     assert answers == [200, 200, 200], f"3 probes (retries: 3): {answers}"
 
 
