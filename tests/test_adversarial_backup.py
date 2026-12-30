@@ -39,19 +39,22 @@ def test_every_documented_compose_command_names_profiles_that_resolve() -> None:
     assert bad == []
 
 
+# What the backup reads that is no secret of its own: the database's password is the app's too.
+NO_SECRET = {
+    "BACKUP_AGE_RECIPIENT",
+    "BACKUP_INTERVAL",
+    "BACKUP_S3_BUCKET",
+    "POSTGRES_PASSWORD",
+    "S3_ENDPOINT_URL",
+    "S3_REGION",
+}
+
+
 def test_the_app_is_not_given_the_backups_keys() -> None:
-    """`env_file: [.env]` hands the app every line, so a secret of the backup's alone has to be blanked in
-    the app's `environment:`, or come from a file the app does not read."""
-    app = SERVICES["app"]
-    given = app["environment"]
-    leaked = [
-        name
-        for name in (
-            "BACKUP_S3_ACCESS_KEY_ID",
-            "BACKUP_S3_SECRET_ACCESS_KEY",
-            "BACKUP_SIGNING_KEY",
-            "BACKUP_HEARTBEAT_URL",
-        )
-        if ".env" in app.get("env_file", []) and given.get(name) != ""
-    ]
-    assert leaked == []
+    """The app reads the whole .env (`env_file`), so each secret of the backup's alone is blanked in the
+    app's `environment:`. A setting added to the backup is taken for a secret until it is named above."""
+    read = set(re.findall(r"\$\{(\w+)", str(SERVICES["backup"]["environment"])))
+    secrets = read - NO_SECRET
+    assert len(secrets) == 4 and read >= NO_SECRET
+    given = SERVICES["app"]["environment"]
+    assert {name: given.get(name) for name in secrets} == dict.fromkeys(secrets, "")

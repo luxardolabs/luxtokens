@@ -92,6 +92,7 @@ docker exec luxtokens_db psql -U luxtokens -d luxtokens -c 'SELECT timescaledb_p
 
 docker compose --profile prod run --rm app alembic upgrade head
 docker compose --profile prod up -d
+docker compose --profile prod --profile backup up -d backup     # only if you run it
 ```
 
 `timescaledb_pre_restore` and `timescaledb_post_restore` are required: they stop TimescaleDB's own jobs while the data loads, and start them again after.

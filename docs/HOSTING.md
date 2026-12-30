@@ -154,7 +154,7 @@ It has a compose profile of its own, `backup`, which only our production names (
 - **Is it working:** `docker ps` shows `luxtokens_backup` healthy while copies leave on time and one was restored in the last two days, and each round posts to the monitor. `docker logs luxtokens_backup` says what each round did.
 - **What it needs:** room in the `luxtokens_backups` volume for 48 hours of dumps and one restored database.
 - **Before a migration that takes minutes:** `docker compose --profile prod --profile backup stop backup`, and `… up -d backup` after it.
-- **A deploy waits for it:** `make prod-deploy` ends with a failure when any service it starts is not healthy within `PROD_WAIT` (3 minutes), this one included. While it has never sent a copy, or the bucket or the monitor is down, deploy the app alone with `make prod-deploy PROD_PROFILES=prod`, then on the node, in `PROD_DIR`, `docker compose --profile prod --profile backup up -d backup`.
+- **A deploy waits for it:** `make prod-deploy` ends with a failure when any service it starts is not healthy within `PROD_WAIT` (3 minutes), this one included. While it has never sent a copy, or none has left for the interval and two hours more, deploy the app alone with `make prod-deploy PROD_PROFILES=prod`, then on the node, in `PROD_DIR`, `docker compose --profile prod --profile backup up -d backup`.
 
 The full drill, when it first runs, after any key change and every three months. An opened dump holds everything the database does, so each command that writes one keeps it to its owner. On the prod node, in `PROD_DIR`:
 
