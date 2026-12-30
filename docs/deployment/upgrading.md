@@ -72,6 +72,8 @@ Run it from cron, and copy the file off the machine:
 0 3 * * * docker exec luxtokens_db pg_dump -U luxtokens -Fc luxtokens > /backups/luxtokens-$(date +\%F).dump
 ```
 
+`compose.yml` also has a `backup` service, for a server with an S3 bucket whose objects are locked: it sends an encrypted copy every hour and restores one a day to prove it can. It is off unless you name its profile (`--profile backup`), and needs every setting under [Off-site backup](../reference/settings.md#off-site-backup).
+
 ## Restore
 
 This **replaces the whole database** with the backup. Do it on the release the backup was taken on: a backup restores only into the TimescaleDB version it came from.

@@ -144,6 +144,31 @@ In an issue's worktree, `make firmware-dev` builds the commit's firmware and kee
 - `make smoke` ends with `make smoke-browser`: Chromium opens every page of the dev stack, signed out and signed in, and fails on an error status, a console error, a failed request or a serious accessibility fault. It signs in as `smoke-browser`, a user only dev has, whose password is in the main checkout's `tests/browser/.env` (`SMOKE_BROWSER_READER_USER`, `SMOKE_BROWSER_READER_PASSWORD`; git-ignored, mode 600). The pages it leaves out, each with why, and the journeys it clicks through are `tests/browser/journeys.py`. If the password is lost, reset it with the recovery command in [Admin](ADMIN.md), sign in once to choose the new one, and write that there.
 - Prod: `make release` (owner's step), then `make prod-deploy`: the emitted prod-deploy block in the Makefile, whose header and settings say what it does and checks (here `PROD_URL` + `PROD_VERSION_PATH`, `<PROD_URL>/health/live`). It deploys `VERSION` unless given `VERSION=<version>`; a rollback is `make prod-deploy VERSION=<the previous version> PROD_MIGRATE=`. On the node, compose reads only `<PROD_DIR>/.env`, which every `prod-deploy` writes from the local `.env.prod`: to change a prod setting or the token, edit `.env.prod` and run `make prod-deploy VERSION=<the version prod runs> PROD_MIGRATE=`.
 
+## Off-site backup
+
+Production's database leaves the server every hour: compose's `backup` service (`docker/backup/Dockerfile`, `scripts/backup.sh`, luxarch's emitted script, never edited) dumps it, encrypts the dump with age, signs it and sends it to a bucket whose copies nobody can delete for 30 days. The first dump of each day is restored inside the container and must match the live tables to the row. The standard is `luxarch --doc FLEET-BACKUP-STANDARD`.
+
+It has a compose profile of its own, `backup`, which only our production names (`PROD_PROFILES`): it needs a bucket, a key and a monitor, and someone running the public images has none of ours.
+
+- **Its settings** are in `.env.prod`, under the names in `.env.example`. The bucket's five come from infra; `BACKUP_SIGNING_KEY` is `openssl rand -hex 32`; `BACKUP_AGE_RECIPIENT` is the owner's public key. None is printed, pasted in a chat or put in an issue. The owner keeps the age private key, the bucket's key pair and the signing key in their password manager: without the first no copy opens, and without the second nobody can fetch one if the server is lost.
+- **Is it working:** `docker ps` shows `luxtokens_backup` healthy while copies leave on time and one was restored in the last two days, and each round posts to the monitor. `docker logs luxtokens_backup` says what each round did.
+- **What it needs:** room in the `luxtokens_backups` volume for 48 hours of dumps and one restored database.
+- **Before a migration that takes minutes:** `docker compose --profile backup stop backup`, and start it again after.
+
+The full drill, when it first runs, after any key change and every three months. On the prod node, in `PROD_DIR`:
+
+```sh
+docker compose --profile prod --profile backup run --rm -T --no-deps backup fetch > luxtokens.dump.age
+```
+
+The owner opens it on their own computer, where the private key is: `age -d -i backups.key luxtokens.dump.age > luxtokens.dump`. Then, back on the node:
+
+```sh
+docker compose --profile prod --profile backup run --rm -T --no-deps backup drill < luxtokens.dump
+```
+
+It prints every table's restored and live row counts and ends with `drill OK`. Delete the opened dump. A real restore is [Restore](deployment/upgrading.md#restore), with this dump.
+
 ## Checks
 
 ```

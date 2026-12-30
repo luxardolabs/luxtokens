@@ -1,0 +1,61 @@
+"""The off-site backup (compose's `backup` profile, docker/backup/): it runs only where its profile is
+named, asks nothing of a server that does not run it, dumps with the database's own image, and is on
+no network the database is not on but its own way out."""
+
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+COMPOSE: dict[str, Any] = yaml.safe_load((ROOT / "compose.yml").read_text())
+SERVICES = COMPOSE["services"]
+BACKUP = SERVICES["backup"]
+# A setting compose needs to read the file at all: `${NAME:?…}` or `${NAME?…}`.
+DEMANDED = re.compile(r"\$\{(\w+):?\?")
+
+
+def test_only_its_own_profile_starts_it() -> None:
+    assert BACKUP["profiles"] == ["backup"]
+    makefile = (ROOT / "Makefile").read_text()
+    assert re.findall(r"^PROD_PROFILES +:= (.+)$", makefile, re.MULTILINE) == [
+        "prod backup"
+    ]
+    assert [n for n, s in SERVICES.items() if "backup" in s.get("profiles", [])] == [
+        "backup"
+    ]
+
+
+def test_a_server_without_it_is_asked_for_nothing_more() -> None:
+    """Compose reads every service's settings before it looks at the profiles, so one demanded here
+    would stop the public install."""
+    asked = set(DEMANDED.findall(str(BACKUP)))
+    others = {
+        name
+        for service, body in SERVICES.items()
+        if service != "backup"
+        for name in DEMANDED.findall(str(body))
+    }
+    assert asked <= others
+    example = (ROOT / ".env.example").read_text()
+    for name in re.findall(r"\$\{(\w+):-", str(BACKUP["environment"])):
+        assert re.search(rf"^{name}=", example, re.MULTILINE), name
+
+
+def test_it_dumps_with_the_databases_own_image() -> None:
+    dockerfile = (ROOT / "docker/backup/Dockerfile").read_text()
+    assert re.findall(r"^FROM (\S+)", dockerfile, re.MULTILINE) == [
+        SERVICES["db"]["image"]
+    ]
+
+
+def test_it_reaches_the_database_and_its_bucket_and_nothing_else() -> None:
+    assert set(BACKUP["networks"]) == {"backend", "backup_egress"}
+    joined = [
+        n for n, s in SERVICES.items() if "backup_egress" in s.get("networks", {})
+    ]
+    assert joined == ["backup"]
+    assert "backup_egress" not in SERVICES["db"]["networks"]
+    assert "ports" not in BACKUP
+    assert BACKUP["environment"]["PGHOST"] == SERVICES["db"]["container_name"]

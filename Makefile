@@ -15,8 +15,13 @@ TIMESTAMP := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 COMMIT := $(shell git -c safe.directory=$(CURDIR) rev-parse --short=12 HEAD 2>/dev/null || echo 'local')
 
 # The image names (IMAGE, VERSION_IMAGE, SHA_IMAGE, DEV_ALIAS, TEST_IMAGE) come from the emitted
-# image block below (`luxarch --emit image-block`); this line only fixes the repo's image name.
-IMAGE_NAME := luxardolabs/luxtokens
+# image block below (`luxarch --emit image-block`); these lines name the repo's images: the app, and
+# the off-site backup of its database (docker/backup/, docs/HOSTING.md), built, scanned and released
+# together at one tag.
+IMAGES := app backup
+app_IMAGE_NAME     := luxardolabs/luxtokens
+backup_IMAGE_NAME  := luxardolabs/luxtokens-backup
+backup_DOCKERFILE  := docker/backup/Dockerfile
 
 # Shared external docker network for the luxardolabs family.
 NETWORK := luxardolabs
@@ -3626,7 +3631,8 @@ smoke-browser: ## Drive Chromium over every page of the deployed dev stack, sign
 
 PROD_NAME := luxtokens
 PROD_URL = $(if $(PROD_DOMAIN),https://$(PROD_NAME).$(PROD_DOMAIN))
-PROD_PROFILES     := prod
+# `backup` is the off-site backup, which nobody else's server runs: it needs a bucket of its own.
+PROD_PROFILES     := prod backup
 PROD_VERSION_PATH := /health/live
 
 ##@ Prod — single node
