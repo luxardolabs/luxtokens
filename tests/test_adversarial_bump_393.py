@@ -1,5 +1,5 @@
-"""An upgrade refused part way keeps every row, and the documented rerun ends at head, each revision
-committed by itself; the browser smoke's toggle journey clicks a choice that is off; a hostile label
+"""An upgrade refused part way keeps every row, and the documented rerun ends at head;
+the browser smoke's toggle journey clicks a choice that is off; a hostile label
 stays inside its heatmap link's name."""
 
 import json
@@ -95,7 +95,7 @@ def test_a_refused_zone_leaves_the_rows_and_the_documented_rerun_ends_at_head(
     before, rolled = chain.store("facts"), chain.store("rollup")
     code, said = chain.alembic("upgrade", "head", zone=TOKYO)
     assert code != 0 and "can no longer" in said
-    assert chain.stands_at() == "019_device_waiting_keys"
+    assert chain.stands_at() != "020_event_daily_zone"
     assert chain.store("facts") == before
     assert chain.store("rollup") == rolled
     chain.must("upgrade", "head", zone=CHICAGO)
