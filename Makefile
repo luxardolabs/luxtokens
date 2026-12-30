@@ -33,6 +33,7 @@ BUILD_ARGS := --pull \
 # PROD_DIR, PROD_DOMAIN). Read before the guard pins below, so it sets the registry host but never
 # shadows a committed pin (repo.guard_pins_not_overridable).
 -include Makefile.local
+$(if $(and $(PROD_URL),$(if $(PROD_DOMAIN),,x)),$(warning Makefile.local sets PROD_URL, which is no longer read: set PROD_DOMAIN there, the domain after https://luxtokens.))
 
 # Fleet guards — pulled from the private registry (REGISTRY), pinned.
 LUXLINT_VERSION  := 0.90.0

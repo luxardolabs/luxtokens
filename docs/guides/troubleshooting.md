@@ -13,17 +13,16 @@ Email addresses are masked in the log. It holds no tokens or passwords, except t
 
 It checks its settings first and names the one it refuses in the log.
 
-| The log says                        | Do                                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------ |
-| `ALLOWED_HOSTS is empty`            | set it to the server's name                                                    |
-| `OTLP__TOKEN must be at least 32 …` | generate one ([how](../deployment/installation.md#3-write-env))                |
-| `DATABASE__URL must start with …`   | it must begin `postgresql+asyncpg://`                                          |
-| `DATABASE__URL holds more than …`   | write an `@` in the password as `%40`                                          |
-| `OTLP__RATE_LIMIT … is not a rate`  | a number and a period, such as `1200/minute`                                   |
-| a message about `SECRET_KEY`        | generate it; a typed passphrase can be refused                                 |
-| `database not ready`                | check `luxtokens_db` is healthy                                                |
-| `the database refused the app`      | the password in `DATABASE__URL` is not the database's                          |
-| a table or column does not exist    | [run the migrations](../deployment/upgrading.md#upgrade), with the app stopped |
+| The log says                        | Do                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ALLOWED_HOSTS is empty`            | set it to the server's name                                                                                                 |
+| `OTLP__TOKEN must be at least 32 …` | generate one ([how](../deployment/installation.md#3-write-env))                                                             |
+| `DATABASE__URL holds more than …`   | `POSTGRES_PASSWORD` holds an `@`: use only letters, digits, `-`, `_`, `.` and `~`, and change it in the database too, below |
+| `OTLP__RATE_LIMIT … is not a rate`  | a number and a period, such as `1200/minute`                                                                                |
+| a message about `SECRET_KEY`        | generate it; a typed passphrase can be refused                                                                              |
+| `database not ready`                | check `luxtokens_db` is healthy                                                                                             |
+| `the database refused the app`      | `POSTGRES_PASSWORD` is not the password the database was created with, below                                                |
+| a table or column does not exist    | [run the migrations](../deployment/upgrading.md#upgrade), with the app stopped                                              |
 
 **The password was changed in `.env` and the database refuses it.** `POSTGRES_PASSWORD` is only used when the database is first created. Change it in the database too:
 

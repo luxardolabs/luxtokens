@@ -1,17 +1,23 @@
 """Layout view service: what every page's shell shows beside the registry's links
-(navigation_view_service.py): the signed-in admin's name, the admin's tabs on the admin's pages,
-and the running build.
+(navigation_view_service.py): the signed-in admin's name, the top bar's pages with Admin marked on all of
+its own, the admin's tabs on those pages, and the running build.
 """
+
+from dataclasses import replace
 
 from starlette.requests import Request
 
 from app.schemas.layout_schema import BuildStamp
-from app.services.views.navigation_view_service import NavigationViewService, NavItem
+from app.services.views.navigation_view_service import (
+    NavigationViewService,
+    NavItem,
+)
 
 
 class LayoutViewService:
     def __init__(self, request: Request) -> None:
         self.request = request
+        self.groups = NavigationViewService(request).get_navigation().groups
 
     @staticmethod
     def build_stamp(version: str, commit: str, timestamp: str) -> BuildStamp:
@@ -33,11 +39,24 @@ class LayoutViewService:
 
     def admin_tabs(self) -> tuple[NavItem, ...]:
         """The admin's tabs when the page is one of theirs; none on every other page."""
-        tabs = NavigationViewService(self.request).get_navigation().groups["admin"]
+        tabs = self.groups["admin"]
         return tabs if any(tab.active for tab in tabs) else ()
+
+    def pages(self) -> tuple[NavItem, ...]:
+        """The top bar's pages. Admin is marked on every page that draws its tabs, the password's
+        too, whose path is not beneath Admin's."""
+        pages = self.groups["main"]
+        if not self.admin_tabs():
+            return pages
+        home = self.groups["admin"][0].url
+        return tuple(replace(page, active=page.url == home) for page in pages)
 
 
 def layout_context(request: Request) -> dict[str, object]:
-    """The templates' context processor: `username` and `admin_tabs`, for every render."""
+    """The templates' context processor: `username`, `pages` and `admin_tabs`, for every render."""
     layout = LayoutViewService(request)
-    return {"username": layout.username(), "admin_tabs": layout.admin_tabs()}
+    return {
+        "username": layout.username(),
+        "pages": layout.pages(),
+        "admin_tabs": layout.admin_tabs(),
+    }

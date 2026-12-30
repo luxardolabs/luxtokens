@@ -36,7 +36,7 @@
   <main class="wrap">
     <header class="appbar">
       <a class="brand" href="{{ navigation.home }}">{{ brand_mark() }}<span class="brand-name">luxtokens</span></a>
-      {{ nav_links(navigation.groups.main, label="Pages", class="appnav") }}
+      {{ nav_links(pages, label="Pages", class="appnav") }}
       <span class="appbar-actions">
         {% block appbar_actions %}{% endblock %}
         {% if username %}<span class="dim account">{{ username }}</span><span class="sign-out">{{ post_button(action=navigation.sign_out.url, variant="ghost", size="icon", icon=icon("arrow-right-start-on-rectangle", "sign-out-icon"), title=navigation.sign_out.label, class="icon-button") }}</span>{% endif %}

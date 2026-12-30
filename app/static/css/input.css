@@ -771,6 +771,11 @@ ewt-install-dialog {
 .docs-contents > ul > li > a { color: var(--text); font-weight: 600; }
 .docs-contents > ul > li + li { padding-left: 12px; border-left: 1px solid var(--line); }
 .markdown-content :is(h2, h3)[id] { scroll-margin-top: 3rem; }
+/* A list's markers stand in from the text around it, and a list inside an item further in again,
+   with no gap of its own above it: its level is its indent. A link in text is underlined. */
+.markdown-content :is(ul, ol) { padding-left: 40px; }
+.markdown-content :is(ul, ol) :is(ul, ol) { margin-top: 0; }
+.markdown-content a { text-decoration: underline; }
 /* Narrow, a guide's lists keep their markers inside the text column and give the width to the text. */
 @media (max-width: 40rem) { .markdown-content :is(ul, ol) { padding-left: .25rem; } }
 
