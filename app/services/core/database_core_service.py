@@ -45,9 +45,9 @@ def spread_bytes(
             if n > 0 and end > start and within > timedelta(0):
                 held[d] = n * (within / (end - start))
         total = sum(held.values())
-        for d, n in held.items():
-            added[d] += chunk.total_bytes * n / total
-    return {d: round(n) for d, n in added.items()}
+        for d, share in held.items():
+            added[d] += chunk.total_bytes * share / total
+    return {d: round(share) for d, share in added.items()}
 
 
 class DatabaseCoreService:
