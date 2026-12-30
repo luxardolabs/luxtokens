@@ -44,7 +44,7 @@
     {% endif %}
 {% endcall %}
 
-{% call(part) section_card("Tables", "Size, rows and compression (chunks older than 7 days are compressed)", "circle-stack") %}
+{% call(part) section_card("Tables", "Size, rows and compression (chunks older than a day are compressed)", "circle-stack") %}
     {% if part == 'body' %}
     {% call data_table(wrapper_class="overflow-x-auto") %}
         <thead><tr>{{ th("Table") }}{{ th_right("Size") }}{{ th_right("Rows") }}{{ th_right("Compressed") }}{{ th_right("Ratio") }}{{ th("Since") }}{{ th("Newest point") }}</tr></thead>
