@@ -1,6 +1,6 @@
 {
   "guard": "luxarch",
-  "guard_version": "0.392.0",
+  "guard_version": "0.393.0",
   "repo": "/repo",
   "targets": [
     {
@@ -3481,6 +3481,21 @@
         "example": ""
       },
       {
+        "rule": "repo.database_backed_up",
+        "status": "INERT",
+        "since": "0.393.0",
+        "violations": 0,
+        "crashed": false,
+        "deferred": false,
+        "inert": true,
+        "inert_reason": "judged nothing at 1 site(s) it could not read, and found no violation where it could: compose.yml: NOT JUDGED: production database `db` has no space off its server: `.luxarch.toml` declares none. Ask infra for one (--doc FLEET-BACKUP-STANDARD, 'What infra makes'), then declare it: `[backup]` `space = \"<app>-prod-backups\"`",
+        "unjudged": [
+          "compose.yml"
+        ],
+        "fix": "",
+        "example": ""
+      },
+      {
         "rule": "repo.compose_no_source_mounts",
         "status": "PASS",
         "since": "0.376.0",
@@ -3564,6 +3579,19 @@
         "rule": "repo.stack_smoke_wired",
         "status": "PASS",
         "since": "0.268.0",
+        "violations": 0,
+        "crashed": false,
+        "deferred": false,
+        "inert": false,
+        "inert_reason": "",
+        "unjudged": [],
+        "fix": "",
+        "example": ""
+      },
+      {
+        "rule": "repo.browser_smoke_wired",
+        "status": "PASS",
+        "since": "0.393.0",
         "violations": 0,
         "crashed": false,
         "deferred": false,
@@ -3704,6 +3732,19 @@
         "example": ""
       },
       {
+        "rule": "repo.migration_lock_waits_bounded",
+        "status": "FAIL",
+        "since": "0.393.0",
+        "violations": 2,
+        "crashed": false,
+        "deferred": false,
+        "inert": false,
+        "inert_reason": "",
+        "unjudged": [],
+        "fix": "Save `luxarch --emit migration-locks` as `app/db/migration_locks.py`, and in alembic's env.py move the online `context.configure(...)` and its `context.run_migrations()` into a function `run`, called by the helper alone: `from app.db.migration_locks import upgrade_with_short_locks`, then `upgrade_with_short_locks(connection, run)` as the last line of `do_run_migrations(connection)` (the asset's docstring shows the whole function; the same for a sync and an async env.py). `run` holds those two statements and nothing else, no `try` around them. Pass `transaction_per_migration=True` to that `context.configure(...)`. What env.py does itself on the connection (a check) goes before the helper and ends with `connection.commit()`; a lock against a second migration goes, as the helper holds one; the engine is opened with `.connect()`, never `.begin()`. Offline mode stays as it is. See --playbook alembic, \"Deploying\".",
+        "example": ""
+      },
+      {
         "rule": "repo.migrations_run_at_deploy",
         "status": "PASS",
         "since": "0.378.0",
@@ -3822,20 +3863,20 @@
       }
     ],
     "summary": {
-      "PASS": 88,
-      "FAIL": 0,
+      "PASS": 89,
+      "FAIL": 1,
       "XFAIL": 0,
       "XPASS": 0,
-      "INERT": 3
+      "INERT": 4
     }
   },
   "summary": {
-    "PASS": 260,
-    "FAIL": 0,
+    "PASS": 261,
+    "FAIL": 1,
     "XFAIL": 0,
     "XPASS": 0,
-    "INERT": 32
+    "INERT": 33
   },
-  "commit": "975036e99c1e1e50d3e4ed609365eef2b72e4134",
-  "generated_at": "2026-12-30T03:53:13Z"
+  "commit": "78a759ca4c54c85eed4835a3022d213a8ac292c9",
+  "generated_at": "2026-12-30T16:43:01Z"
 }
