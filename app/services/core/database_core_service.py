@@ -31,33 +31,23 @@ def spread_bytes(
     chunks: Sequence[ChunkBytes],
     rows: Mapping[date, int],
     day_start: Callable[[date], datetime],
+    now: datetime,
 ) -> dict[date, int]:
-    """Each day's share of the bytes on disk: a chunk's bytes are shared among its days, in
-    proportion to their rows. A day counts in the first chunk (of `chunks`, oldest first) that
-    holds any of it: the one it starts in, or, on the day the store's first point came, the one
-    that begins during it. A chunk whose days are all counted already (an evening's, once the next
-    UTC day's chunk has begun) adds its bytes to the last of them. A chunk with no counted rows
-    gives no day any bytes."""
-    added: dict[date, int] = {}
-    counted: set[date] = set()
+    """Each day's share of the bytes on disk: a chunk's bytes are shared among the days it holds by
+    their rows in it, a day's rows taken as even over its hours up to `now`, so a day in two chunks
+    has a share of each. A chunk that holds no day with rows gives no day any bytes."""
+    added: dict[date, float] = dict.fromkeys(rows, 0.0)
     for chunk in chunks:
-        held = {
-            d: n
-            for d, n in rows.items()
-            if day_start(d) < chunk.end
-            and day_start(d + timedelta(days=1)) > chunk.start
-        }
-        days = {d: n for d, n in held.items() if d not in counted}
-        counted.update(days)
-        total = sum(days.values())
-        if total <= 0:
-            full = [d for d, n in held.items() if n > 0]
-            if full:
-                added[max(full)] = added.get(max(full), 0) + chunk.total_bytes
-            continue
-        for d, n in days.items():
-            added[d] = added.get(d, 0) + round(chunk.total_bytes * n / total)
-    return added
+        held: dict[date, float] = {}
+        for d, n in rows.items():
+            start, end = day_start(d), min(day_start(d + timedelta(days=1)), now)
+            within = min(end, chunk.end) - max(start, chunk.start)
+            if n > 0 and end > start and within > timedelta(0):
+                held[d] = n * (within / (end - start))
+        total = sum(held.values())
+        for d, n in held.items():
+            added[d] += chunk.total_bytes * n / total
+    return {d: round(n) for d, n in added.items()}
 
 
 class DatabaseCoreService:
@@ -123,8 +113,8 @@ class DatabaseCoreService:
         def starts(d: date) -> datetime:
             return _day_start(d, zone)
 
-        metric_bytes = spread_bytes(metric_chunks, metric_days, starts)
-        event_bytes = spread_bytes(event_chunks, event_days, starts)
+        metric_bytes = spread_bytes(metric_chunks, metric_days, starts, now)
+        event_bytes = spread_bytes(event_chunks, event_days, starts, now)
         days = [
             DayRows(
                 day=d,

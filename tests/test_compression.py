@@ -242,7 +242,7 @@ async def test_events_are_in_chunks_of_a_day_and_metrics_of_a_week(
         ),
         {"t": list(TABLES)},
     )
-    assert {table: length for table, length in lengths.all()} == {
+    assert dict(lengths.all()) == {
         "claude_event": timedelta(days=1),
         "claude_metric": timedelta(days=7),
     }

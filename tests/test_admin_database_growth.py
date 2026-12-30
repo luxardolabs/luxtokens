@@ -32,13 +32,11 @@ def test_a_chunk_s_bytes_are_shared_by_its_days_rows() -> None:
     chunk = ChunkBytes(
         start=_start(d1), end=_start(date(2026, 12, 8)), total_bytes=1000
     )
-    added = spread_bytes([chunk], {d1: 1, d2: 3, d3: 0}, _start)
+    added = spread_bytes([chunk], {d1: 1, d2: 3, d3: 0}, _start, chunk.end)
     assert added == {d1: 250, d2: 750, d3: 0}
 
 
-def test_a_day_counts_in_the_chunk_it_starts_in_and_an_empty_chunk_gives_nothing() -> (
-    None
-):
+def test_a_day_takes_only_from_its_own_chunk_and_an_empty_chunk_gives_nothing() -> None:
     d1, d2 = date(2026, 12, 1), date(2026, 12, 2)
     first = ChunkBytes(start=_start(d1), end=_start(d2), total_bytes=600)
     second = ChunkBytes(
@@ -47,7 +45,7 @@ def test_a_day_counts_in_the_chunk_it_starts_in_and_an_empty_chunk_gives_nothing
     empty = ChunkBytes(
         start=_start(date(2026, 12, 9)), end=_start(date(2026, 12, 16)), total_bytes=99
     )
-    assert spread_bytes([first, second, empty], {d1: 5, d2: 5}, _start) == {
+    assert spread_bytes([first, second, empty], {d1: 5, d2: 5}, _start, empty.end) == {
         d1: 600,
         d2: 400,
     }

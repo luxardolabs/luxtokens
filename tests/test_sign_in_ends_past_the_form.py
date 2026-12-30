@@ -1,10 +1,21 @@
 """A sign-in sent to the form from /login/ ends past the form, not on it again."""
 
+from collections.abc import Iterator
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import limiter
 from tests.test_adversarial_a4_session import BROWSER, _admin, _client, _sign_in
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limits() -> Iterator[None]:
+    """The sign-in limit counts across tests in one process: each starts with none used."""
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest.mark.parametrize("asked", ["/docs", "/login/"])

@@ -4,7 +4,8 @@ WHY
 ---
 In chunks of 7 days compressed after 7 days, the last 7 to 14 days are always uncompressed, and they
 were most of the database. Events, four fifths of it, go into chunks of a day, each compressed once
-it is a day old, so two days of them at most are uncompressed. On 29 days of real usage (3.1 million
+it is a day old (the policy runs twice a day), so two and a half days of them at most are
+uncompressed. On 29 days of real usage (3.1 million
 events, 1.0 million points) the events went from 4.3 GB to 1.3 GB, and each read of them measured got
 faster (Insights over 7 days, 7.3 s to 6.0 s). They are dropped after 30 days, so their chunks never
 pile up.

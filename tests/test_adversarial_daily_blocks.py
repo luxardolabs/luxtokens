@@ -3,6 +3,7 @@ over an open week, the jobs run as TimescaleDB runs them, a downgrade and up aga
 of an evening, and a read the store cuts to end a deadlock."""
 
 import json
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -191,11 +192,57 @@ async def test_todays_growth_has_the_bytes_of_every_chunk_of_today(
     assert today.event_bytes == int(total or 0)
 
 
+@pytest.mark.parametrize(
+    ("zone", "until"),
+    [
+        (
+            "Europe/London",
+            datetime(2026, 10, 28, 12, tzinfo=UTC),
+        ),  # its 25-hour day, the 25th
+        (
+            "Europe/London",
+            datetime(2026, 3, 31, 12, tzinfo=UTC),
+        ),  # its 23-hour day, the 29th
+        ("Asia/Tokyo", datetime(2026, 12, 9, 14, tzinfo=UTC)),
+        ("America/Chicago", datetime(2026, 12, 10, 5, tzinfo=UTC)),
+        ("UTC", datetime(2026, 12, 9, 23, tzinfo=UTC)),
+    ],
+)
+def test_each_day_has_the_bytes_of_its_own_rows_in_every_zone(
+    zone: str, until: datetime
+) -> None:
+    """A row an hour, a byte a row, a chunk per UTC day: a day's bytes are its rows."""
+    tz = ZoneInfo(zone)
+
+    def start(d: date) -> datetime:
+        return datetime(d.year, d.month, d.day, tzinfo=tz).astimezone(UTC)
+
+    first = start(until.astimezone(tz).date() - timedelta(days=5))
+    hours = [
+        first + timedelta(hours=n)
+        for n in range(int((until - first) / timedelta(hours=1)))
+    ]
+    rows, held = (
+        Counter(h.astimezone(tz).date() for h in hours),
+        Counter(h.date() for h in hours),
+    )
+    chunks = [
+        ChunkBytes(at, at + timedelta(days=1), n * 1000)
+        for d, n in sorted(held.items())
+        for at in [datetime(d.year, d.month, d.day, tzinfo=UTC)]
+    ]
+
+    added = spread_bytes(chunks, rows, start, until)
+    for day in rows:
+        assert abs(added[day] - rows[day] * 1000) <= 1000, (day, added[day], rows[day])
+    assert abs(sum(added.values()) - len(hours) * 1000) <= len(rows)
+
+
 def test_no_chunk_with_rows_in_it_is_left_out_of_the_growth() -> None:
     d1, d2 = date(2026, 12, 1), date(2026, 12, 2)
     utc = [datetime(2026, 12, n, tzinfo=UTC) for n in (1, 2, 3, 4)]
     chunks = [ChunkBytes(a, b, 100) for a, b in zip(utc, utc[1:], strict=False)]
-    assert sum(spread_bytes(chunks, {d1: 5, d2: 5}, _start).values()) == 300
+    assert sum(spread_bytes(chunks, {d1: 5, d2: 5}, _start, utc[3]).values()) == 300
 
 
 # ── a read the store cuts ─────────────────────────────────────────────────────────────────────────
