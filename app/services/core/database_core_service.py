@@ -35,20 +35,25 @@ def spread_bytes(
     """Each day's share of the bytes on disk: a chunk's bytes are shared among its days, in
     proportion to their rows. A day counts in the first chunk (of `chunks`, oldest first) that
     holds any of it: the one it starts in, or, on the day the store's first point came, the one
-    that begins during it. A chunk with no counted rows gives no day any bytes."""
+    that begins during it. A chunk whose days are all counted already (an evening's, once the next
+    UTC day's chunk has begun) adds its bytes to the last of them. A chunk with no counted rows
+    gives no day any bytes."""
     added: dict[date, int] = {}
     counted: set[date] = set()
     for chunk in chunks:
-        days = {
+        held = {
             d: n
             for d, n in rows.items()
-            if d not in counted
-            and day_start(d) < chunk.end
+            if day_start(d) < chunk.end
             and day_start(d + timedelta(days=1)) > chunk.start
         }
+        days = {d: n for d, n in held.items() if d not in counted}
         counted.update(days)
         total = sum(days.values())
         if total <= 0:
+            full = [d for d, n in held.items() if n > 0]
+            if full:
+                added[max(full)] = added.get(max(full), 0) + chunk.total_bytes
             continue
         for d, n in days.items():
             added[d] = added.get(d, 0) + round(chunk.total_bytes * n / total)

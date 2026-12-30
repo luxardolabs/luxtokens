@@ -95,11 +95,11 @@ def test_a_refused_zone_leaves_the_rows_and_the_documented_rerun_ends_at_head(
     before, rolled = chain.store("facts"), chain.store("rollup")
     code, said = chain.alembic("upgrade", "head", zone=TOKYO)
     assert code != 0 and "can no longer" in said
-    assert chain.stands_at() != "021_daily_blocks"
+    assert chain.stands_at() != "021_compress_a_day_later"
     assert chain.store("facts") == before
     assert chain.store("rollup") == rolled
     chain.must("upgrade", "head", zone=CHICAGO)
-    assert chain.stands_at() == "021_daily_blocks"
+    assert chain.stands_at() == "021_compress_a_day_later"
     assert chain.store("rollup") == rolled
 
 

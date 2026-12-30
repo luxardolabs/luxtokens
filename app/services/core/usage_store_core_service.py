@@ -32,10 +32,11 @@ READ_PARALLEL = 4
 HISTORY_PARALLEL = 2
 
 # SQLSTATE classes that say the server could not serve the read, not that the read is wrong:
-# 08 connection exception, 53 insufficient resources (too many connections, out of memory),
+# 08 connection exception, 40 transaction rollback (a deadlock with one of TimescaleDB's own jobs,
+# which the server ends by cutting one side), 53 insufficient resources (too many connections, out of memory),
 # 57 operator intervention (a statement cancelled or past statement_timeout, a shutdown, a
 # restart), 58 system error.
-OUTAGE_SQLSTATE_CLASSES = frozenset({"08", "53", "57", "58"})
+OUTAGE_SQLSTATE_CLASSES = frozenset({"08", "40", "53", "57", "58"})
 
 
 class StoreUnavailableError(Exception):

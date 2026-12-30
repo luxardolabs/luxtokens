@@ -1,7 +1,8 @@
-"""TimescaleDB compression on the telemetry hypertables (migrations 009 and 021): both are in chunks
-of a day, compressed by a policy once a day old, segmented by `name` (every read filters on it) and
-ordered by time; the metrics' merge into chunks of 7 days as they are compressed; a compressed chunk still answers the reads, and a retried export landing in one is still stored
-once (the insert's ON CONFLICT DO NOTHING holds on compressed chunks)."""
+"""TimescaleDB compression on the telemetry hypertables (migrations 009 and 021): both compress each
+chunk a day after it ends by a policy, segmented by `name` (every read filters on it) and ordered by
+time; events are in chunks of a day, metrics of 7. A compressed chunk still answers the reads, and a
+retried export landing in one is still stored once (the insert's ON CONFLICT DO NOTHING holds on
+compressed chunks)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -229,47 +230,19 @@ async def test_a_column_type_change_needs_the_chunks_decompressed_first(
             )
 
 
-async def _chunks(db: AsyncSession, table: str) -> list[tuple[timedelta, bool]]:
-    rows = await db.execute(
-        text(
-            "SELECT range_end - range_start, is_compressed"
-            " FROM timescaledb_information.chunks WHERE hypertable_name = :t"
-            " ORDER BY range_start"
-        ),
-        {"t": table},
-    )
-    return [(length, compressed) for length, compressed in rows.all()]
-
-
-async def test_ten_days_are_ten_chunks_and_the_metrics_merge_into_weeks(
+async def test_events_are_in_chunks_of_a_day_and_metrics_of_a_week(
     db: AsyncSession,
 ) -> None:
-    """Metric points are kept for good, so a chunk per day would be 365 a year for each read of the
+    """Metric points are kept for good, so a chunk a day would be 365 a year for each read of the
     whole history to open."""
-    first = datetime(
-        2026, 12, 3, 12, tzinfo=UTC
-    )  # a Thursday, where a 7-day chunk begins
-    days = [first + timedelta(days=n) for n in range(10)]
-    await telemetry_crud.insert_metric_points(
-        db, [_point(at, 1.0, f"m{n}") for n, at in enumerate(days)]
+    lengths = await db.execute(
+        text(
+            "SELECT hypertable_name, time_interval FROM timescaledb_information.dimensions"
+            " WHERE hypertable_name = ANY(:t)"
+        ),
+        {"t": list(TABLES)},
     )
-    await telemetry_crud.insert_events(
-        db, [_event(at, f"e{n}") for n, at in enumerate(days)]
-    )
-    day = timedelta(days=1)
-    for table in TABLES:
-        assert await _chunks(db, table) == [(day, False)] * 10, table
-        chunks = await db.scalars(
-            text(f"SELECT c::text FROM show_chunks('{table}') c ORDER BY c::oid")
-        )
-        for chunk in chunks.all():
-            await db.execute(
-                text("SELECT compress_chunk(CAST(:c AS regclass))"), {"c": chunk}
-            )
-    assert await _chunks(db, "claude_event") == [(day, True)] * 10
-    assert await _chunks(db, "claude_metric") == [(7 * day, True), (3 * day, True)]
-    total = await usage_crud.metric_total(db, COST, days[0], days[-1] + day)
-    assert total == [{"_value": 10.0}]
-    # A retried export into a merged chunk is still stored once.
-    again = [_point(days[3], 1.0, "m3")]
-    assert await telemetry_crud.insert_metric_points(db, again) == 0
+    assert {table: length for table, length in lengths.all()} == {
+        "claude_event": timedelta(days=1),
+        "claude_metric": timedelta(days=7),
+    }

@@ -12,7 +12,6 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crud import database_crud
@@ -71,8 +70,7 @@ async def test_the_shown_days_get_only_their_share_of_a_chunk_that_starts_before
     """The chunk holding the window's first day also holds days before it: those days' rows are
     counted too, so the shown day gets only its part of the chunk's bytes.
 
-    A chunk of 7 days, as compressed metric chunks merge into, begins on a Thursday (UTC, from the
-    Unix epoch); the table is given that length here. With "now" a Saturday noon, the
+    Metric chunks are 7 days from the Unix epoch, a Thursday (UTC). With "now" a Saturday noon, the
     window's first day is the Sunday 13 days before, inside a chunk that began on the Thursday
     before it: 60 rows on that Friday and one on the Sunday share one chunk."""
     base = NOW - timedelta(days=1)
@@ -82,9 +80,6 @@ async def test_the_shown_days_get_only_their_share_of_a_chunk_that_starts_before
     sunday = (saturday - timedelta(days=13)).astimezone(CHI).date()
     sunday_noon = datetime(sunday.year, sunday.month, sunday.day, 12, tzinfo=CHI)
     friday = sunday_noon - timedelta(days=2)
-    await db.execute(
-        text("SELECT set_chunk_time_interval('claude_metric', INTERVAL '7 days')")
-    )
     await insert(
         db,
         *(cost(friday + timedelta(minutes=i), 1.0) for i in range(60)),

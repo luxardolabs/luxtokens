@@ -51,11 +51,11 @@ Its days are in the `DEFAULT_TIMEZONE` the tables were created with ([more](../r
 
 TimescaleDB runs these itself:
 
-| Job         | Does                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------- |
-| compression | compresses chunks (a day of data) older than a day; the metrics' are merged into chunks of 7 days |
-| retention   | drops events older than 30 days                                                                   |
-| refresh     | updates the daily summary every hour                                                              |
+| Job         | Does                                                                            |
+| ----------- | ------------------------------------------------------------------------------- |
+| compression | compresses chunks a day after they end (events: a day of data; metrics: 7 days) |
+| retention   | drops events older than 30 days                                                 |
+| refresh     | updates the daily summary every hour                                            |
 
 Never refresh the daily summary over days older than 30 days. Their events are gone, and the refresh would erase what the summary holds.
 
