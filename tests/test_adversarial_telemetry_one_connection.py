@@ -163,16 +163,29 @@ def test_a_token_the_cleanup_cannot_reach_is_named_and_removes_itself(
 
 
 # A far side whose login file prints $BANNER on every command, leaves at once when LEAVES is set, has
-# no room for a folder when FULL is set and none for the token when SHORT is.
+# no room for a folder when FULL is set and none for the token when SHORT is. mktemp answers $ANSWER
+# when that is set. With PICKY its login shell reads no sh but `exec`; with ELSEWHERE its login file
+# opens another shell on a terminal, which then ends well.
 ODD_SSH = """#!/bin/sh
-while [ "${1#-}" != "$1" ]; do [ "$1" != -Oexit ] || exit 0; shift; done
+tty=
+while [ "${1#-}" != "$1" ]; do
+  case "$1" in -Oexit) exit 0 ;; -t) tty=1 ;; esac
+  shift
+done
 shift
 cd "$FARHOME" || exit 255
 [ -z "${LEAVES:-}" ] || exit 0
+[ -z "$tty" ] || [ -z "${ELSEWHERE:-}" ] || exit 0
 [ -z "${BANNER:-}" ] || printf '%s\\n' "$BANNER"
 case "$*" in
-  mktemp*) [ -z "${FULL:-}" ] || exit 1 ;;
-  *umask*) [ -z "${SHORT:-}" ] || ulimit -f 0 ;;
+  mktemp*)
+    [ -z "${FULL:-}" ] || exit 1
+    [ -z "${ANSWER:-}" ] || { echo "$ANSWER"; exit 0; }
+    ;;
+  *umask*)
+    [ -z "${SHORT:-}" ] || ulimit -f 0
+    case "$*" in "exec sh -c '"*) ;; *) [ -z "${PICKY:-}" ] || exit 1 ;; esac
+    ;;
 esac
 exec sh -c "$*"
 """
@@ -191,13 +204,13 @@ def _odd(tmp_path: Path, **far: str) -> tuple[int, list[str], str]:
         (home / name).write_text("work")
     done = subprocess.run(
         ["dash", "-c", r2._recipe(_env(tmp_path))],
-        env=dict(
-            os.environ,
-            PATH=f"{bindir}:{os.environ['PATH']}",
-            TMPDIR=str(temp),
-            FARHOME=str(home),
+        env={
+            **os.environ,
+            "PATH": f"{bindir}:{os.environ['PATH']}",
+            "TMPDIR": str(temp),
+            "FARHOME": str(home),
             **far,
-        ),
+        },
         timeout=60,
         check=False,
         capture_output=True,
@@ -227,6 +240,35 @@ def test_a_login_that_runs_nothing_is_no_success(tmp_path: Path) -> None:
     assert rc != 0
     assert files == KEPT
     assert "REFUSING" in said
+
+
+@pytest.mark.parametrize("answer", ["notes.txt", "{home}", "{home}/notes.txt"])
+def test_one_line_that_is_no_temp_folder_is_refused(
+    tmp_path: Path, answer: str
+) -> None:
+    rc, files, said = _odd(tmp_path, ANSWER=answer.format(home=tmp_path / "home"))
+    assert rc != 0
+    assert files == KEPT
+    assert "REFUSING" in said
+
+
+def test_a_far_tmpdir_under_an_account_with_a_domain_works(tmp_path: Path) -> None:
+    far = tmp_path / "bob@corp.example.com"
+    far.mkdir()
+    rc, _, said = _odd(tmp_path, TMPDIR=str(far))
+    assert rc == 0, said
+    assert list(far.iterdir()) == []
+
+
+def test_the_login_shell_need_not_read_sh(tmp_path: Path) -> None:
+    rc, files, _ = _odd(tmp_path, PICKY="1")
+    assert (rc, files) == (0, KEPT)
+
+
+def test_another_shell_on_the_terminal_is_no_success(tmp_path: Path) -> None:
+    rc, _, said = _odd(tmp_path, ELSEWHERE="1")
+    assert rc != 0
+    assert "NOT SET" in said
 
 
 def test_a_token_that_could_not_be_written_is_no_success(tmp_path: Path) -> None:

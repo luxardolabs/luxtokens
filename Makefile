@@ -2993,7 +2993,8 @@ firmware-dev: ## Build this commit's display firmware, put it on dev, and check 
 # removes the folder itself 15 minutes after it got the token. Until then the folder is removed by the
 # remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's trap, which runs one
 # more ssh when the recipe ends, however it ends. Both remove $$d, so $$d is only ever one plain path
-# that mktemp makes: a login file that prints a line on every command is refused. docs/HOSTING.md.
+# that mktemp makes: a login file that prints a line on every command is refused. The setup ends with
+# 42 when it is done: a 0 is some other shell's. docs/HOSTING.md.
 TELEMETRY_SCRIPT := scripts/claude_telemetry.py
 # The intake every machine sends to: prod's (PROD_URL, the prod-deploy block's settings).
 TELEMETRY_ENDPOINT = $(PROD_URL)/api/v1/otlp
@@ -3015,11 +3016,13 @@ claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|loca
 	    ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
 	  trap 'exit 130' HUP INT TERM; \
 	  t=$$(ssh "$(HOST)" 'mktemp -d') || exit 1; \
-	  case "$$t" in *[!A-Za-z0-9/._+-]*) ;; /*/tmp.*) d=$$t ;; esac; \
+	  case "$$t" in *[!A-Za-z0-9/._+@-]*) ;; /*/tmp.*) d=$$t ;; esac; \
 	  [ -n "$$d" ] || { echo "REFUSING: $(HOST) did not answer mktemp -d with one folder; does its login file print something, or exit?" >&2; exit 1; }; \
 	  ssh "$(HOST)" "cat > $$d/claude_telemetry.py" < $(TELEMETRY_SCRIPT) && \
 	  printf '%s' "$$tok" | ssh "$(HOST)" "exec sh -c '(sleep 900; rm -rf $$d) > /dev/null 2>&1 < /dev/null & umask 077; cat > $$d/token'" && \
-	  ssh -t "$(HOST)" "trap 'rm -rf $$d' EXIT HUP INT TERM; sudo python3 $$d/claude_telemetry.py set --endpoint $(TELEMETRY_ENDPOINT) --token-file $$d/token"; \
+	  ssh -t "$(HOST)" "trap 'rm -rf $$d' EXIT HUP INT TERM; sudo python3 $$d/claude_telemetry.py set --endpoint $(TELEMETRY_ENDPOINT) --token-file $$d/token && exit 42"; \
+	  r=$$?; [ $$r -ne 0 ] || { echo "NOT SET: $(HOST) never ran the setup; does its login file start another shell?" >&2; exit 1; }; \
+	  [ $$r -eq 42 ] || exit $$r; \
 	fi
 
 claude-telemetry-check: ## Show and test where HOST's Claude Code sends telemetry (HOST=<ssh host>|local)
