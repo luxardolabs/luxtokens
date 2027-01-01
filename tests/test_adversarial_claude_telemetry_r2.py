@@ -230,6 +230,7 @@ while [ "${1#-}" != "$1" ]; do
 done
 host=$1
 shift
+[ -z "$sock" ] || echo "$sock" > "$SOCK"
 if [ -n "$end" ]; then rm -f "$sock"; exit 0; fi
 if [ -z "$sock" ] || [ ! -e "$sock" ]; then
   echo "$host" >> "$ASKED"
@@ -237,6 +238,11 @@ if [ -z "$sock" ] || [ ! -e "$sock" ]; then
 fi
 if [ -n "$tty" ] && [ -n "${SUDO_FAILS:-}" ]; then exit 1; fi
 exec sh -c "$*"
+"""
+# A sudo that runs nothing: it ends well only when given the whole script and the token.
+CHECKING_SUDO = """#!/bin/sh
+for last; do :; done
+cmp "$2" "$SCRIPT" && [ "$(cat "$last")" = "$TOKEN" ]
 """
 ASKING_SCP = """#!/bin/sh
 echo scp >> "$ASKED"
@@ -252,15 +258,20 @@ def test_the_recipe_asks_for_the_ssh_password_once(
 ) -> None:
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    for name, body in (("ssh", SHARING_SSH), ("scp", ASKING_SCP), ("sudo", FAKE_SUDO)):
+    for name, body in (
+        ("ssh", SHARING_SSH),
+        ("scp", ASKING_SCP),
+        ("sudo", CHECKING_SUDO),
+    ):
         (bindir / name).write_text(body)
         (bindir / name).chmod(0o755)
-    temp = tmp_path / "temp"  # both ends' temporary folders
+    temp = tmp_path / "temp"  # the remote's temporary folder
     temp.mkdir()
     prod_env = tmp_path / ".env.prod"
     prod_env.write_text(f"OTLP__TOKEN={TOKEN}\n")
     asked = tmp_path / "asked"
-    subprocess.run(
+    sock = tmp_path / "sock"
+    done = subprocess.run(
         [shell, "-c", _recipe(prod_env)],
         env=dict(
             os.environ,
@@ -268,9 +279,16 @@ def test_the_recipe_asks_for_the_ssh_password_once(
             TMPDIR=str(temp),
             ASKED=str(asked),
             SUDO_FAILS=sudo_fails,
+            SOCK=str(sock),
+            SCRIPT=str(SCRIPT),
+            TOKEN=TOKEN,
         ),
         timeout=60,
         check=False,
     )
     assert asked.read_text().splitlines() == ["fakehost"]
-    assert list(temp.iterdir()) == []  # the folder there and the socket's here are gone
+    assert done.returncode == (1 if sudo_fails else 0)  # the remote run's own
+    assert list(temp.iterdir()) == []
+    assert not Path(
+        sock.read_text().strip()
+    ).parent.exists()  # the socket's folder here

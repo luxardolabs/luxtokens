@@ -2986,8 +2986,10 @@ firmware-dev: ## Build this commit's display firmware, put it on dev, and check 
 # $(PROD_ENV_FILE)'s OTLP__TOKEN over ssh into a 0600 file in a private temp folder there, runs the
 # script with sudo (ssh -t, so sudo can ask for the password). Every step shares the one connection
 # the first opens (ssh's ControlMaster, its socket in a private folder here, closed at the end), so a
-# host with no key set up asks for the ssh password once. The folder is removed whatever
-# happens: by the remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's
+# host with no key set up asks for the ssh password once. The socket's folder is in /tmp because a
+# socket's path must be short and hold no space. A connection that dies silently is given up after
+# about 15 seconds (ServerAlive*), so the cleanup opens a new one, which may ask for the password
+# again. The cleanup itself ignores Ctrl-C. The remote folder is removed whatever happens: by the remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's
 # trap, which runs one more ssh when the recipe ends, however it ends. docs/HOSTING.md.
 TELEMETRY_SCRIPT := scripts/claude_telemetry.py
 # The intake every machine sends to: prod's (PROD_URL, the prod-deploy block's settings).
@@ -3002,9 +3004,10 @@ claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|loca
 	  s=; [ "$$(id -u)" = 0 ] || s=sudo; \
 	  printf '%s' "$$tok" | $$s python3 $(TELEMETRY_SCRIPT) set --endpoint $(call sq,$(TELEMETRY_ENDPOINT)) --token-file /dev/stdin; \
 	else \
-	  c=$$(mktemp -d) || exit 1; d=; \
-	  ssh() { command ssh -oControlMaster=auto -oControlPersist=60 "-oControlPath=$$c/s" "$$@"; }; \
-	  trap '[ -z "$$d" ] || ssh "$(HOST)" "rm -rf $$d"; ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
+	  c=$$(mktemp -d /tmp/luxtokens-ssh.XXXXXX) || exit 1; d=; \
+	  ssh() { command ssh -oControlMaster=auto -oControlPersist=60 "-oControlPath=$$c/s" \
+	    -oConnectTimeout=10 -oServerAliveInterval=5 -oServerAliveCountMax=3 "$$@"; }; \
+	  trap 'trap "" HUP INT TERM; [ -z "$$d" ] || ssh "$(HOST)" "rm -rf $$d"; ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
 	  trap 'exit 130' HUP INT TERM; \
 	  d=$$(ssh "$(HOST)" 'mktemp -d') || exit 1; \
 	  ssh "$(HOST)" "cat > $$d/claude_telemetry.py" < $(TELEMETRY_SCRIPT) && \
