@@ -2992,7 +2992,8 @@ firmware-dev: ## Build this commit's display firmware, put it on dev, and check 
 # ask for the password again. The cleanup itself ignores Ctrl-C. A host the cleanup cannot reach
 # removes the folder itself 15 minutes after it got the token. Until then the folder is removed by the
 # remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's trap, which runs one
-# more ssh when the recipe ends, however it ends. docs/HOSTING.md.
+# more ssh when the recipe ends, however it ends. Both remove $$d, so $$d is only ever one plain path
+# that mktemp makes: a login file that prints a line on every command is refused. docs/HOSTING.md.
 TELEMETRY_SCRIPT := scripts/claude_telemetry.py
 # The intake every machine sends to: prod's (PROD_URL, the prod-deploy block's settings).
 TELEMETRY_ENDPOINT = $(PROD_URL)/api/v1/otlp
@@ -3013,9 +3014,11 @@ claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|loca
 	    echo "could not clean up: $(HOST) may hold the token in $$d, which it removes itself 15 minutes after it got it" >&2; \
 	    ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
 	  trap 'exit 130' HUP INT TERM; \
-	  d=$$(ssh "$(HOST)" 'mktemp -d') || exit 1; \
+	  t=$$(ssh "$(HOST)" 'mktemp -d') || exit 1; \
+	  case "$$t" in *[!A-Za-z0-9/._+-]*) ;; /*/tmp.*) d=$$t ;; esac; \
+	  [ -n "$$d" ] || { echo "REFUSING: $(HOST) did not answer mktemp -d with one folder; does its login file print something, or exit?" >&2; exit 1; }; \
 	  ssh "$(HOST)" "cat > $$d/claude_telemetry.py" < $(TELEMETRY_SCRIPT) && \
-	  printf '%s' "$$tok" | ssh "$(HOST)" "(sleep 900; rm -rf $$d) > /dev/null 2>&1 < /dev/null & umask 077; cat > $$d/token" && \
+	  printf '%s' "$$tok" | ssh "$(HOST)" "exec sh -c '(sleep 900; rm -rf $$d) > /dev/null 2>&1 < /dev/null & umask 077; cat > $$d/token'" && \
 	  ssh -t "$(HOST)" "trap 'rm -rf $$d' EXIT HUP INT TERM; sudo python3 $$d/claude_telemetry.py set --endpoint $(TELEMETRY_ENDPOINT) --token-file $$d/token"; \
 	fi
 

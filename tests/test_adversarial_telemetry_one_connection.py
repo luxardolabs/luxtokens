@@ -106,6 +106,9 @@ def test_the_limits_outlast_a_slow_login_and_end_a_dead_connection() -> None:
 
     assert 45 <= option("ConnectTimeout") <= 90
     assert 45 <= option("ServerAliveInterval") * option("ServerAliveCountMax") <= 90
+    # The far side's own clock: past a sudo prompt left open a while, and never far off.
+    (wait,) = re.findall(r"\(sleep (\d+); ", recipe)
+    assert 600 <= int(wait) <= 1800
 
 
 # The network goes for good once the token is there; the far side's clock is $GO.
@@ -157,6 +160,78 @@ def test_a_token_the_cleanup_cannot_reach_is_named_and_removes_itself(
     while left.exists():
         assert time.monotonic() < deadline, "the token is still there"
         time.sleep(0.05)
+
+
+# A far side whose login file prints $BANNER on every command, leaves at once when LEAVES is set, has
+# no room for a folder when FULL is set and none for the token when SHORT is.
+ODD_SSH = """#!/bin/sh
+while [ "${1#-}" != "$1" ]; do [ "$1" != -Oexit ] || exit 0; shift; done
+shift
+cd "$FARHOME" || exit 255
+[ -z "${LEAVES:-}" ] || exit 0
+[ -z "${BANNER:-}" ] || printf '%s\\n' "$BANNER"
+case "$*" in
+  mktemp*) [ -z "${FULL:-}" ] || exit 1 ;;
+  *umask*) [ -z "${SHORT:-}" ] || ulimit -f 0 ;;
+esac
+exec sh -c "$*"
+"""
+KEPT = ["notes.txt", "thesis.txt"]
+
+
+def _odd(tmp_path: Path, **far: str) -> tuple[int, list[str], str]:
+    """The exit status, what is left in the far side's home, and what was said."""
+    bindir, home, temp = tmp_path / "bin", tmp_path / "home", tmp_path / "temp"
+    for folder in (bindir, home, temp):
+        folder.mkdir()
+    for name, body in (("ssh", ODD_SSH), ("sudo", "#!/bin/sh\nexit 0\n")):
+        (bindir / name).write_text(body)
+        (bindir / name).chmod(0o755)
+    for name in KEPT:
+        (home / name).write_text("work")
+    done = subprocess.run(
+        ["dash", "-c", r2._recipe(_env(tmp_path))],
+        env=dict(
+            os.environ,
+            PATH=f"{bindir}:{os.environ['PATH']}",
+            TMPDIR=str(temp),
+            FARHOME=str(home),
+            **far,
+        ),
+        timeout=60,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return done.returncode, sorted(p.name for p in home.iterdir()), done.stderr
+
+
+def test_control_a_plain_far_side_works(tmp_path: Path) -> None:
+    rc, files, _ = _odd(tmp_path)
+    assert (rc, files) == (0, KEPT)
+
+
+@pytest.mark.parametrize("full", ["", "1"])
+@pytest.mark.parametrize("banner", ["* Welcome *", "notes.txt", "{home}/notes.txt"])
+def test_a_login_banner_removes_nothing(tmp_path: Path, banner: str, full: str) -> None:
+    rc, files, said = _odd(
+        tmp_path, BANNER=banner.format(home=tmp_path / "home"), FULL=full
+    )
+    assert rc != 0
+    assert files == KEPT
+    assert full or "REFUSING" in said
+
+
+def test_a_login_that_runs_nothing_is_no_success(tmp_path: Path) -> None:
+    rc, files, said = _odd(tmp_path, LEAVES="1")
+    assert rc != 0
+    assert files == KEPT
+    assert "REFUSING" in said
+
+
+def test_a_token_that_could_not_be_written_is_no_success(tmp_path: Path) -> None:
+    rc, _, _ = _odd(tmp_path, SHORT="1")
+    assert rc != 0
 
 
 # At sudo it waits, and the cleanup's own ssh takes a second: each leaves a mark when it starts.
