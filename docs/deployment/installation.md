@@ -55,15 +55,15 @@ chmod 600 .env
 
 Set these. [Settings](../reference/settings.md) describes every key.
 
-| Key                 | Value                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `REGISTRY`          | `ghcr.io`                                                                            |
-| `TAG`               | a [release](https://github.com/luxardolabs/luxtokens/releases), such as `2026.12.33` |
-| `ENVIRONMENT`       | `production`                                                                         |
-| `ALLOWED_HOSTS`     | the name you open it at                                                              |
-| `POSTGRES_PASSWORD` | a generated secret                                                                   |
-| `OTLP__TOKEN`       | a generated secret; every Claude Code machine sends it                               |
-| `SECRET_KEY`        | a generated secret; signs the sign-in cookie                                         |
+| Key                 | Value                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `REGISTRY`          | `ghcr.io`                                                                           |
+| `TAG`               | a [release](https://github.com/luxardolabs/luxtokens/releases), such as `2027.01.0` |
+| `ENVIRONMENT`       | `production`                                                                        |
+| `ALLOWED_HOSTS`     | the name you open it at                                                             |
+| `POSTGRES_PASSWORD` | a generated secret                                                                  |
+| `OTLP__TOKEN`       | a generated secret; every Claude Code machine sends it                              |
+| `SECRET_KEY`        | a generated secret; signs the sign-in cookie                                        |
 
 Generate each secret with:
 
