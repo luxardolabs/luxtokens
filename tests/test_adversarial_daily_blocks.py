@@ -85,6 +85,13 @@ class Store:
         )
         self.sql(f"CALL run_job({job})")
 
+    def pause_jobs(self) -> None:
+        """TimescaleDB's scheduler runs no policy by itself: each runs only where `job` calls it."""
+        self.sql(
+            "SELECT alter_job(job_id, scheduled => false) FROM timescaledb_information.jobs"
+            " WHERE proc_name LIKE 'policy_%' AND hypertable_name IS NOT NULL"
+        )
+
     def held(self, table: str) -> tuple[int, int]:
         ((n, keys),) = self.sql(
             f"SELECT count(*), count(DISTINCT (series_key, time)) FROM {table}"
@@ -149,6 +156,8 @@ def test_an_open_week_upgraded_downgraded_and_up_again_keeps_each_row_once(
 
 
 def test_the_jobs_keep_thirty_days_raw_and_every_rolled_up_day(store: Store) -> None:
+    # The scheduler's own retention run between the fill and the refresh would drop days not rolled up yet.
+    store.pause_jobs()
     store.fill(36, 0)
     store.sql("CALL refresh_continuous_aggregate('claude_event_daily', NULL, NULL)")
     rolled = "SELECT day, sum(n) FROM claude_event_daily WHERE day < now() - interval '1 day' GROUP BY 1 ORDER BY 1"
