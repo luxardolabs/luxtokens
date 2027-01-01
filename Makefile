@@ -2984,7 +2984,9 @@ firmware-dev: ## Build this commit's display firmware, put it on dev, and check 
 
 # scripts/claude_telemetry.py on a machine: HOST=<ssh host>, or HOST=local for this one. `set` sends
 # $(PROD_ENV_FILE)'s OTLP__TOKEN over ssh into a 0600 file in a private temp folder there, runs the
-# script with sudo (ssh -t, so sudo can ask for the password). The folder is removed whatever
+# script with sudo (ssh -t, so sudo can ask for the password). Every step shares the one connection
+# the first opens (ssh's ControlMaster, its socket in a private folder here, closed at the end), so a
+# host with no key set up asks for the ssh password once. The folder is removed whatever
 # happens: by the remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's
 # trap, which runs one more ssh when the recipe ends, however it ends. docs/HOSTING.md.
 TELEMETRY_SCRIPT := scripts/claude_telemetry.py
@@ -2992,7 +2994,7 @@ TELEMETRY_SCRIPT := scripts/claude_telemetry.py
 TELEMETRY_ENDPOINT = $(PROD_URL)/api/v1/otlp
 TELEMETRY_USAGE   = { echo "usage: make $@ HOST=<ssh host>|local"; exit 2; }
 
-claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|local; asks for HOST's sudo password)
+claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|local; asks once for HOST's ssh password if it has no key, and for sudo's)
 	@test -n "$(HOST)" || $(TELEMETRY_USAGE)
 	@tok=$$(sed -n 's/^OTLP__TOKEN=//p' "$(PROD_ENV_FILE)"); \
 	test -n "$$tok" || { echo "no OTLP__TOKEN in $(PROD_ENV_FILE)"; exit 2; }; \
@@ -3000,9 +3002,12 @@ claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|loca
 	  s=; [ "$$(id -u)" = 0 ] || s=sudo; \
 	  printf '%s' "$$tok" | $$s python3 $(TELEMETRY_SCRIPT) set --endpoint $(call sq,$(TELEMETRY_ENDPOINT)) --token-file /dev/stdin; \
 	else \
+	  c=$$(mktemp -d) || exit 1; d=; \
+	  ssh() { command ssh -oControlMaster=auto -oControlPersist=60 "-oControlPath=$$c/s" "$$@"; }; \
+	  trap '[ -z "$$d" ] || ssh "$(HOST)" "rm -rf $$d"; ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
+	  trap 'exit 130' HUP INT TERM; \
 	  d=$$(ssh "$(HOST)" 'mktemp -d') || exit 1; \
-	  trap 'ssh "$(HOST)" "rm -rf $$d"' EXIT; trap 'exit 130' HUP INT TERM; \
-	  scp -q $(TELEMETRY_SCRIPT) "$(HOST):$$d/" && \
+	  ssh "$(HOST)" "cat > $$d/claude_telemetry.py" < $(TELEMETRY_SCRIPT) && \
 	  printf '%s' "$$tok" | ssh "$(HOST)" "umask 077; cat > $$d/token" && \
 	  ssh -t "$(HOST)" "trap 'rm -rf $$d' EXIT HUP INT TERM; sudo python3 $$d/claude_telemetry.py set --endpoint $(TELEMETRY_ENDPOINT) --token-file $$d/token"; \
 	fi

@@ -40,7 +40,7 @@ Kept in `.env.dev` (the dev host's checkout) and `.env.prod` (kept beside the Ma
 
 ## Claude Code's OTLP intake
 
-Every machine is set up with one command, run from this checkout (it needs ssh to the machine, and asks for the machine's sudo password):
+Every machine is set up with one command, run from this checkout (it needs ssh to the machine, and asks once for its ssh password if no key is set up, then for its sudo password). On the machine itself use `HOST=local`, which needs no ssh:
 
 ```sh
 make claude-telemetry HOST=<ssh host>         # e.g. HOST=build-box; HOST=local for this machine

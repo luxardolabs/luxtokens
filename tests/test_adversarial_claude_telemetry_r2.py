@@ -210,3 +210,67 @@ def test_ctrl_c_while_ssh_t_connects_leaves_no_token_on_the_remote(
     assert shutil.which(shell)
     left = _run_recipe(tmp_path, shell, interrupt=True)
     assert left == [], f"token left on the remote: {left}"
+
+
+# --- 5. One connection, so one password prompt --------------------------------------------------
+
+# An ssh that "asks for the password" (a line in $ASKED) unless it is given the socket of a
+# connection that is still open, as OpenSSH's ControlMaster=auto with ControlPersist does.
+SHARING_SSH = """#!/bin/sh
+sock= share= persist= tty= end=
+while [ "${1#-}" != "$1" ]; do
+  case "$1" in
+    -oControlPath=*) sock=${1#*=} ;;
+    -oControlMaster=auto) share=1 ;;
+    -oControlPersist=*) persist=1 ;;
+    -Oexit) end=1 ;;
+    -t) tty=1 ;;
+  esac
+  shift
+done
+host=$1
+shift
+if [ -n "$end" ]; then rm -f "$sock"; exit 0; fi
+if [ -z "$sock" ] || [ ! -e "$sock" ]; then
+  echo "$host" >> "$ASKED"
+  if [ -n "$sock" ] && [ -n "$share" ] && [ -n "$persist" ]; then : > "$sock"; fi
+fi
+if [ -n "$tty" ] && [ -n "${SUDO_FAILS:-}" ]; then exit 1; fi
+exec sh -c "$*"
+"""
+ASKING_SCP = """#!/bin/sh
+echo scp >> "$ASKED"
+shift
+exec cp "$1" "${2#*:}"
+"""
+
+
+@pytest.mark.parametrize("shell", ["dash", "bash"])
+@pytest.mark.parametrize("sudo_fails", ["", "1"])
+def test_the_recipe_asks_for_the_ssh_password_once(
+    tmp_path: Path, shell: str, sudo_fails: str
+) -> None:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name, body in (("ssh", SHARING_SSH), ("scp", ASKING_SCP), ("sudo", FAKE_SUDO)):
+        (bindir / name).write_text(body)
+        (bindir / name).chmod(0o755)
+    temp = tmp_path / "temp"  # both ends' temporary folders
+    temp.mkdir()
+    prod_env = tmp_path / ".env.prod"
+    prod_env.write_text(f"OTLP__TOKEN={TOKEN}\n")
+    asked = tmp_path / "asked"
+    subprocess.run(
+        [shell, "-c", _recipe(prod_env)],
+        env=dict(
+            os.environ,
+            PATH=f"{bindir}:{os.environ['PATH']}",
+            TMPDIR=str(temp),
+            ASKED=str(asked),
+            SUDO_FAILS=sudo_fails,
+        ),
+        timeout=60,
+        check=False,
+    )
+    assert asked.read_text().splitlines() == ["fakehost"]
+    assert list(temp.iterdir()) == []  # the folder there and the socket's here are gone
