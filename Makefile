@@ -2988,9 +2988,11 @@ firmware-dev: ## Build this commit's display firmware, put it on dev, and check 
 # the first opens (ssh's ControlMaster, its socket in a private folder here, closed at the end), so a
 # host with no key set up asks for the ssh password once. The socket's folder is in /tmp because a
 # socket's path must be short and hold no space. A connection that dies silently is given up after
-# about 15 seconds (ServerAlive*), so the cleanup opens a new one, which may ask for the password
-# again. The cleanup itself ignores Ctrl-C. The remote folder is removed whatever happens: by the remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's
-# trap, which runs one more ssh when the recipe ends, however it ends. docs/HOSTING.md.
+# about a minute (ServerAlive*, which also limits a login), so the cleanup opens a new one, which may
+# ask for the password again. The cleanup itself ignores Ctrl-C. A host the cleanup cannot reach
+# removes the folder itself 15 minutes after it got the token. Until then the folder is removed by the
+# remote shell's trap on Ctrl-C or a dropped connection, and by the local shell's trap, which runs one
+# more ssh when the recipe ends, however it ends. docs/HOSTING.md.
 TELEMETRY_SCRIPT := scripts/claude_telemetry.py
 # The intake every machine sends to: prod's (PROD_URL, the prod-deploy block's settings).
 TELEMETRY_ENDPOINT = $(PROD_URL)/api/v1/otlp
@@ -3006,12 +3008,14 @@ claude-telemetry: ## Point HOST's Claude Code at luxtokens (HOST=<ssh host>|loca
 	else \
 	  c=$$(mktemp -d /tmp/luxtokens-ssh.XXXXXX) || exit 1; d=; \
 	  ssh() { command ssh -oControlMaster=auto -oControlPersist=60 "-oControlPath=$$c/s" \
-	    -oConnectTimeout=10 -oServerAliveInterval=5 -oServerAliveCountMax=3 "$$@"; }; \
-	  trap 'trap "" HUP INT TERM; [ -z "$$d" ] || ssh "$(HOST)" "rm -rf $$d"; ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
+	    -oConnectTimeout=60 -oServerAliveInterval=15 -oServerAliveCountMax=4 "$$@"; }; \
+	  trap 'trap "" HUP INT TERM; [ -z "$$d" ] || ssh "$(HOST)" "rm -rf $$d" || \
+	    echo "could not clean up: $(HOST) may hold the token in $$d, which it removes itself 15 minutes after it got it" >&2; \
+	    ssh -Oexit "$(HOST)" 2>/dev/null; rmdir "$$c"' EXIT; \
 	  trap 'exit 130' HUP INT TERM; \
 	  d=$$(ssh "$(HOST)" 'mktemp -d') || exit 1; \
 	  ssh "$(HOST)" "cat > $$d/claude_telemetry.py" < $(TELEMETRY_SCRIPT) && \
-	  printf '%s' "$$tok" | ssh "$(HOST)" "umask 077; cat > $$d/token" && \
+	  printf '%s' "$$tok" | ssh "$(HOST)" "(sleep 900; rm -rf $$d) > /dev/null 2>&1 < /dev/null & umask 077; cat > $$d/token" && \
 	  ssh -t "$(HOST)" "trap 'rm -rf $$d' EXIT HUP INT TERM; sudo python3 $$d/claude_telemetry.py set --endpoint $(TELEMETRY_ENDPOINT) --token-file $$d/token"; \
 	fi
 

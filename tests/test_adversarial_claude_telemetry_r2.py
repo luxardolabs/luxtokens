@@ -239,10 +239,11 @@ fi
 if [ -n "$tty" ] && [ -n "${SUDO_FAILS:-}" ]; then exit 1; fi
 exec sh -c "$*"
 """
-# A sudo that runs nothing: it ends well only when given the whole script and the token.
+# A sudo that runs nothing: it ends well only when given the whole script, and the token in a file
+# nobody else can read.
 CHECKING_SUDO = """#!/bin/sh
 for last; do :; done
-cmp "$2" "$SCRIPT" && [ "$(cat "$last")" = "$TOKEN" ]
+cmp "$2" "$SCRIPT" && [ "$(stat -c %a "$last")" = 600 ] && [ "$(cat "$last")" = "$TOKEN" ]
 """
 ASKING_SCP = """#!/bin/sh
 echo scp >> "$ASKED"

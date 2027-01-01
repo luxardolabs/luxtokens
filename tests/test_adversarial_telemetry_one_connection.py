@@ -2,6 +2,7 @@
 stand-ins for ssh and sudo that keep OpenSSH's own rules for a ControlPath and a dead master."""
 
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -94,10 +95,68 @@ def test_a_long_tmpdir_works(tmp_path: Path, short: Path) -> None:
     assert rc == 0, out
 
 
-def test_a_dead_shared_connection_is_noticed() -> None:
-    """Without ServerAliveInterval the cleanup waits on a silently dead master (seen with a real sshd:
-    over 75 s, the token still on the remote)."""
-    assert "ServerAliveInterval" in r2._recipe(Path("/x"))
+def test_the_limits_outlast_a_slow_login_and_end_a_dead_connection() -> None:
+    """Seen with a real sshd: no limit, and the cleanup waits on a silently dead connection; 10 to 15 s,
+    and a slow login, a typed bastion password or a short outage fails the run."""
+    recipe = r2._recipe(Path("/x"))
+
+    def option(name: str) -> int:
+        (value,) = re.findall(rf"-o{name}=(\d+)", recipe)
+        return int(value)
+
+    assert 45 <= option("ConnectTimeout") <= 90
+    assert 45 <= option("ServerAliveInterval") * option("ServerAliveCountMax") <= 90
+
+
+# The network goes for good once the token is there; the far side's clock is $GO.
+CUT_SSH = r2.SHARING_SSH.replace(
+    'exec sh -c "$*"',
+    'if [ -e "$CUT" ]; then exit 255; fi\n'
+    'case "$*" in *umask*) : > "$CUT" ;; esac\n'
+    'exec sh -c "$*"',
+)
+CLOCK = """#!/bin/sh
+n=0
+while [ ! -e "$GO" ] && [ $n -lt 300 ]; do /bin/sleep 0.1; n=$((n + 1)); done
+"""
+
+
+def test_a_token_the_cleanup_cannot_reach_is_named_and_removes_itself(
+    tmp_path: Path,
+) -> None:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    for name, body in (("ssh", CUT_SSH), ("sleep", CLOCK)):
+        (bindir / name).write_text(body)
+        (bindir / name).chmod(0o755)
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    go = tmp_path / "go"
+    done = subprocess.run(
+        ["dash", "-c", r2._recipe(_env(tmp_path))],
+        env=dict(
+            os.environ,
+            PATH=f"{bindir}:{os.environ['PATH']}",
+            TMPDIR=str(temp),
+            ASKED=str(tmp_path / "asked"),
+            SOCK=str(tmp_path / "sock"),
+            CUT=str(tmp_path / "cut"),
+            GO=str(go),
+        ),
+        timeout=60,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode != 0
+    (left,) = temp.iterdir()
+    assert (left / "token").exists()
+    assert str(left) in done.stderr
+    go.touch()
+    deadline = time.monotonic() + 10
+    while left.exists():
+        assert time.monotonic() < deadline, "the token is still there"
+        time.sleep(0.05)
 
 
 # At sudo it waits, and the cleanup's own ssh takes a second: each leaves a mark when it starts.
@@ -110,7 +169,10 @@ SLOW_SSH = r2.SHARING_SSH.replace(
 
 
 @pytest.mark.parametrize("shell", ["dash", "bash"])
-def test_a_second_ctrl_c_does_not_stop_the_cleanup(tmp_path: Path, shell: str) -> None:
+@pytest.mark.parametrize("second", [signal.SIGINT, signal.SIGHUP, signal.SIGTERM])
+def test_a_second_signal_does_not_stop_the_cleanup(
+    tmp_path: Path, shell: str, second: signal.Signals
+) -> None:
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (bindir / "ssh").write_text(SLOW_SSH)
@@ -130,12 +192,12 @@ def test_a_second_ctrl_c_does_not_stop_the_cleanup(tmp_path: Path, shell: str) -
         ),
         start_new_session=True,
     )
-    for step in ("sudo", "cleanup"):
+    for step, sent in (("sudo", signal.SIGINT), ("cleanup", second)):
         deadline = time.monotonic() + 20
         while not (tmp_path / f"mark.{step}").exists():
             assert time.monotonic() < deadline, step
             time.sleep(0.05)
-        os.killpg(proc.pid, signal.SIGINT)
+        os.killpg(proc.pid, sent)
     assert proc.wait(timeout=30) != 0
     assert list(temp.iterdir()) == []
     folder = Path(sock.read_text().strip()).parent
