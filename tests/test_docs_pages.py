@@ -156,7 +156,9 @@ def test_the_settings_guide_names_every_setting() -> None:
             assert setting in named, setting
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     for setting in re.findall(r"^([A-Z][A-Z0-9_]+)=", example, re.M):
-        assert setting in named, setting
+        # The backup of our own production is offered to nobody (docs/HOSTING.md).
+        ours = setting.startswith(("BACKUP_", "S3_"))
+        assert (setting in named) is not ours, setting
 
 
 def test_the_public_guides_name_no_make_target_or_dev_lane() -> None:

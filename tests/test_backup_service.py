@@ -43,6 +43,20 @@ def test_a_server_without_it_is_asked_for_nothing_more() -> None:
         assert re.search(rf"^{name}=", example, re.MULTILINE), name
 
 
+def test_it_is_offered_to_nobody() -> None:
+    """It backs up our own production: the public guides leave it out, the example file names no bucket
+    of ours, and the goals that publish to the public registry see the app's image alone."""
+    for guide in ("docs/deployment/upgrading.md", "docs/reference/settings.md"):
+        text = (ROOT / guide).read_text()
+        assert not re.findall(r"profile backup|BACKUP_|ff-site backup", text), guide
+    example = (ROOT / ".env.example").read_text()
+    assert set(re.findall(r"^(?:BACKUP|S3)_\w+=(.*)$", example, re.MULTILINE)) == {""}
+    makefile = (ROOT / "Makefile").read_text()
+    assert re.findall(r"^IMAGES +:= (.+)$", makefile, re.MULTILINE) == [
+        "app $(if $(filter release-public gh-release,$(MAKECMDGOALS)),,backup)"
+    ]
+
+
 def test_it_dumps_with_the_databases_own_image() -> None:
     dockerfile = (ROOT / "docker/backup/Dockerfile").read_text()
     assert re.findall(r"^FROM (\S+)", dockerfile, re.MULTILINE) == [

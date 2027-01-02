@@ -38,20 +38,6 @@ Read only while no account exists. Leave them empty to use `/setup`.
 
 The name is 2 to 64 letters, digits, `.`, `_` or `-`, starting with a letter or a digit: not an email address. The password is 12 or more characters. With a name or a password it refuses, the app says why in its log and opens `/setup` instead.
 
-## Off-site backup
-
-Read by `compose.yml` for the `backup` profile alone. Leave them out if you do not run it.
-
-| Setting                                                  | Required | Is                                                                                              |
-| -------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
-| `BACKUP_S3_BUCKET`                                       | yes      | the bucket, with a default object lock of 30 days                                               |
-| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | yes      | a key that can add and read objects there, and not delete them                                  |
-| `S3_REGION`, `S3_ENDPOINT_URL`                           | yes      | where the bucket is                                                                             |
-| `BACKUP_AGE_RECIPIENT`                                   | yes      | the public half (`age1…`) of a key made with `age-keygen`; keep the private half off the server |
-| `BACKUP_SIGNING_KEY`                                     | yes      | 32 or more random characters, kept in a second place too                                        |
-| `BACKUP_HEARTBEAT_URL`                                   | yes      | an address sent a `POST` after each round, and at `/fail` when one failed                       |
-| `BACKUP_INTERVAL`                                        | no       | seconds between copies; `3600` when unset                                                       |
-
 ## Database
 
 | Setting                      | Default     | Is                                              |

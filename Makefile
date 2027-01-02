@@ -17,8 +17,9 @@ COMMIT := $(shell git -c safe.directory=$(CURDIR) rev-parse --short=12 HEAD 2>/d
 # The image names (IMAGE, VERSION_IMAGE, SHA_IMAGE, DEV_ALIAS, TEST_IMAGE) come from the emitted
 # image block below (`luxarch --emit image-block`); these lines name the repo's images: the app, and
 # the off-site backup of its database (docker/backup/, docs/HOSTING.md), built, scanned and released
-# together at one tag.
-IMAGES := app backup
+# together at one tag. The backup is our production's own: it is released to REGISTRY, and the goals that
+# publish to PUBLIC_REGISTRY see the app alone.
+IMAGES := app $(if $(filter release-public gh-release,$(MAKECMDGOALS)),,backup)
 app_IMAGE_NAME     := luxardolabs/luxtokens
 backup_IMAGE_NAME  := luxardolabs/luxtokens-backup
 backup_DOCKERFILE  := docker/backup/Dockerfile
@@ -54,7 +55,7 @@ LUXLINT          ?= $(LUXLINT_IMAGE)
 POETRY_VERSION := 2.5.1
 
 # Each release builds for Intel and Apple-silicon machines, and `make release-public` copies the
-# released, rescanned digest to ghcr.io for anyone to pull, moving its :latest with it. Prod pulls
+# app's released, rescanned digest to ghcr.io for anyone to pull, moving its :latest with it. Prod pulls
 # REGISTRY's copy; the public one is for everyone else.
 PLATFORMS       := linux/amd64,linux/arm64
 PUBLIC_REGISTRY := ghcr.io
