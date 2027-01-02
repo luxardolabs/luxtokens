@@ -44,17 +44,25 @@ def test_a_server_without_it_is_asked_for_nothing_more() -> None:
 
 
 def test_it_is_offered_to_nobody() -> None:
-    """It backs up our own production: the public guides leave it out, the example file names no bucket
-    of ours, and the goals that publish to the public registry see the app's image alone."""
-    for guide in ("docs/deployment/upgrading.md", "docs/reference/settings.md"):
-        text = (ROOT / guide).read_text()
-        assert not re.findall(r"profile backup|BACKUP_|ff-site backup", text), guide
+    """It backs up our own production: no guide but the maintainers' names it, and the example file
+    names no bucket of ours."""
+    pages = [p for p in (ROOT / "docs").rglob("*.md") if p.name != "HOSTING.md"]
+    pages += [ROOT / "README.md", *(ROOT / "app/release_notes").glob("20*.md")]
+    assert len(pages) > 40
+    offers = re.compile(r"profile backup|BACKUP_[A-Z]|ff-site backup|luxtokens-backup")
+    assert [p.name for p in pages if offers.search(p.read_text())] == []
     example = (ROOT / ".env.example").read_text()
     assert set(re.findall(r"^(?:BACKUP|S3)_\w+=(.*)$", example, re.MULTILINE)) == {""}
+
+
+def test_no_image_goes_to_the_public_registry_while_it_would_go_too() -> None:
+    """The image block copies every image of IMAGES there, so the goal stops as make reads the file,
+    before any recipe, for as long as the backup is one of them (the test image has no make)."""
     makefile = (ROOT / "Makefile").read_text()
-    assert re.findall(r"^IMAGES +:= (.+)$", makefile, re.MULTILINE) == [
-        "app $(if $(filter release-public gh-release,$(MAKECMDGOALS)),,backup)"
-    ]
+    assert re.findall(r"^IMAGES +:= (.+)$", makefile, re.MULTILINE) == ["app backup"]
+    stop = "$(if $(filter release-public,$(MAKECMDGOALS)),$(error REFUSING: "
+    assert makefile.count(f"\n{stop}") == 1
+    assert makefile.index(stop) < makefile.index("# luxarch:image-block asset")
 
 
 def test_it_dumps_with_the_databases_own_image() -> None:

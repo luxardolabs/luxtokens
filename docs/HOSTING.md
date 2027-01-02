@@ -160,7 +160,7 @@ Read by `compose.yml` for that profile alone:
 | `BACKUP_AGE_RECIPIENT`                                   | yes      | the public half (`age1…`) of a key made with `age-keygen`; keep the private half off the server |
 | `BACKUP_SIGNING_KEY`                                     | yes      | 32 or more random characters, kept in a second place too                                        |
 | `BACKUP_HEARTBEAT_URL`                                   | yes      | an address sent a `POST` after each round, and at `/fail` when one failed                       |
-| `BACKUP_INTERVAL`                                        | no       | seconds between copies; `3600` when unset                                                       |
+| `BACKUP_INTERVAL`                                        | no       | seconds between copies: ours is `14400`; `3600` when unset                                      |
 
 - **Its settings** are in `.env.prod`, under the names in `.env.example`. The bucket's five and `BACKUP_HEARTBEAT_URL`, the monitor's address for this backup, come from infra; `BACKUP_SIGNING_KEY` is `openssl rand -hex 32`; `BACKUP_AGE_RECIPIENT` is the owner's public key. None is printed, pasted in a chat or put in an issue. The owner keeps the age private key, the bucket's key pair and the signing key in their password manager: without the first no copy opens, and without the second nobody can fetch one if the server is lost.
 - **Is it working:** `docker ps` shows `luxtokens_backup` healthy while copies leave on time and one was restored in the last two days, and each round posts to the monitor. `docker logs luxtokens_backup` says what each round did.

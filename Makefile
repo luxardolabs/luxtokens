@@ -17,9 +17,11 @@ COMMIT := $(shell git -c safe.directory=$(CURDIR) rev-parse --short=12 HEAD 2>/d
 # The image names (IMAGE, VERSION_IMAGE, SHA_IMAGE, DEV_ALIAS, TEST_IMAGE) come from the emitted
 # image block below (`luxarch --emit image-block`); these lines name the repo's images: the app, and
 # the off-site backup of its database (docker/backup/, docs/HOSTING.md), built, scanned and released
-# together at one tag. The backup is our production's own: it is released to REGISTRY, and the goals that
-# publish to PUBLIC_REGISTRY see the app alone.
-IMAGES := app $(if $(filter release-public gh-release,$(MAKECMDGOALS)),,backup)
+# together at one tag. The backup is our production's own and belongs in REGISTRY alone, and the image
+# block copies every image of IMAGES to PUBLIC_REGISTRY: so nothing is copied there until it can leave
+# one out.
+IMAGES := app backup
+$(if $(filter release-public,$(MAKECMDGOALS)),$(error REFUSING: release-public would publish luxtokens-backup, our own production's image, with the app: it waits for an image block that can keep one image private (LUXTOKENS-273)))
 app_IMAGE_NAME     := luxardolabs/luxtokens
 backup_IMAGE_NAME  := luxardolabs/luxtokens-backup
 backup_DOCKERFILE  := docker/backup/Dockerfile

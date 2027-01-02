@@ -120,7 +120,7 @@ services:
       luxtokens_front:
         ipv4_address: 172.28.57.12
 
-  # The database's off-site backup (docs/HOSTING.md): every hour a dump, encrypted and sent to a
+  # The database's off-site backup (docs/HOSTING.md): at each interval a dump, encrypted and sent to a
   # locked bucket; once a day one is restored in here to prove it can be. A profile of its own: it
   # needs a bucket, a key and a monitor, and with none of them set every round fails.
   backup:
