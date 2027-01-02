@@ -6,6 +6,7 @@ Technical change logs are the companion index: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Versions
 
+- [2027.01.1](app/release_notes/2027.01.1.md)
 - [2027.01.0](app/release_notes/2027.01.0.md)
 - [2026.12.33](app/release_notes/2026.12.33.md)
 - [2026.12.32](app/release_notes/2026.12.32.md)
