@@ -19,6 +19,7 @@ from app.models.enum_model import BreakdownDimension, HostSpan
 from app.schemas.usage_schema import Kept, UsageSnapshot
 from app.services.core import insights_core_service as insights
 from app.services.core import kept_read_core_service as kept_read
+from app.services.core.host_pins_core_service import HostPinsCoreService
 from app.services.core.insights_core_service import InsightsCoreService
 from app.services.core.kept_read_core_service import KeptReadCoreService
 from app.services.core.usage_api_core_service import UsageApiCoreService
@@ -304,6 +305,9 @@ async def test_a_refresh_with_no_answer_does_not_leave_live_on_the_page(
     assert 'live-word">live<' in (await client.get("/")).text
 
     async def broken(*_: object) -> None:
+        # The pins are read beside it, on the one connection every read of a test shares: it
+        # fails once they are in, so none is left running under the next request.
+        await HostPinsCoreService.pinned()
         raise RuntimeError("broken")
 
     monkeypatch.setattr(InsightsCoreService, "today", broken)

@@ -15,7 +15,7 @@
 <div class="page" hx-history="false">
 {% set pinned_count %}<span id="servers-pinned">{% if view.available %}{{ view.pinned }} of {{ view.total }} pinned to Today{% endif %}</span>{% endset %}
 {% call page_header("servers", pinned_count) %}
-<form class="server-search" method="get" action="{{ view.page_url }}" role="search" hx-boost="true" hx-target="#panel" hx-select="#panel" hx-select-oob="{{ beside }}" hx-swap="outerHTML show:none" hx-sync="#panel:replace">
+<form class="server-search" method="get" action="{{ view.page_url }}" role="search" hx-boost="true" hx-target="#panel" hx-select="#panel" hx-select-oob="{{ beside }}" hx-swap="outerHTML show:none" hx-sync="#panel:replace" hx-request='{"timeout":20000}'>
   <span id="server-kept" hidden>{% for f in view.kept %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}</span>
   {{ input("q", type="search", id="server-q", value=view.query, label="Find a server", hide_label=true, placeholder="find a server", attrs={"maxlength": "255"}) }}
   {{ button("find", variant="secondary", type="submit", size="xs", id="server-find") }}

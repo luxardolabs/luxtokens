@@ -1,6 +1,8 @@
 """The Servers page under odd names, another site, an ended session and hostile text."""
 
+import json
 from collections.abc import AsyncIterator
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -11,8 +13,8 @@ from app.core.config import CommaList, settings
 from app.crud import host_crud
 from app.services.core import usage_core_service as core
 from tests.canned_rows import seed
-from tests.conftest import FakeReader, signed_in_client
-from tests.markup import element
+from tests.conftest import FakeReader, signed_in_client, store_down
+from tests.markup import element, elements
 
 HOSTS = ["box10.example.net", "box11.example.net"]
 
@@ -178,3 +180,99 @@ async def test_an_odd_search_is_text(
     )
     assert answer.status_code == 303
     assert answer.headers["location"].startswith("/servers?")
+
+
+# ── The search while the store does not answer ───────────────────────────────────────────────────
+
+
+def _searched(page: str) -> tuple[str | None, dict[str, str | None]]:
+    form = page.split('role="search"')[1].split("</form>")[0]
+    kept = {
+        e.attrs["name"]: e.attrs["value"]
+        for e in elements(form, "input")
+        if e.attrs.get("type") == "hidden"
+    }
+    return element(page, "input", id="server-q").attrs.get("value"), kept
+
+
+async def test_control_the_search_box_says_what_the_page_is_cut_to(
+    client: httpx.AsyncClient, reader: FakeReader
+) -> None:
+    _spend(reader, [])
+    page = (await client.get("/servers", params={"q": "box10", "sort": "cpu"})).text
+    assert _searched(page) == ("box10", {"sort": "cpu"})
+
+
+async def test_the_search_box_keeps_the_search_while_the_store_is_down(
+    client: httpx.AsyncClient, reader: FakeReader
+) -> None:
+    """The panel's own refresh still asks for `q=box10`, and no later answer swaps the box."""
+    reader.error = store_down()
+    page = (await client.get("/servers", params={"q": "box10", "sort": "cpu"})).text
+    assert "not answering yet" in page
+    asks = element(page, "div", id="panel").attrs["hx-get"]
+    assert asks == "/servers?sort=cpu&q=box10"
+    assert _searched(page) == ("box10", {"sort": "cpu"})
+
+
+async def test_a_search_gives_up_when_the_refresh_does(
+    client: httpx.AsyncClient, reader: FakeReader
+) -> None:
+    """An unanswered search holds the panel's refreshes: it ends after the same 20 s, or the page
+    would say "live" and never refresh again."""
+    _spend(reader, [])
+    page = (await client.get("/servers")).text
+    form = element(page, "form", role="search").attrs["hx-request"]
+    assert form == element(page, "div", id="panel").attrs["hx-request"]
+    assert json.loads(form) == {"timeout": 20000}
+
+
+def _metric(
+    host: str, measurement: str, field: str, value: float, ago: float
+) -> dict[str, object]:
+    return {
+        "host": host,
+        "_measurement": measurement,
+        "_field": field,
+        "_time": core.utc_now() - timedelta(minutes=ago),
+        "_value": value,
+    }
+
+
+def _metrics(reader: FakeReader) -> None:
+    cpu = [_metric(h, "cpu", "usage_user", 5.0, 0) for h in HOSTS]
+    reader.answer(core.Q_HOST_CPU, cpu)
+    reader.answer(
+        core.Q_HOST_MEM, [_metric(h, "mem", "used_percent", 7.0, 0) for h in HOSTS]
+    )
+    reader.answer(core.Q_HOST_NOW, cpu)
+
+
+# ── InfluxDB answering in part ───────────────────────────────────────────────────────────────────
+
+
+async def test_control_influxdb_answers_everything(
+    client: httpx.AsyncClient, reader: FakeReader
+) -> None:
+    _spend(reader, [("box10.example.net", 40.0)])
+    _metrics(reader)
+    page = (await client.get("/servers")).text
+    assert ">5%<" in _row(page, "box10") and 'class="live ok"' in page
+
+
+@pytest.mark.parametrize("part", ["Q_HOST_CPU", "Q_HOST_MEM", "Q_HOST_NOW"])
+async def test_an_influxdb_answering_in_part_calls_no_server_off(
+    client: httpx.AsyncClient, reader: FakeReader, part: str
+) -> None:
+    _spend(reader, [("box10.example.net", 40.0)])
+    _metrics(reader)
+
+    def refused(_: object) -> list[dict[str, object]]:
+        raise TimeoutError
+
+    reader.answer(getattr(core, part), refused)
+    page = (await client.get("/servers")).text
+    row = _row(page, "box10")
+    assert ">off<" not in row and ">over" not in row and "0%" not in row
+    assert "$40.00" in row and 'class="live stale"' in page
+    assert (await client.get("/")).status_code == 200

@@ -180,6 +180,10 @@ class ServersViewService:
     async def page(request: Request, choice: ServersChoice) -> ServersView:
         refresh = _url(request, "web.servers", choice)
         page_url = request.url_for("web.servers").path
+        kept = [
+            FormField(name=name, value=value)
+            for name, value in _kept(choice._replace(query="")).items()
+        ]
         try:
             snap, stale = await usage_core_service.snapshot(
                 BreakdownDimension.HOST, span=choice.span
@@ -189,6 +193,8 @@ class ServersViewService:
                 available=False,
                 refresh_url=refresh,
                 page_url=page_url,
+                query=choice.query,
+                kept=kept,
                 span=choice.span.value,
             )
         pinned = await HostPinsCoreService.pinned()
@@ -233,10 +239,7 @@ class ServersViewService:
             read_at=snap.read_at,
             stale=stale,
             query=choice.query,
-            kept=[
-                FormField(name=name, value=value)
-                for name, value in _kept(choice._replace(query="")).items()
-            ],
+            kept=kept,
             span=choice.span.value,
             span_options=[
                 LinkOption(

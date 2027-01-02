@@ -260,7 +260,7 @@ async function refreshLeavesTheReaderAlone(context) {
       url: APP + asked.pathname + asked.search, headers: { ...headers, host: asked.host },
     });
     const body = (await response.text()).replaceAll("every 30s", "every 1s");
-    if (headers["hx-request"] && !headers["hx-boosted"]) await page.waitForTimeout(late);
+    if (headers["hx-request"] && !headers["hx-boosted"]) await new Promise((done) => setTimeout(done, late));
     await route.fulfill({ response, body }).catch(() => {}); // a refresh the page stopped
   });
   const pressed = () => page.locator("#pin-button-0").getAttribute("aria-pressed");
@@ -289,6 +289,7 @@ async function refreshLeavesTheReaderAlone(context) {
   } catch (e) {
     return `the servers' refresh: ${e.message.split("\n")[0]}`;
   } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.close();
   }
   return null;
