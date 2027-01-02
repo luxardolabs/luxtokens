@@ -749,11 +749,11 @@ class DashboardViewService:
                 refresh_url=_panel_url(request, choice),
                 page_url=request.url_for("web.dashboard").path,
             )
-        pinned = await HostPinsCoreService.pinned()
-        live, checks = await asyncio.gather(
+        live, checks, pinned = await asyncio.gather(
             InsightsCoreService.live_context(
                 {s.session_id for s in snap.active}, snap.read_at
             ),
             InsightsCoreService.today(snap.read_at),
+            HostPinsCoreService.pinned(),
         )
         return _view(request, snap, stale, choice, live, checks, pinned=pinned)

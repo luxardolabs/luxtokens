@@ -618,6 +618,7 @@ async def test_the_top_bar_lists_the_pages_in_order(
     nav = html.split('class="appnav"')[1].split("</nav>")[0]
     assert re.findall(r">([A-Za-z]+)</a>", nav) == [
         "Today",
+        "Servers",
         "Trends",
         "Breakdowns",
         "Report",

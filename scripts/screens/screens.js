@@ -12,7 +12,7 @@
 // Exits 1 when any page fails the check; report.json in <out dir> lists every page's findings.
 const { chromium, webkit } = require("/usr/lib/node_modules/playwright");
 const fs = require("fs");
-const { BASE, answerFromApp, shown, signInOrChange } = require("./app.js");
+const { APP, BASE, answerFromApp, shown, signInOrChange } = require("./app.js");
 
 const OUT = process.argv[2];
 const PAGES = [
@@ -247,6 +247,53 @@ async function pinsAServer(page) {
   return null;
 }
 
+// The Servers page under its own refresh, every second here: typing goes on across one, Back after a
+// search empties the box with the view, and a pin pressed while a refresh is out (drawn before the
+// pin, arriving after it) stays pressed. Answers what went wrong, or null.
+async function refreshLeavesTheReaderAlone(context) {
+  const page = await context.newPage();
+  let late = 0;
+  await page.route(BASE + "/servers*", async (route) => {
+    const headers = route.request().headers();
+    const asked = new URL(route.request().url());
+    const response = await route.fetch({
+      url: APP + asked.pathname + asked.search, headers: { ...headers, host: asked.host },
+    });
+    const body = (await response.text()).replaceAll("every 30s", "every 1s");
+    if (headers["hx-request"] && !headers["hx-boosted"]) await page.waitForTimeout(late);
+    await route.fulfill({ response, body }).catch(() => {}); // a refresh the page stopped
+  });
+  const pressed = () => page.locator("#pin-button-0").getAttribute("aria-pressed");
+  try {
+    await page.goto(BASE + "/servers", { waitUntil: "networkidle", timeout: 5000 }).catch(() => {});
+    await page.click("#server-q");
+    await page.keyboard.type("bui");
+    await page.waitForTimeout(1600);
+    await page.keyboard.type("ld");
+    const typed = await page.inputValue("#server-q");
+    if (typed !== "build") return `a refresh cut the search being typed: "${typed}"`;
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/servers?q=build", { timeout: 5000 });
+    await page.goBack();
+    await page.waitForTimeout(700);
+    const box = await page.inputValue("#server-q");
+    if (box !== "") return `Back shows every server, and the search still says "${box}"`;
+    const before = await pressed();
+    late = 700;
+    await page.waitForRequest((r) => r.url() === BASE + "/servers" && r.headers()["hx-request"] === "true", { timeout: 5000 });
+    await page.click("#pin-button-0");
+    await page.waitForTimeout(1000);
+    if ((await pressed()) === before) return "a refresh drawn before a pin took the pin back";
+    await page.click("#pin-button-0");
+    await page.waitForTimeout(500);
+  } catch (e) {
+    return `the servers' refresh: ${e.message.split("\n")[0]}`;
+  } finally {
+    await page.close();
+  }
+  return null;
+}
+
 (async () => {
   const browsers = new Map();
   const report = {};
@@ -289,6 +336,8 @@ async function pinsAServer(page) {
       if (moved) found.crowded.push(moved);
       const pinned = await pinsAServer(page);
       if (pinned) found.crowded.push(pinned);
+      const undone = path === "/servers" ? await refreshLeavesTheReaderAlone(context) : null;
+      if (undone) found.crowded.push(undone);
       // The whole page: the window made as tall as the page's scrolling column needs.
       const tall = await page.evaluate(() => {
         const column = document.querySelector(".page");

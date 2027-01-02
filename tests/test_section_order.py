@@ -38,7 +38,7 @@ async def test_today_s_sections_carry_their_keys_and_arrows(
     # The canned board has no alert: the other six, in the page's order.
     assert keys == ["hosts", "share", "active", "by", "detail", "requests"]
     for title in (
-        "hosts",
+        "servers",
         "main vs subagent",
         "active now",
         "today by",

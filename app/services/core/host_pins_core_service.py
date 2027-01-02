@@ -57,7 +57,7 @@ class HostPinsCoreService:
     async def keep_known(self) -> None:
         """Store every server of METRIC_HOSTS as pinned, while no pin is stored."""
         if settings.metric_hosts and not await host_crud.has_any(self.db):
-            await host_crud.add_pinned(self.db, dict.fromkeys(settings.metric_hosts))
+            await host_crud.add_pinned(self.db, settings.metric_hosts)
 
     async def set_pinned(self, host: str, pinned: bool) -> None:
         """Pin a server or unpin it. UnknownHostError for one METRIC_HOSTS does not name."""

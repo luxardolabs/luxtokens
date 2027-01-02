@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `make screens`: this checkout's web pages, rendered at the widths docs/DESIGN.md §13 names and
 # checked by scripts/screens/screens.js. A throwaway stack of its own (this checkout's image, a
-# database on tmpfs, an internal network, every name carrying this run's id) holds dev's last DAYS
+# database of its own, an internal network, every name carrying this run's id) holds dev's last DAYS
 # days of usage, copied read-only and moved forward to end now, so Today has live figures. Nothing
 # is left behind: the containers, the network, the image and the secrets go when it exits.
 #
@@ -95,9 +95,10 @@ if [ -n "$pictures" ]; then
   chmod 644 "$secrets/module.py"
   floor=(-v "$secrets/module.py:/app/$module:ro")
 fi
-# Its memory holds its data too: the tmpfs counts against the cap.
-docker run --label "$run" -d --name "$run-db" --network "$run" --network-alias db --memory 6g --cpus 2 \
-  --env-file "$secrets/db" --tmpfs /var/lib/postgresql:size=8g "$db_image" >/dev/null
+# Its data is on disk, inside the container, and goes with it: a week of usage outgrows memory. The
+# image declares a volume at /var/lib/postgresql; an empty tmpfs there keeps one from being made.
+docker run --label "$run" -d --name "$run-db" --network "$run" --network-alias db --memory 4g --cpus 2 \
+  --env-file "$secrets/db" -e PGDATA=/pgdata --tmpfs /var/lib/postgresql:size=16m "$db_image" -c fsync=off -c synchronous_commit=off >/dev/null
 for _ in $(seq 60); do
   docker exec "$run-db" pg_isready -q -h 127.0.0.1 -U luxtokens -d luxtokens && break
   sleep 2

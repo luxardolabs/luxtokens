@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 import pytest
+from alembic.script import ScriptDirectory
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.trends_schema import HeatCell, Heatmap
@@ -26,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOKYO = "Asia/Tokyo"
 CHICAGO = "America/Chicago"
 BEFORE_ZONE = "018_event_daily_group_indexes"
+HEAD = ScriptDirectory(str(ROOT / "alembic")).get_current_head()
 
 
 class Chain:
@@ -95,11 +97,11 @@ def test_a_refused_zone_leaves_the_rows_and_the_documented_rerun_ends_at_head(
     before, rolled = chain.store("facts"), chain.store("rollup")
     code, said = chain.alembic("upgrade", "head", zone=TOKYO)
     assert code != 0 and "can no longer" in said
-    assert chain.stands_at() != "021_compress_a_day_later"
+    assert chain.stands_at() != HEAD
     assert chain.store("facts") == before
     assert chain.store("rollup") == rolled
     chain.must("upgrade", "head", zone=CHICAGO)
-    assert chain.stands_at() == "021_compress_a_day_later"
+    assert chain.stands_at() == HEAD
     assert chain.store("rollup") == rolled
 
 

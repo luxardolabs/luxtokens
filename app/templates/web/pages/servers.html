@@ -1,36 +1,34 @@
 {% extends "layouts/base.html" %}
-{% from "macros/ui.html" import popout, section, sort_link, empty, clock_time, server_legend, server_charts %}
+{% from "macros/ui.html" import popout, page_header, section, sort_link, empty, clock_time, server_legend, server_charts %}
 {% from "macros/library/navigation.html" import tabs %}
 {% from "macros/library/forms.html" import input %}
 {% from "macros/library/buttons.html" import button %}
 {% block title %}Servers{% endblock %}
 {% block appbar_actions %}{{ popout(view.page_url) }}{% endblock %}
+{% block scripts %}<script src="/static/js/servers.js?v={{ static_version }}" defer></script>{% endblock %}
 {% block content %}
 {# Every link and form of the page swaps #panel in place (hx-boost) and is a plain page without
-   JavaScript. The page is never kept in the browser's storage for its back button (hx-history). #}
+   JavaScript. The search stands outside #panel, so a refresh never touches what is being typed; the
+   count beside the title and the choices the search keeps are swapped beside it. The page is never
+   kept in the browser's storage for its back button (hx-history). #}
+{% set beside = "#servers-pinned,#server-kept" %}
 <div class="page" hx-history="false">
-<div id="panel" hx-get="{{ view.refresh_url }}" hx-trigger="every 30s" hx-select="#panel" hx-swap="outerHTML" hx-sync="this:drop" hx-request='{"timeout":20000}'>
+{% set pinned_count %}<span id="servers-pinned">{% if view.available %}{{ view.pinned }} of {{ view.total }} pinned to Today{% endif %}</span>{% endset %}
+{% call page_header("servers", pinned_count) %}
+<form class="server-search" method="get" action="{{ view.page_url }}" role="search" hx-boost="true" hx-target="#panel" hx-select="#panel" hx-select-oob="{{ beside }}" hx-swap="outerHTML show:none" hx-sync="#panel:replace">
+  <span id="server-kept" hidden>{% for f in view.kept %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}</span>
+  {{ input("q", type="search", id="server-q", value=view.query, label="Find a server", hide_label=true, placeholder="find a server", attrs={"maxlength": "255"}) }}
+  {{ button("find", variant="secondary", type="submit", size="xs", id="server-find") }}
+</form>
+{% endcall %}
+<div id="panel" hx-get="{{ view.refresh_url }}" hx-trigger="every 30s" hx-select="#panel" hx-select-oob="{{ beside }}" hx-swap="outerHTML" hx-sync="this:drop" hx-request='{"timeout":20000}'>
 {% if not view.available %}
   <p class="down">The usage database is not answering yet. Retrying every 30 s.</p>
 {% else %}
-<div hx-boost="true" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML show:none" hx-sync="#panel:replace">
-  <header class="top page-top">
-    <div class="page-top-text">
-      <h1>servers</h1>
-      <p class="page-subtitle" id="servers-pinned">{{ view.pinned }} of {{ view.total }} pinned to Today</p>
-    </div>
-    <div class="page-top-actions">
-      <span class="live {{ 'stale' if view.stale else 'ok' }}"><span class="live-dot" aria-hidden="true">●</span> <span class="live-word">{{ 'stale' if view.stale else 'live' }}</span> {{ clock_time(view.read_at, display_tz) }}</span>
-    </div>
-  </header>
-
+<div hx-boost="true" hx-target="#panel" hx-select="#panel" hx-select-oob="{{ beside }}" hx-swap="outerHTML show:none" hx-sync="#panel:replace">
   <div class="server-controls">
     {{ tabs(view.span_options, label="Chart time frame", class="toggle") }}
-    <form class="server-search" method="get" action="{{ view.page_url }}" role="search">
-      {% for f in view.kept %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}
-      {{ input("q", type="search", id="server-q", value=view.query, label="Find a server", hide_label=true, placeholder="find a server", attrs={"maxlength": "255", "hx-preserve": "true"}) }}
-      {{ button("find", variant="secondary", type="submit", size="xs", id="server-find") }}
-    </form>
+    <span class="live {{ 'stale' if view.stale else 'ok' }}"><span class="live-dot" aria-hidden="true">●</span> <span class="live-word">{{ 'stale' if view.stale else 'live' }}</span> {{ clock_time(view.read_at, display_tz) }}</span>
   </div>
 
   {% call section("every server", "a name opens its charts") %}

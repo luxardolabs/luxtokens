@@ -21,9 +21,10 @@ from app.core.trusted_host import AllowedHosts
 
 
 def _comma_list(value: object) -> object:
-    """`a.example.com,b.example.com` -> ["a.example.com", "b.example.com"]; blanks dropped."""
+    """`a.example.com,b.example.com` -> ["a.example.com", "b.example.com"]; blanks and
+    repeats dropped."""
     if isinstance(value, str):
-        return [part.strip() for part in value.split(",") if part.strip()]
+        return list(dict.fromkeys(p.strip() for p in value.split(",") if p.strip()))
     return value
 
 

@@ -1,6 +1,7 @@
 """The Servers page: every server of METRIC_HOSTS, from the board Today renders from, with the pins
 that choose which ones Today and the displays show."""
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from typing import NamedTuple
@@ -20,7 +21,9 @@ from app.services.core.host_pins_core_service import (
     UnknownHostError,
 )
 from app.services.core.usage_core_service import (
+    MAX_USD,
     UsageUnavailableError,
+    bounded_sum,
     fresh_since,
     usage_core_service,
 )
@@ -84,12 +87,51 @@ def _trend(metrics: HostMetrics, end: datetime, span: HostSpan) -> list[str]:
     return [" ".join(map(xy, run)) for run in unbroken_runs(sorted(total), span)]
 
 
-def _spend(snap: UsageSnapshot, stale: bool) -> Callable[[str], float | None]:
-    """Each server's spend today: nothing for one that sent no usage, unknown when the spend was
-    not read or the server is among those the read summed as one."""
-    found = {r.label.casefold(): r.usd for r in snap.breakdown if not r.merged}
+def _first(name: str) -> str:
+    return name.split(".", 1)[0]
+
+
+def _spend(
+    snap: UsageSnapshot, stale: bool, servers: list[str]
+) -> Callable[[str], float | None]:
+    """Each server's spend today, summed over every name its usage came under: its own in any
+    case, or its first label alone where the other carries the domain (`pi` is `pi.lan`, as
+    host_names reads them). Nothing for one that sent no usage; unknown when the spend was not
+    read, when a name could be more than one machine's, or when the server may be among those the
+    read summed as one."""
+    rows = [(r.label.casefold(), r.usd) for r in snap.breakdown if not r.merged]
+    known = {h.casefold() for h in servers}
+    machines = Counter(
+        _first(n) for n in known | {label for label, _ in rows} if "." in n
+    )
+    amounts: dict[str, list[float | None]] = {}
+    unsure: set[str] = set()
+    for label, usd in rows:
+        first = _first(label)
+        alike = [
+            h
+            for h in known
+            if _first(h) == first
+            and ("." in h) != ("." in label)
+            and not first.isdecimal()
+        ]
+        if label in known:
+            amounts.setdefault(label, []).append(usd)
+        elif alike and machines[first] > 1:
+            unsure.update(alike)
+        elif alike:
+            amounts.setdefault(alike[0], []).append(usd)
     unknown = (stale and not snap.breakdown) or any(r.merged for r in snap.breakdown)
-    return lambda host: found.get(host.casefold(), None if unknown else 0.0)
+
+    def spent(host: str) -> float | None:
+        name = host.casefold()
+        if name in unsure:
+            return None
+        if name in amounts:
+            return bounded_sum(amounts[name], MAX_USD)
+        return None if unknown else 0.0
+
+    return spent
 
 
 def _ordered(
@@ -150,10 +192,10 @@ class ServersViewService:
                 span=choice.span.value,
             )
         pinned = await HostPinsCoreService.pinned()
-        known = list(dict.fromkeys(settings.metric_hosts))
+        known = settings.metric_hosts
         names = host_names([*known, *(r.label for r in snap.breakdown if not r.merged)])
         read = {h.host: h for h in snap.hosts}
-        spend = _spend(snap, stale)
+        spend = _spend(snap, stale, known)
         wanted = choice.query.casefold()
         shown = [
             read.get(h) or HostMetrics(host=h, reporting=False)

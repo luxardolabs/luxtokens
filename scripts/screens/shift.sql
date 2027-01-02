@@ -1,8 +1,8 @@
 -- `make screens`: move the copied usage forward so its last point is now, so Today has live
 -- figures. Runs only in the throwaway stack's database (scripts/screens/run.sh); rows cross
 -- chunk boundaries, so they are taken out and put back rather than updated in place.
--- The database lies in memory, so each step commits by itself and frees what it is done with: at
--- most two copies of the rows stand at once.
+-- Each step commits by itself and frees what it is done with, so at most two copies of the rows
+-- stand at once.
 -- The gap runs from the newest copied row of either table (an event can be newer than the last
 -- metric point, or the only row), and is zero when nothing was copied.
 SELECT coalesce(now() - greatest(

@@ -81,4 +81,4 @@ async function signInOrChange(page) {
   }
 }
 
-module.exports = { BASE, answerFromApp, shown, signInOrChange };
+module.exports = { APP, BASE, answerFromApp, shown, signInOrChange };
