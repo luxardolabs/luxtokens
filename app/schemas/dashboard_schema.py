@@ -242,15 +242,21 @@ class DashboardView(BaseModel):
     requests: list[TickerRow]
     tokens: TokenTotals
     activity: Activity
+    # The pinned servers.
     hosts: list[HostPanel]
+    # Whether any server's figures were read: without, the section is left out.
+    hosts_read: bool = False
+    # How many servers are not pinned, and the page that lists every one.
+    hosts_more: int = 0
+    servers_url: str = ""
+    # Two servers to a row, each chart with its percentage alone.
+    hosts_two_across: bool = False
     # How far back the host charts reach, and the buttons that choose it.
     host_span: HostSpan = HostSpan.H6
     span_options: list[ToggleOption] = []
     # The order of `hosts`, and the buttons that choose it.
     host_sort: HostSort = HostSort.NAME
     sort_options: list[ToggleOption] = []
-    # Every host's short name in name order: the show/hide buttons, which never reorder.
-    host_names: list[str] = []
     # None when today's cache figures could not be read.
     cache: CachePanel | None
     # Each None when its figures could not be read today.

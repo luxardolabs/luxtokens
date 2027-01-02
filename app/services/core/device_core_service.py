@@ -164,9 +164,8 @@ DEFAULT_PAGES = [
 
 def offered_pages() -> list[DevicePage]:
     """Every screen this server can fill: all but the hosts screen when no InfluxDB is configured
-    (`settings.influx`) or no host is named (`settings.metric_hosts`), which leaves it nothing to
-    draw."""
-    hosts = settings.influx is not None and bool(settings.metric_hosts)
+    or no host is named (`settings.servers_shown`), which leaves it nothing to draw."""
+    hosts = settings.servers_shown
     return [p for p in DevicePage if p is not DevicePage.HOSTS or hosts]
 
 

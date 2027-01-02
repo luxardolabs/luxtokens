@@ -10,7 +10,7 @@
 {% from "macros/library/buttons.html" import button, confirm_button, post_button %}
 {% from "macros/library/navigation.html" import breadcrumbs, nav_links, side_nav, tabs %}
 {% from "macros/library/layout.html" import collapsible, empty_state as library_empty_state %}
-{% from "macros/ui.html" import section, page_header, stat, bar_row, toggle, host_toggle, popout, empty, display_option, theme_swatch, gear_icon, brand_mark, sort_link, filter_chip, amount, stat_card, bar_chart, heatmap, pulse_row, clock_time, context_chart, alert_list, donut_chart, slice_row %}
+{% from "macros/ui.html" import section, page_header, stat, bar_row, toggle, server_legend, server_charts, popout, empty, display_option, theme_swatch, gear_icon, brand_mark, sort_link, filter_chip, amount, stat_card, bar_chart, heatmap, pulse_row, clock_time, context_chart, alert_list, donut_chart, slice_row %}
 {% from "macros/buttons.html" import arm_button %}
 {% from "macros/cards.html" import card, card_section_header, icon_box, section_card, stat_card_compact, status_banner, empty_state %}
 {% from "macros/playlists.html" import screen_row, screen_picker %}
@@ -25,7 +25,9 @@
   <ul class="bars">{{ bar_row("bar_row", 12.5, 42.0) }}{{ bar_row("bar_row, linked", 3.25, 11.0, url="#bar_row") }}</ul>
   <ul class="slices">{{ slice_row("slice_row", 7.5, 60.0, 1) }}{{ slice_row("slice_row", 5.0, 40.0, 2) }}</ul>
   <div class="toggle">{{ toggle("toggle", "#", true) }}</div>
-  <div class="toggle">{{ host_toggle("host_toggle") }}</div>
+  {{ server_legend() }}
+  {% set server = {"host_short": "server_charts", "cpu_label": "42%", "cpu_size": "of 8 cores", "mem_label": "60%", "mem_size": "9.6 / 16 GB", "cpu_bands": [], "mem_bands": [], "swap_lines": ["0,20 240,8"], "swap_label": "3%", "width": 240, "height": 30} %}
+  {{ server_charts(server, "6h") }}
   {{ popout("#") }}
   {{ empty("empty") }}
   <div class="segmented">{{ display_option("mode", "dark", "display_option") }}</div>

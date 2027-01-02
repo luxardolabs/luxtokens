@@ -167,7 +167,7 @@ async def test_no_influx_a_display_rotates_to_no_empty_hosts_screen(
     client: httpx.AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Today draws no hosts section with no InfluxDB; the display's standard screens still give
-    the hosts screen 60 s of every rotation, painted "no host has sent figures yet"."""
+    the hosts screen 60 s of every rotation, painted with no host."""
     monkeypatch.setattr(core.settings, "influx", None)
     pages = await _config_pages(client, db)
     assert "hosts" not in pages, pages

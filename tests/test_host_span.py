@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.influx_client import flux_literal
+from app.core.config import settings
 from app.models.enum_model import BreakdownDimension, HostSpan
 from app.schemas.usage_schema import HostMetrics, MetricPoint
 from app.services.core import usage_core_service as core
@@ -97,8 +98,6 @@ async def test_the_span_buttons_choose_the_host_span_and_the_refresh_keeps_it(
     assert (
         'hx-get="/panel?by=repo&amp;detail=cache&amp;span=1h&amp;sort=name"' in r.text
     )
-    # The span buttons come before the host buttons, both at the top of the section.
-    assert r.text.index("span=24h") < r.text.index("data-host-toggle=")
 
 
 async def test_the_page_defaults_to_6h(
@@ -121,10 +120,11 @@ async def test_an_unknown_span_is_refused(
 
 
 async def test_the_page_draws_each_band_in_its_color_with_one_legend(
-    client: httpx.AsyncClient, reader: FakeReader
+    client: httpx.AsyncClient, reader: FakeReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seed(reader)
     host = "host10.example.net"
+    monkeypatch.setattr(settings, "metric_hosts", [host])
 
     # The page reads at the real time, and the host is on.
     at = core.utc_now() - timedelta(minutes=5)
@@ -176,9 +176,12 @@ async def test_the_page_draws_each_band_in_its_color_with_one_legend(
 
 
 async def test_the_page_says_a_host_that_is_off_is_off(
-    client: httpx.AsyncClient, reader: FakeReader
+    client: httpx.AsyncClient, reader: FakeReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seed(reader)
+    monkeypatch.setattr(
+        settings, "metric_hosts", ["host10.example.net", "host11.example.net"]
+    )
     quiet = {
         "host": "host10.example.net",
         "_measurement": "cpu",

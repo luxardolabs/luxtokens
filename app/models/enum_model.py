@@ -162,6 +162,17 @@ class HostSort(StrEnum):
     MEM = "mem"
 
 
+class ServerSort(StrEnum):
+    """The order of the Servers page: by name, or the most first by the latest CPU or memory in
+    use, by today's spend, or by when it last reported."""
+
+    NAME = "name"
+    CPU = "cpu"
+    MEM = "mem"
+    SPEND = "spend"
+    SEEN = "seen"
+
+
 class HostBand(StrEnum):
     """One coloured band of a host chart: the CPU split by where its time went, memory by what
     holds it. Each value is the band's label and CSS class suffix (`b-<value>`)."""

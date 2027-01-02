@@ -339,9 +339,8 @@ async def test_the_panels_requests_end_and_a_click_outruns_a_refresh(
     named = [a for a in buttons if "data-alert-unsnooze" not in a]
     ids = [a.get("id") or "" for a in named]
     assert all(ids) and len(set(ids)) == len(ids), ids
-    # Settling puts the server's attributes back on them: the scripts set theirs again after it.
-    for file in ("section-order.js", "host-toggles.js"):
-        assert "htmx:afterSettle" in (JS / file).read_text(), file
+    # Settling puts the server's attributes back on them: the script sets its own again after it.
+    assert "htmx:afterSettle" in (JS / "section-order.js").read_text()
 
 
 # ── 4. A section that comes back ──────────────────────────────────────────────────────────────────

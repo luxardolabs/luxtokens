@@ -70,6 +70,7 @@ NAVIGATION: dict[str, tuple[NavEntry, ...]] = {
     # The top bar.
     "main": (
         NavEntry("Today", "web.dashboard"),
+        NavEntry("Servers", "web.servers"),
         NavEntry("Trends", "web.trends"),
         NavEntry("Breakdowns", "web.breakdowns"),
         NavEntry("Report", "web.report.current"),
@@ -98,6 +99,9 @@ NAVIGATION: dict[str, tuple[NavEntry, ...]] = {
 
 # --- EDIT THIS: whether this request's viewer is offered the link. The route still refuses them.
 def is_shown(entry: NavEntry, request: Request) -> bool:
+    # With no InfluxDB, or no server named, there is no processor or memory to show.
+    if entry.route == "web.servers":
+        return bool(request.app.state.settings.servers_shown)
     # The component catalogue is a developer page, which production does not have.
     return entry.route != "admin.components" or bool(
         request.app.state.settings.dev_pages_shown

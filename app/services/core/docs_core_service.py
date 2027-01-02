@@ -42,6 +42,7 @@ SECTIONS: tuple[GuideSection, ...] = (
         "Using",
         (
             Guide("today", "Today", "user-guide/today.md"),
+            Guide("servers", "Servers", "user-guide/servers.md"),
             Guide("trends", "Trends", "user-guide/trends.md"),
             Guide("breakdowns", "Breakdowns", "user-guide/breakdowns.md"),
             Guide("report", "Report", "user-guide/report.md"),

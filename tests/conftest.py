@@ -19,6 +19,7 @@ from app.db.database import async_session_maker
 from app.models.enum_model import BreakdownDimension
 from app.schemas.usage_schema import UsageSnapshot
 from app.services.core import (
+    host_pins_core_service,
     insights_core_service,
     kept_read_core_service,
     usage_store_core_service,
@@ -210,6 +211,10 @@ def _one_read_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
     which runs one statement at a time: the store's reads run one at a time on each gate."""
     monkeypatch.setattr(usage_store_core_service, "READ_PARALLEL", 1)
     monkeypatch.setattr(usage_store_core_service, "HISTORY_PARALLEL", 1)
+    # The pins' reads, on a gate of their own in the app, take their turn with the board's.
+    monkeypatch.setattr(
+        host_pins_core_service, "pins_store", usage_store_core_service.store
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -219,6 +224,7 @@ def _no_insights_reads_held(monkeypatch: pytest.MonkeyPatch) -> None:
     connection beside its own statements)."""
     monkeypatch.setattr(kept_read_core_service, "KEPT_WAIT_S", 60.0)
     insights_core_service.InsightsCoreService.forget()
+    host_pins_core_service.HostPinsCoreService.forget()
 
 
 @pytest.fixture(autouse=True)

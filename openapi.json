@@ -223,6 +223,25 @@
         "title": "Body_admin_playlists_delete_admin_playlists__playlist_id__delete_post",
         "type": "object"
       },
+      "Body_web_servers_pin_servers_pin_post": {
+        "properties": {
+          "host": {
+            "maxLength": 255,
+            "title": "Host",
+            "type": "string"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host",
+          "pinned"
+        ],
+        "title": "Body_web_servers_pin_servers_pin_post",
+        "type": "object"
+      },
       "BreakdownDimension": {
         "description": "What today's spend is broken down by: each value names one metric tag.",
         "enum": [
@@ -2067,6 +2086,18 @@
           "unknown"
         ],
         "title": "ResetReason",
+        "type": "string"
+      },
+      "ServerSort": {
+        "description": "The order of the Servers page: by name, or the most first by the latest CPU or memory in\nuse, by today's spend, or by when it last reported.",
+        "enum": [
+          "name",
+          "cpu",
+          "mem",
+          "spend",
+          "seen"
+        ],
+        "title": "ServerSort",
         "type": "string"
       },
       "SessionAgent": {
@@ -5226,7 +5257,7 @@
     },
     "/api/v1/usage/hosts": {
       "get": {
-        "description": "Each host's CPU and memory over the span, in equal buckets.",
+        "description": "Each pinned host's CPU and memory over the span, in equal buckets.",
         "operationId": "api_usage_hosts_api_v1_usage_hosts_get",
         "parameters": [
           {
@@ -6638,6 +6669,170 @@
           }
         },
         "summary": "Web.Report"
+      }
+    },
+    "/servers": {
+      "get": {
+        "operationId": "web_servers_servers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ServerSort",
+              "default": "name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "span",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSpan",
+              "default": "6h"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 255,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 255,
+              "title": "Open",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Servers"
+      }
+    },
+    "/servers/pin": {
+      "post": {
+        "description": "Pin a server to Today, or unpin it, then back to the page as it was.",
+        "operationId": "web_servers_pin_servers_pin_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ServerSort",
+              "default": "name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "span",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HostSpan",
+              "default": "6h"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 255,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 255,
+              "title": "Open",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_web_servers_pin_servers_pin_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "307": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Server error"
+          }
+        },
+        "summary": "Web.Servers.Pin"
       }
     },
     "/trends": {

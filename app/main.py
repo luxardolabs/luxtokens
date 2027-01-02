@@ -26,6 +26,7 @@ from app.schemas.envelope_schema import ERROR_RESPONSES
 from app.services.core.admin_bootstrap_core_service import AdminBootstrapCoreService
 from app.services.core.database_core_service import DatabaseCoreService
 from app.services.core.first_day_core_service import first_day_core_service
+from app.services.core.host_pins_core_service import HostPinsCoreService
 from app.services.core.insights_core_service import InsightsCoreService
 from app.services.core.usage_core_service import usage_core_service
 from app.utils.exception_handlers import install_error_handlers
@@ -38,6 +39,7 @@ from app.web.routers import (
     health_router,
     insights_router,
     releases_router,
+    servers_router,
     session_router,
     trends_router,
 )
@@ -69,6 +71,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await bootstrap_on_startup()
     async with get_db_context() as db:
         await DatabaseCoreService(db).check_rollup_zone()
+        # The servers known now start pinned; one added to METRIC_HOSTS later does not.
+        await HostPinsCoreService(db).keep_known()
     # blocking-io: InfluxReader.open builds a client; no filesystem I/O (added 2026-11-20)
     await influx.open()
     usage_core_service.open()
@@ -82,6 +86,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # The shared cache read first: it must not query, or reopen, a closed client.
         await usage_core_service.close()
         await InsightsCoreService.stop_reads()
+        await HostPinsCoreService.stop_reads()
         await first_day_core_service.close()
         await influx.close()
         await dispose_engine()
@@ -113,6 +118,8 @@ app.include_router(health_router.router, prefix="/health")
 app.include_router(session_router.router)
 app.include_router(admin_bootstrap_router.router)
 app.include_router(dashboard_router.router, dependencies=[Depends(signed_in)])
+# Every server, and the pins that choose which ones Today draws.
+app.include_router(servers_router.router, dependencies=[Depends(signed_in)])
 app.include_router(trends_router.router, dependencies=[Depends(signed_in)])
 app.include_router(breakdowns_router.router, dependencies=[Depends(signed_in)])
 app.include_router(insights_router.router, dependencies=[Depends(signed_in)])

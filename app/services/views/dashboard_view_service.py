@@ -50,6 +50,7 @@ from app.schemas.usage_schema import (
     UsageSnapshot,
 )
 from app.services.core import thresholds_core_service as thresholds
+from app.services.core.host_pins_core_service import HostPinsCoreService
 from app.services.core.insights_core_service import (
     GAP_WINDOWS,
     LIVE_EVERY,
@@ -105,6 +106,8 @@ DETAIL_LABELS = {
     DetailView.TOOLS: "tools",
     DetailView.CODE: "code",
 }
+# From this many servers up, Today draws two to a row, each chart with its percentage alone.
+TWO_ACROSS_FROM = 5
 SORT_LABELS = {HostSort.NAME: "name", HostSort.CPU: "processor", HostSort.MEM: "memory"}
 
 
@@ -309,7 +312,7 @@ def _xy(at: datetime, value: float, end: datetime, reach: HostSpan) -> str:
     return f"{min(max(x, 0.0), HOST_WIDTH):.1f},{y:.1f}"
 
 
-def _runs(times: list[datetime], reach: HostSpan) -> list[list[datetime]]:
+def unbroken_runs(times: list[datetime], reach: HostSpan) -> list[list[datetime]]:
     """The times (in order) cut where a bucket or more had no point, so a chart is blank over
     the time a host was off. The last bucket ends early, at the read, never late."""
     runs: list[list[datetime]] = []
@@ -329,7 +332,7 @@ def _percent_lines(
     value = {p.at: p.value for p in points}
     return [
         " ".join(_xy(t, value[t], end, reach) for t in run)
-        for run in _runs(sorted(value), reach)
+        for run in unbroken_runs(sorted(value), reach)
     ]
 
 
@@ -343,7 +346,7 @@ def _stack(bands: list[BandSeries], end: datetime, reach: HostSpan) -> list[Band
     for b in bands:
         value = {p.at: max(p.value, 0.0) for p in b.points}
         top = {t: below[t] + value.get(t, 0.0) for t in times}
-        for run in _runs(times, reach):
+        for run in unbroken_runs(times, reach):
             edge = [_xy(t, top[t], end, reach) for t in run]
             edge += [_xy(t, below[t], end, reach) for t in reversed(run)]
             shapes.append(BandShape(band=b.band, points=" ".join(edge)))
@@ -596,9 +599,11 @@ def _view(
     asked: PanelChoice,
     live: Kept[list[AgentSeries]] | None = None,
     checks: TodayChecks | None = None,
+    *,
+    pinned: frozenset[str],
 ) -> DashboardView:
     """The panel; `live` is the active agents' context over the last hour, `checks` today's
-    figures the thresholds judge (None: unread). Each may be an earlier read's, and then the
+    figures the thresholds judge (None: unread), `pinned` the servers Today draws. Each may be an earlier read's, and then the
     panel says of when."""
     shown = snap.requests[:TICKER_ROWS]
     # One name per host all over the panel.
@@ -609,6 +614,7 @@ def _view(
             *(r.host for r in shown),
         ]
     )
+    hosts = [h for h in snap.hosts if h.host in pinned]
     share_pct = _shares([s.usd for s in snap.share])
     breakdown_pct = _shares([b.usd for b in snap.breakdown])
     # The snapshot's own breakdown and span: a stale fallback is the view it stands in for.
@@ -685,9 +691,13 @@ def _view(
         hosts=[
             host_panel(h, snap.read_at, snap.host_span, names[h.host])
             for h in sorted_hosts(
-                snap.hosts, choice.sort, fresh_since(snap.read_at, snap.host_span)
+                hosts, choice.sort, fresh_since(snap.read_at, snap.host_span)
             )
         ],
+        hosts_read=bool(snap.hosts),
+        hosts_more=len(snap.hosts) - len(hosts),
+        hosts_two_across=len(hosts) >= TWO_ACROSS_FROM,
+        servers_url=request.url_for("web.servers").path,
         host_span=snap.host_span,
         span_options=[
             ToggleOption(
@@ -706,7 +716,6 @@ def _view(
             )
             for s in HostSort
         ],
-        host_names=[names[h.host] for h in sorted_hosts(snap.hosts, HostSort.NAME)],
         cache=None if snap.cache is None else cache_panel(snap.cache),
         latency=None if snap.latency is None else latency_lines(snap.latency),
         tools=None if snap.tools is None else tool_lines(snap.tools, checks),
@@ -740,10 +749,11 @@ class DashboardViewService:
                 refresh_url=_panel_url(request, choice),
                 page_url=request.url_for("web.dashboard").path,
             )
+        pinned = await HostPinsCoreService.pinned()
         live, checks = await asyncio.gather(
             InsightsCoreService.live_context(
                 {s.session_id for s in snap.active}, snap.read_at
             ),
             InsightsCoreService.today(snap.read_at),
         )
-        return _view(request, snap, stale, choice, live, checks)
+        return _view(request, snap, stale, choice, live, checks, pinned=pinned)

@@ -48,6 +48,7 @@ Fifteen themes, each dark and light: [Appearance](user-guide/appearance.md). And
 ## I use it day to day
 
 - [Today](user-guide/today.md): live spend, active sessions and what needs a look.
+- [Servers](user-guide/servers.md): every server's load and spend, and which ones Today shows.
 - [Trends](user-guide/trends.md): spend, tokens and sessions over any range.
 - [Breakdowns](user-guide/breakdowns.md): who and what the spend went to.
 - [Report](user-guide/report.md): one month against the one before.

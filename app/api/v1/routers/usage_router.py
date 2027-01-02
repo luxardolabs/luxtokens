@@ -143,7 +143,7 @@ async def breakdown(
 async def hosts(
     device: ClaimedDevice, span: HostSpan = HostSpan.H6, sort: HostSort = HostSort.NAME
 ) -> DataResponse[UsageHosts]:
-    """Each host's CPU and memory over the span, in equal buckets."""
+    """Each pinned host's CPU and memory over the span, in equal buckets."""
     return await _served(UsageApiCoreService.hosts(span, sort), device)
 
 

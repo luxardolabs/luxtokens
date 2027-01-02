@@ -62,6 +62,7 @@ from app.schemas.usage_schema import (
     UsageSnapshot,
 )
 from app.services.core import thresholds_core_service as thresholds
+from app.services.core.host_pins_core_service import HostPinsCoreService
 from app.services.core.insights_core_service import (
     LIVE_EVERY,
     InsightsCoreService,
@@ -436,7 +437,9 @@ class UsageApiCoreService:
 
     @staticmethod
     async def hosts(span: HostSpan, sort: HostSort) -> UsageHosts:
+        """The pinned servers, as web Today draws them."""
         snap, stale = await _snapshot(span=span)
+        pinned = await HostPinsCoreService.pinned()
         return UsageHosts(
             read_at=snap.read_at,
             stale=stale,
@@ -445,7 +448,9 @@ class UsageApiCoreService:
             hosts=[
                 _host(h, snap.read_at, snap.host_span)
                 for h in sorted_hosts(
-                    snap.hosts, sort, fresh_since(snap.read_at, snap.host_span)
+                    [h for h in snap.hosts if h.host in pinned],
+                    sort,
+                    fresh_since(snap.read_at, snap.host_span),
                 )
             ],
         )

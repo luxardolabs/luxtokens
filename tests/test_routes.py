@@ -11,7 +11,6 @@ from app.models.enum_model import BreakdownDimension
 from app.services.core import usage_core_service as core
 from tests.canned_rows import req, seed
 from tests.conftest import FakeReader, answer_once, signed_in_client
-from tests.markup import element
 
 
 @pytest.fixture
@@ -30,13 +29,8 @@ async def test_the_page_renders_the_panel(
     assert 'id="panel"' in r.text and 'hx-trigger="every 30s"' in r.text
     assert "Spend at API prices" in r.text and "$12.50" in r.text and "(none)" in r.text
     for name in ("host10", "host11", "host30", "host20", "host21", "host22"):
-        # Each host's charts, and its show/hide button at the top of the section (on by default).
         assert f'<div class="host" data-host="{name}">' in r.text
         assert f'class="host-name">{name}<' in r.text
-        shown = element(r.text, "button", data_host_toggle=name)
-        assert "on" in shown.classes and shown.attrs["aria-pressed"] == "true"
-    assert r.text.index("data-host-toggle=") < r.text.index('class="host"')
-    assert "/static/js/host-toggles.js" in r.text
     assert 'data-popout="/"' in r.text
     assert 'rel="manifest"' in r.text and "/static/js/popout.js" in r.text
     assert "$0.060" in r.text  # the ticker's request, three places
@@ -120,7 +114,7 @@ async def test_the_cache_section_and_a_hot_context_render(
         ("/static/manifest.webmanifest", "application/manifest+json"),
         ("/static/icons/icon-192.png", "image/png"),
         ("/static/js/popout.js", "javascript"),
-        ("/static/js/host-toggles.js", "javascript"),
+        ("/static/js/whole-rows.js", "javascript"),
     ],
 )
 async def test_the_app_window_assets_are_served(

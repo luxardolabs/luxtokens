@@ -19,7 +19,7 @@ Neither publishes a port on the host. Your reverse proxy reaches the app over a 
 - An HTTPS reverse proxy ([examples](reverse-proxy.md)).
 - A private network. luxtokens is meant for a LAN or a VPN, not the open internet.
 
-InfluxDB is optional, and only adds the hosts' CPU and memory to Today ([below](#host-cpu-and-memory-optional)).
+InfluxDB is optional, and only adds the hosts' CPU and memory: the Servers page, and a section on Today ([below](#host-cpu-and-memory-optional)).
 
 ## 1. Get the compose file
 
@@ -129,7 +129,7 @@ Today can show each machine's processor and memory beside its Claude Code usage.
    METRIC_HOSTS=host-a.example.net,host-b.example.net
    ```
 
-   `METRIC_HOSTS` lists Telegraf's `host` tags, in the order you want them shown.
+   `METRIC_HOSTS` lists Telegraf's `host` tags. The ones named at the first start with them are pinned to Today; one you add later starts unpinned ([Servers](../user-guide/servers.md#pin-a-server)).
 
 1. `docker compose --profile prod up -d`
 

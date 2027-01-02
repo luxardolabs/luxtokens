@@ -96,6 +96,22 @@ def test_the_report_opens_on_this_month(user_page: Page) -> None:
     expect(user_page.get_by_role("heading", level=1)).to_be_visible()
 
 
+def test_a_servers_pin_and_its_charts_swap_in_place(user_page: Page) -> None:
+    """The first server's pin is turned and turned back, so the run leaves the pins as they were."""
+    user_page.goto("/servers")
+    pin = user_page.get_by_role("button", name=re.compile(r"^pin(ned)?$")).first
+    was = pin.get_attribute("aria-pressed")
+    other = "false" if was == "true" else "true"
+    pin.click()
+    expect(pin).to_have_attribute("aria-pressed", other)
+    pin.click()
+    expect(pin).to_have_attribute("aria-pressed", was or "false")
+    expect(user_page).to_have_url(re.compile(r"/servers$"))
+    user_page.locator("#server-0").click()
+    expect(user_page.locator(".server-detail .host-chart")).to_have_count(2)
+    expect(user_page).to_have_url(re.compile(r"/servers\?open="))
+
+
 def test_a_toggle_swaps_the_panel_in_place(user_page: Page) -> None:
     user_page.goto("/")
     toggle = user_page.locator("#by-host")

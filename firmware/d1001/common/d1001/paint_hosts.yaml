@@ -135,7 +135,7 @@ then:
       }
       sort_hosts(hosts, host_sort(read.sort));
       if (hosts.empty()) {
-        lv_label_set_text(id(hs_empty), read.hosts.empty() ? "no host has sent figures yet" : "every host is hidden");
+        lv_label_set_text(id(hs_empty), read.hosts.empty() ? "no server is pinned, or none has sent figures yet" : "every host is hidden");
         lv_obj_set_hidden(id(hs_empty), false);
       } else {
         lv_obj_set_hidden(id(hs_empty), true);

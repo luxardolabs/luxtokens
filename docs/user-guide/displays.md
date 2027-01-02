@@ -34,7 +34,7 @@ A display turns through a **playlist** of screens. The standard ones:
 | Sessions  | what is active now, with each agent's context          |
 | Requests  | the latest requests                                    |
 | Breakdown | today's spend by repo, host, model and more            |
-| Hosts     | processor and memory, when an InfluxDB is set up       |
+| Hosts     | processor and memory of the pinned servers             |
 | Today     | cache, speed, tools and code                           |
 | Trends    | spend over a range, by hour of the week and by day     |
 
@@ -68,7 +68,7 @@ The last 30 days, then the hours of the week you work in.
 
 ### Hosts
 
-A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off.
+The servers you [pinned](servers.md#pin-a-server), nine at most. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off.
 
 ![Hosts, processor and memory of each machine](../images/display/hosts.webp)
 

@@ -215,9 +215,8 @@ async def test_two_machines_are_told_apart(
 ) -> None:
     monkeypatch.setattr(settings, "metric_hosts", names)
     page = (await client.get("/")).text
-    shown = re.findall(r'data-host-toggle="([^"]*)"', page)
+    shown = re.findall(r'data-host="([^"]*)"', page)
     assert sorted(shown) == (names if "pi.office" in names else ["nas", "pi"])
-    assert sorted(re.findall(r'data-host="([^"]*)"', page)) == sorted(shown)
 
 
 @pytest.mark.parametrize(

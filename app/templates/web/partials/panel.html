@@ -1,4 +1,4 @@
-{% from "macros/ui.html" import section, stat, bar_row, slice_row, donut_chart, toggle, host_toggle, empty, clock_time, context_chart, alert_list %}
+{% from "macros/ui.html" import section, stat, bar_row, slice_row, donut_chart, toggle, server_legend, server_charts, empty, clock_time, context_chart, alert_list %}
 <div id="panel" data-section-order="today" hx-get="{{ panel.refresh_url }}" hx-trigger="every 30s" hx-swap="outerHTML" hx-request='{"timeout":20000}'>
 {% if not panel.available %}
   <p class="down">The usage database is not answering yet. Retrying every 30 s.</p>
@@ -40,34 +40,19 @@
   {% endcall %}
   {% endif %}
 
-  {% if panel.hosts %}
-  {% call section("hosts", "processor · memory, last " ~ panel.host_span.value, move="hosts") %}
+  {% if panel.hosts_read %}
+  {% call section("servers", "processor · memory, last " ~ panel.host_span.value, move="hosts") %}
     <div class="host-controls">
       <div class="host-controls-start">
-        <div class="toggle" role="group" aria-label="Host chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected, "span") }}{% endfor %}</div>
-        <div class="toggle" role="group" aria-label="Sort hosts">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected, "sort") }}{% endfor %}</div>
+        <div class="toggle" role="group" aria-label="Server chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected, "span") }}{% endfor %}</div>
+        <div class="toggle" role="group" aria-label="Sort servers">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected, "sort") }}{% endfor %}</div>
       </div>
-      <div class="toggle host-toggles" role="group" aria-label="Show or hide hosts">{% for name in panel.host_names %}{{ host_toggle(name) }}{% endfor %}</div>
+      {% if panel.hosts %}<a class="text-button" href="{{ panel.servers_url }}">{% if panel.hosts_more %}{{ panel.hosts_more }} more server{{ "" if panel.hosts_more == 1 else "s" }}{% else %}every server{% endif %}</a>{% endif %}
     </div>
-    <p class="legend host-legend"><span class="legend-group"><span>processor</span><span class="key b-user">apps</span><span class="key b-system">system</span><span class="key b-iowait">waiting on disk</span></span><span class="legend-group"><span>memory</span><span class="key b-used">in use</span><span class="key b-cache">cache</span><span class="key b-swap">on disk</span></span></p>
-    {% for h in panel.hosts %}
-    <div class="host" data-host="{{ h.host_short }}">
-      <span class="host-name">{{ h.host_short }}</span>
-      <div class="host-chart">
-        <span class="num">processor {{ h.cpu_label }} <span class="size">{{ h.cpu_size }}</span></span>
-        <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} processor, last {{ panel.host_span.value }}">
-          {% for b in h.cpu_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
-        </svg>
-      </div>
-      <div class="host-chart">
-        <span class="num">memory {{ h.mem_label }} <span class="size">{{ h.mem_size }}{% if h.swap_label %} · on disk {{ h.swap_label }}{% endif %}</span></span>
-        <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} memory, last {{ panel.host_span.value }}">
-          {% for b in h.mem_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
-          {% for line in h.swap_lines %}<polyline class="b-swap" points="{{ line }}" />{% endfor %}
-        </svg>
-      </div>
-    </div>
-    {% endfor %}
+    {% if panel.hosts %}
+    {{ server_legend() }}
+    <div class="hosts{{ ' two-across' if panel.hosts_two_across else '' }}">{% for h in panel.hosts %}{{ server_charts(h, panel.host_span.value, panel.hosts_two_across) }}{% endfor %}</div>
+    {% else %}<p class="empty">No server is pinned to Today. <a href="{{ panel.servers_url }}">Pin one on Servers</a>.</p>{% endif %}
   {% endcall %}
   {% endif %}
 

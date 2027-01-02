@@ -221,8 +221,7 @@ class Settings(BaseSettings):
     # Hosts the app answers for (ALLOWED_HOSTS, comma-separated, per environment). Required.
     allowed_hosts: AllowedHosts
     # Hosts whose CPU and memory the page graphs (METRIC_HOSTS, comma-separated Telegraf `host`s),
-    # in this order; none by default. Each one gets a show/hide button at the top of the hosts
-    # section.
+    # in this order; none by default. Today draws the pinned ones, the Servers page every one.
     metric_hosts: CommaList = Field(default_factory=list)
     # The firmware the server offers its displays: <FIRMWARE_DIR>/<model>/<version>/
     # firmware.ota.bin, firmware.factory.bin and version.txt. The image ships the release's
@@ -237,6 +236,11 @@ class Settings(BaseSettings):
     APP_NAME: str = Field(min_length=1)
     # The session layer's signing key (app/core/session_secret.py): required, from the environment.
     SECRET_KEY: SecretKey
+
+    @property
+    def servers_shown(self) -> bool:
+        """There are servers to show: an InfluxDB to read them from, and at least one named."""
+        return self.influx is not None and bool(self.metric_hosts)
 
     @property
     def dev_pages_shown(self) -> bool:

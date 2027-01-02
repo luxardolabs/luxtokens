@@ -34,7 +34,7 @@ Several people's Claude Code can send to it, and **user** is a filter everywhere
 
 ## Do I need InfluxDB?
 
-No. It only adds your hosts' processor and memory to Today.
+No. It only adds your servers' processor and memory: the Servers page, and a section on Today.
 
 ## Do I need the desk display?
 

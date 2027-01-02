@@ -85,10 +85,31 @@
 {{ button(label, variant="ghost", size="xs", class="on" if selected else "", id=(group ~ "-" ~ label | urlencode) if group else none, hx_get=url, hx_target="#panel", hx_swap="outerHTML", attrs={"hx-sync": "#panel:replace"}) }}
 {% endmacro %}
 
-{# Shows or hides the charts of the host named `name` (each `.host` carries `data-host`);
-   app/static/js/host-toggles.js handles the click and remembers the choice in this browser. #}
-{% macro host_toggle(name) %}
-{{ button(name, variant="ghost", size="xs", class="on", title="Show or hide " ~ name, id="host-" ~ name | urlencode, attrs={"data-host-toggle": name, "aria-pressed": "true"}) }}
+{# What the bands of the servers' charts are: processor on the left, memory on the right. #}
+{% macro server_legend() %}
+<p class="legend host-legend"><span class="legend-group"><span>processor</span><span class="key b-user">apps</span><span class="key b-system">system</span><span class="key b-iowait">waiting on disk</span></span><span class="legend-group"><span>memory</span><span class="key b-used">in use</span><span class="key b-cache">cache</span><span class="key b-swap">on disk</span></span></p>
+{% endmacro %}
+
+{# One server's processor and memory (a HostPanel) over `span`. `compact`: each chart is labelled by
+   its percentage alone, and the sizes it is of are in its tooltip. #}
+{% macro server_charts(h, span, compact=false) %}
+{% set mem_size = h.mem_size ~ ((" · on disk " ~ h.swap_label) if h.swap_label else "") %}
+<div class="host" data-host="{{ h.host_short }}">
+  <span class="host-name">{{ h.host_short }}</span>
+  <div class="host-chart"{% if compact %} title="{{ h.host_short }} processor {{ h.cpu_label }} {{ h.cpu_size }}"{% endif %}>
+    <span class="num">{% if compact %}{{ h.cpu_label }}{% else %}processor {{ h.cpu_label }} <span class="size">{{ h.cpu_size }}</span>{% endif %}</span>
+    <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} processor, last {{ span }}">
+      {% for b in h.cpu_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
+    </svg>
+  </div>
+  <div class="host-chart"{% if compact %} title="{{ h.host_short }} memory {{ h.mem_label }} {{ mem_size }}"{% endif %}>
+    <span class="num">{% if compact %}{{ h.mem_label }}{% else %}memory {{ h.mem_label }} <span class="size">{{ mem_size }}</span>{% endif %}</span>
+    <svg viewBox="0 0 {{ h.width }} {{ h.height }}" preserveAspectRatio="none" role="img" aria-label="{{ h.host_short }} memory, last {{ span }}">
+      {% for b in h.mem_bands %}<polygon class="b-{{ b.band.value }}" points="{{ b.points }}" />{% endfor %}
+      {% for line in h.swap_lines %}<polyline class="b-swap" points="{{ line }}" />{% endfor %}
+    </svg>
+  </div>
+</div>
 {% endmacro %}
 
 {# Opens `url` in a window of its own (no tabs or toolbar); app/static/js/popout.js handles the click. #}

@@ -16,7 +16,7 @@ const { BASE, answerFromApp, shown, signInOrChange } = require("./app.js");
 
 const OUT = process.argv[2];
 const PAGES = [
-  "/", "/trends", "/trends?measure=tokens", "/breakdowns", "/breakdowns?by=repo&then=model",
+  "/", "/trends", "/trends?measure=tokens", "/servers", "/servers?open=build-01.example&sort=cpu", "/breakdowns", "/breakdowns?by=repo&then=model",
   "/report", "/insights", "/insights?range=30d", "/admin/", "/admin/playlists", "/admin/playlists/new", "/admin/install",
   "/admin/devices/claim", "/admin/firmware", "/admin/database", "/admin/components",
   "/account/password", "/releases", "/docs", "/docs/today", "/docs/claude-code", "/docs/settings",
@@ -216,6 +216,37 @@ async function movesItsSections(page) {
   return wrong;
 }
 
+// On the Servers page: a pin turns in place, one press each way, and the count beside the title
+// follows; a name opens its charts in place. Answers what went wrong, or null.
+async function pinsAServer(page) {
+  const pin = page.locator("#pin-button-0");
+  if (!(await pin.count())) return null;
+  const state = async () => ({
+    pressed: await pin.getAttribute("aria-pressed"), told: await page.locator("#servers-pinned").innerText(),
+  });
+  // Waited for by selector: the page's Content-Security-Policy refuses a script given as text.
+  const turned = (to) => page.locator(`#pin-button-0[aria-pressed="${to}"]`).waitFor({ timeout: 5000 });
+  const address = page.url();
+  const before = await state();
+  try {
+    await pin.click();
+    await turned(before.pressed === "true" ? "false" : "true");
+    if ((await state()).told === before.told) return "a pin left the count beside the title as it was";
+    await pin.click();
+    await turned(before.pressed);
+    if ((await state()).told !== before.told) return "unpinning again gave another count";
+    if (page.url() !== address) return `a pin went to ${page.url()}`;
+    const open = await page.locator("#server-0").getAttribute("aria-expanded");
+    await page.locator("#server-0").click();
+    await page.locator(`#server-0[aria-expanded="${open === "true" ? "false" : "true"}"]`).waitFor({ timeout: 5000 });
+    if (page.url() === address) return "opening a server left the address as it was";
+  } catch (e) {
+    return `a pin or a name did not act in place: ${e.message.split("\n")[0]}`;
+  }
+  await page.goto(address, { waitUntil: "networkidle" });
+  return null;
+}
+
 (async () => {
   const browsers = new Map();
   const report = {};
@@ -256,6 +287,8 @@ async function movesItsSections(page) {
       }
       const moved = await movesItsSections(page);
       if (moved) found.crowded.push(moved);
+      const pinned = await pinsAServer(page);
+      if (pinned) found.crowded.push(pinned);
       // The whole page: the window made as tall as the page's scrolling column needs.
       const tall = await page.evaluate(() => {
         const column = document.querySelector(".page");

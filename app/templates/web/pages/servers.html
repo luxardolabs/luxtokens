@@ -1,0 +1,53 @@
+{% extends "layouts/base.html" %}
+{% from "macros/ui.html" import popout, section, sort_link, empty, clock_time, server_legend, server_charts %}
+{% from "macros/library/navigation.html" import tabs %}
+{% from "macros/library/forms.html" import input %}
+{% from "macros/library/buttons.html" import button %}
+{% block title %}Servers{% endblock %}
+{% block appbar_actions %}{{ popout(view.page_url) }}{% endblock %}
+{% block content %}
+{# Every link and form of the page swaps #panel in place (hx-boost) and is a plain page without
+   JavaScript. The page is never kept in the browser's storage for its back button (hx-history). #}
+<div class="page" hx-history="false">
+<div id="panel" hx-get="{{ view.refresh_url }}" hx-trigger="every 30s" hx-select="#panel" hx-swap="outerHTML" hx-sync="this:drop" hx-request='{"timeout":20000}'>
+{% if not view.available %}
+  <p class="down">The usage database is not answering yet. Retrying every 30 s.</p>
+{% else %}
+<div hx-boost="true" hx-target="#panel" hx-select="#panel" hx-swap="outerHTML show:none" hx-sync="#panel:replace">
+  <header class="top page-top">
+    <div class="page-top-text">
+      <h1>servers</h1>
+      <p class="page-subtitle" id="servers-pinned">{{ view.pinned }} of {{ view.total }} pinned to Today</p>
+    </div>
+    <div class="page-top-actions">
+      <span class="live {{ 'stale' if view.stale else 'ok' }}"><span class="live-dot" aria-hidden="true">●</span> <span class="live-word">{{ 'stale' if view.stale else 'live' }}</span> {{ clock_time(view.read_at, display_tz) }}</span>
+    </div>
+  </header>
+
+  <div class="server-controls">
+    {{ tabs(view.span_options, label="Chart time frame", class="toggle") }}
+    <form class="server-search" method="get" action="{{ view.page_url }}" role="search">
+      {% for f in view.kept %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}">{% endfor %}
+      {{ input("q", type="search", id="server-q", value=view.query, label="Find a server", hide_label=true, placeholder="find a server", attrs={"maxlength": "255", "hx-preserve": "true"}) }}
+      {{ button("find", variant="secondary", type="submit", size="xs", id="server-find") }}
+    </form>
+  </div>
+
+  {% call section("every server", "a name opens its charts") %}
+    {% if view.rows %}
+    <div class="token-table server-table">
+      <ul class="rows server-rows">
+        <li class="row head">{% for h in view.heads %}<span{% if h.num %} class="num"{% endif %}>{{ sort_link(h) }}</span>{% endfor %}<span class="server-trend">last {{ view.span }}</span><span class="num">on Today</span></li>
+        {% for r in view.rows %}
+        <li class="row"><a id="server-{{ r.place }}" href="{{ r.open_url }}" title="{{ r.host }}" aria-expanded="{{ 'true' if r.charts else 'false' }}">{{ r.name }}</a><span class="num">{{ r.cpu }}</span><span class="num">{{ r.mem }}</span><span class="num">{{ r.spend_today | usd }}</span><span class="num dim">{% if r.seen %}{{ r.seen }}{% else %}{{ r.last_at | age }} ago{% endif %}</span><span class="row-spark server-trend"><svg viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="{{ r.name }} processor, last {{ view.span }}">{% for line in r.trend %}<polyline points="{{ line }}"/>{% endfor %}</svg></span><form id="pin-{{ r.place }}" class="server-pin toggle" method="post" action="{{ view.pin_url }}" hx-target="this" hx-select="#pin-{{ r.place }}" hx-select-oob="#servers-pinned" hx-swap="outerHTML" hx-sync="this:queue last" hx-push-url="false"><input type="hidden" name="host" value="{{ r.host }}"><input type="hidden" name="pinned" value="{{ 'false' if r.pinned else 'true' }}">{{ button("pinned" if r.pinned else "pin", variant="ghost", size="xs", type="submit", class="on" if r.pinned else "", id="pin-button-" ~ r.place, title=("Take " if r.pinned else "Show ") ~ r.name ~ (" off Today" if r.pinned else " on Today"), attrs={"aria-pressed": "true" if r.pinned else "false"}) }}</form></li>
+        {% if r.charts %}<li class="server-detail">{{ server_legend() }}{{ server_charts(r.charts, view.span) }}</li>{% endif %}
+        {% endfor %}
+      </ul>
+    </div>
+    {% else %}{{ empty("no server's name holds that") }}{% endif %}
+  {% endcall %}
+</div>
+{% endif %}
+</div>
+</div>
+{% endblock %}

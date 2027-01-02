@@ -79,7 +79,7 @@ Where [Today](../user-guide/today.md#needs-a-look) and [Insights](../user-guide/
 
 ## Host CPU and memory
 
-All optional together: leave every one out and Today has no hosts section.
+All optional together: leave every one out and there is no Servers page, and no servers on Today.
 
 | Setting                 | Default               | Is                                                       |
 | ----------------------- | --------------------- | -------------------------------------------------------- |

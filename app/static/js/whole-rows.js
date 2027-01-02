@@ -1,8 +1,8 @@
 // Every height-limited list (the rows of a `fit` or `fill` section) ends on a whole row: a row the
 // section cannot show in full is blanked (class `cut`), never drawn cut through. Blanking keeps
 // the row's space, so no section changes size and one pass is exact. Runs on load, after each
-// htmx swap (the panel is replaced every 30 s), when the window is resized and when a host is
-// shown or hidden.
+// htmx swap (the panel is replaced every 30 s), when the window is resized and when a section
+// moves or the display settings change.
 const LISTS =
   ".section.fit > .rows, .section.fill > .rows, .section.fit > .bars, .section.fill > .bars, " +
   ".section.fit > .donut-by > .slices";
@@ -57,5 +57,5 @@ function scheduleWholeRows() {
 document.addEventListener("DOMContentLoaded", scheduleWholeRows);
 document.addEventListener("htmx:afterSettle", scheduleWholeRows);
 window.addEventListener("resize", scheduleWholeRows);
-// Showing or hiding a host's charts moves every section below it (app/static/js/host-toggles.js).
+// A moved section (section-order.js) or a new text size (display.js) moves every row below it.
 document.addEventListener("luxtokens:layout", scheduleWholeRows);

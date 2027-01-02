@@ -31,9 +31,13 @@ Each says what happened, when last, and what to do, and links to its section in 
 
 **Snooze** hides an alert in this browser until its problem happens again, such as one more failure, a slow hook getting slower, or a hook that is slow again on a later day. A line under the list brings snoozed alerts back.
 
-## Hosts
+## Servers
 
-Processor and memory of each machine, over 1 to 24 hours, sorted by name or by load. A machine goes by the first part of its name (`pi` for `pi.lan`), or by all of it when two machines share that part. Click a host's name to hide or show it. A machine that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. A figure that stopped arriving while the rest go on shows as –. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
+Processor and memory of the servers you [pinned](servers.md#pin-a-server), over 1 to 24 hours, sorted by name or by load. The link at the top right opens [Servers](servers.md), which lists every one.
+
+With five or more pinned they stand two to a row, each chart with its percentage alone. Point at a chart for the sizes behind it. A phone keeps one to a row.
+
+A server goes by the first part of its name (`pi` for `pi.lan`), or by all of it when two share that part. One that has sent nothing for 15 minutes says **off**, and its chart is blank for the time it was off. A figure that stopped arriving while the rest go on shows as –. This section needs an InfluxDB ([setup](../deployment/installation.md#host-cpu-and-memory-optional)) and is left out without one.
 
 ## Main vs subagent
 

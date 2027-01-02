@@ -95,7 +95,6 @@ def test_a_machine_that_still_sets_prod_url_is_told_what_to_set() -> None:
 @pytest.mark.parametrize(
     "call",
     [
-        "host_toggle(evil)",
         'toggle(evil, "/panel?x=" ~ evil, true, "by")',
         "popout(evil)",
         "display_option(evil, evil, evil)",
@@ -104,7 +103,7 @@ def test_a_machine_that_still_sets_prod_url_is_told_what_to_set() -> None:
 )
 def test_a_hostile_name_stays_text_in_every_button(call: str) -> None:
     html = templates.env.from_string(
-        '{% from "macros/ui.html" import host_toggle, toggle, popout, display_option,'
+        '{% from "macros/ui.html" import toggle, popout, display_option,'
         " theme_swatch %}{{ " + call + " }}"
     ).render(evil=EVIL)
     assert not elements(html, "img")

@@ -149,10 +149,6 @@ def _chart_order(text: str) -> list[str]:
     return re.findall(r'<div class="host" data-host="([^"]+)">', text)
 
 
-def _button_order(text: str) -> list[str]:
-    return re.findall(r'data-host-toggle="([^"]+)"', text)
-
-
 NAME_ORDER = ["host10", "host11", "host20", "host21", "host22", "host30"]
 
 
@@ -162,14 +158,13 @@ async def test_the_page_sorts_by_name_by_default(
     _seed_hosts(reader)
     r = await client.get("/")
     assert _chart_order(r.text) == NAME_ORDER
-    assert _button_order(r.text) == NAME_ORDER
 
 
 @pytest.mark.parametrize(
     ("sort", "first"),
     [("cpu", ["host30", "host21", "host10"]), ("mem", ["host10", "host30"])],
 )
-async def test_sorting_by_use_reorders_the_charts_but_never_the_buttons(
+async def test_sorting_by_use_reorders_the_charts(
     client: httpx.AsyncClient, reader: FakeReader, sort: str, first: list[str]
 ) -> None:
     _seed_hosts(reader)
@@ -179,7 +174,6 @@ async def test_sorting_by_use_reorders_the_charts_but_never_the_buttons(
     assert charts[: len(first)] == first
     assert sorted(charts) == NAME_ORDER  # every host, the silent ones after, by name
     assert charts[len(first) :] == [n for n in NAME_ORDER if n not in first]
-    assert _button_order(r.text) == NAME_ORDER
     # The refresh and every other button keep the sort.
     assert (
         f'hx-get="/panel?by=repo&amp;detail=cache&amp;span=3h&amp;sort={sort}" hx-trigger'
@@ -219,14 +213,13 @@ async def test_controls_and_legend_split_left_and_right(
         )
     ]
     start = controls[
-        controls.index('class="host-controls-start"') : controls.index("host-toggles")
+        controls.index('class="host-controls-start"') : controls.index(
+            'href="/servers"'
+        )
     ]
-    # Left: the time frame, then the sort. Right: the host buttons.
-    assert (
-        "span=24h" in start and "sort=mem" in start and "data-host-toggle" not in start
-    )
+    # Left: the time frame, then the sort. Right: the link to every server.
+    assert "span=24h" in start and "sort=mem" in start
     assert start.index("span=24h") < start.index("sort=mem")
-    assert "data-host-toggle" in controls[controls.index("host-toggles") :]
     legend = text[text.index('class="legend host-legend"') :].split("</p>", 1)[0]
     cpu_group, mem_group = re.findall(
         r'<span class="legend-group">(.*?</span>)</span>', legend

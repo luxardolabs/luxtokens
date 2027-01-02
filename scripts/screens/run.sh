@@ -24,6 +24,8 @@ case "$days" in ''|*[!0-9]*) echo "REFUSING: DAYS must be a whole number of days
 [ "$days" -le 29 ] || { echo "REFUSING: DAYS must be 0 to 29 (raw events are kept 30 days)"; exit 2; }
 
 run="luxtokens-screens-$$"
+# The made-up servers influx.py answers for; one shares its first label with no other, one is long.
+export SERVERS="build-01.example build-02.example db-primary.example gpu-east.example homelab.example laptop.example media.example nas.example storage-archive-west.example"
 secrets=$(mktemp -d)
 here=$(cd "$(dirname "$0")" && pwd)
 
@@ -51,11 +53,11 @@ with open(f"{d}/env", "w") as f:
         f"DATABASE__URL=postgresql+asyncpg://luxtokens:{db}@db:5432/luxtokens\n"
         f"SECRET_KEY={secrets.token_urlsafe(32)}\n"
         f"OTLP__TOKEN={secrets.token_urlsafe(32)}\n"
-        "INFLUX__URL=http://influx.invalid:8086\n"
+        "INFLUX__URL=http://influx:8086\n"
         f"INFLUX__TOKEN={secrets.token_urlsafe(24)}\n"
-        "INFLUX__TIMEOUT_MS=1000\n"
+        "INFLUX__TIMEOUT_MS=10000\n"
         "INFLUX__ORG=screens\n"
-        "METRIC_HOSTS=host-a.example,host-b.example,host-c.example\n"
+        f"METRIC_HOSTS={os.environ['SERVERS'].replace(' ', ',')}\n"
         "ALLOWED_HOSTS=localhost\n"
         "INITIAL_ADMIN_USERNAME=owner\n"
         f"INITIAL_ADMIN_PASSWORD={admin}\n"
@@ -93,7 +95,8 @@ if [ -n "$pictures" ]; then
   chmod 644 "$secrets/module.py"
   floor=(-v "$secrets/module.py:/app/$module:ro")
 fi
-docker run --label "$run" -d --name "$run-db" --network "$run" --network-alias db --memory 4g --cpus 2 \
+# Its memory holds its data too: the tmpfs counts against the cap.
+docker run --label "$run" -d --name "$run-db" --network "$run" --network-alias db --memory 6g --cpus 2 \
   --env-file "$secrets/db" --tmpfs /var/lib/postgresql:size=8g "$db_image" >/dev/null
 for _ in $(seq 60); do
   docker exec "$run-db" pg_isready -q -h 127.0.0.1 -U luxtokens -d luxtokens && break
@@ -132,6 +135,12 @@ elif [ "$days" -gt 0 ]; then
   docker exec -i "$run-db" psql -X -q -v ON_ERROR_STOP=1 -v days="$days" -U luxtokens -d luxtokens < "$here/shift.sql"
 fi
 
+# The servers' processor and memory: a stand-in InfluxDB (the pictures' stack has none).
+if [ -z "$pictures" ]; then
+  # shellcheck disable=SC2086 # one argument per server
+  docker run --label "$run" -d --name "$run-influx" --network "$run" --network-alias influx --memory 256m --cpus 1 \
+    -v "$here/influx.py:/influx.py:ro" --entrypoint python "luxtokens:$run" -I -u /influx.py $SERVERS >/dev/null
+fi
 docker run --label "$run" -d --name "$run-app" --network "$run" --memory 2g --cpus 2 --env-file "$secrets/env" "${floor[@]}" "luxtokens:$run" >/dev/null
 for _ in $(seq 60); do
   docker exec "$run-app" python -I -S /app/scripts/healthcheck.py http /health/live >/dev/null 2>&1 && break

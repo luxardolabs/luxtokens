@@ -102,6 +102,7 @@ Read as much as you like. Do not write to these tables: the pages trust them.
 | `device_waiting_key` | a display that registered again and waits to be claimed    |
 | `device_telemetry`   | the reports displays send                                  |
 | `device_playlist`    | the screens a display turns through                        |
+| `metric_host`        | which servers are pinned to Today                          |
 | `alembic_version`    | the schema's revision                                      |
 
 ## Changing the schema
