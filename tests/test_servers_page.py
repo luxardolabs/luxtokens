@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.crud import host_crud
+from app.models.enum_model import ServerSort
 from app.services.core import usage_core_service as core
 from app.services.core.host_pins_core_service import HostPinsCoreService
+from app.services.views.servers_view_service import HEADS
 from app.web.templates import templates
 from tests.canned_rows import seed
 from tests.conftest import (
@@ -131,7 +133,9 @@ async def test_a_column_sorts_the_list(
     listed = _listed(page)
     assert listed[: len(first)] == first
     assert sorted(listed) == NAMES
-    assert element(page, "a", href=f"/servers?sort={sort}", aria_current="true")
+    head = element(page, "a", id=f"sort-by-{HEADS[ServerSort(sort)]}")
+    assert head.attrs["href"] == f"/servers?sort={sort}"
+    assert head.attrs["aria-current"] == "true"
 
 
 async def test_a_search_keeps_the_other_choices(

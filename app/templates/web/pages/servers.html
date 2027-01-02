@@ -1,6 +1,5 @@
 {% extends "layouts/base.html" %}
 {% from "macros/ui.html" import popout, page_header, section, sort_link, empty, clock_time, server_legend, server_charts %}
-{% from "macros/library/navigation.html" import tabs %}
 {% from "macros/library/forms.html" import input %}
 {% from "macros/library/buttons.html" import button %}
 {% block title %}Servers{% endblock %}
@@ -27,7 +26,8 @@
 {% else %}
 <div hx-boost="true" hx-target="#panel" hx-select="#panel" hx-select-oob="{{ beside }}" hx-swap="outerHTML show:none" hx-sync="#panel:replace">
   <div class="server-controls">
-    {{ tabs(view.span_options, label="Chart time frame", class="toggle") }}
+    {# Each has an id, by which the refresh gives the keyboard its place back. #}
+    <div class="toggle" role="group" aria-label="Chart time frame">{% for s in view.span_options %}{{ button(s.label, variant="ghost", size="xs", href=s.url, id="span-" ~ s.label, attrs={"aria-current": "true" if s.active else none}) }}{% endfor %}</div>
     <span class="live {{ 'stale' if view.stale else 'ok' }}"><span class="live-dot" aria-hidden="true">●</span> <span class="live-word">{{ 'stale' if view.stale else 'live' }}</span> {{ clock_time(view.read_at, display_tz) }}</span>
   </div>
 

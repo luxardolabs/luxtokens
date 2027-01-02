@@ -144,7 +144,7 @@
 
 {# A table's column heading that sorts by it (a SortHead); the sort in force is marked. #}
 {% macro sort_link(head) %}
-<a class="{{ 'on' if head.active else '' }}" href="{{ head.url }}"{% if head.active %} aria-current="true"{% endif %}>{{ head.label }}</a>
+<a id="sort-by-{{ head.label | urlencode }}" class="{{ 'on' if head.active else '' }}" href="{{ head.url }}"{% if head.active %} aria-current="true"{% endif %}>{{ head.label }}</a>
 {% endmacro %}
 
 {# An active filter (a FilterChip): its dimension and value, and a link that removes it. #}

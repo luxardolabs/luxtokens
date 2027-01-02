@@ -47,12 +47,12 @@
         <div class="toggle" role="group" aria-label="Server chart time frame">{% for opt in panel.span_options %}{{ toggle(opt.label, opt.url, opt.selected, "span") }}{% endfor %}</div>
         <div class="toggle" role="group" aria-label="Sort servers">{% for opt in panel.sort_options %}{{ toggle(opt.label, opt.url, opt.selected, "sort") }}{% endfor %}</div>
       </div>
-      {% if panel.hosts %}<a class="text-button" href="{{ panel.servers_url }}">{% if panel.hosts_more %}{{ panel.hosts_more }} more server{{ "" if panel.hosts_more == 1 else "s" }}{% else %}every server{% endif %}</a>{% endif %}
+      {% if panel.hosts %}<a class="text-button" id="servers-link" href="{{ panel.servers_url }}">{% if panel.hosts_more %}{{ panel.hosts_more }} more server{{ "" if panel.hosts_more == 1 else "s" }}{% else %}every server{% endif %}</a>{% endif %}
     </div>
     {% if panel.hosts %}
     {{ server_legend() }}
     <div class="hosts{{ ' two-across' if panel.hosts_two_across else '' }}">{% for h in panel.hosts %}{{ server_charts(h, panel.host_span.value, panel.hosts_two_across) }}{% endfor %}</div>
-    {% else %}<p class="empty">No server is pinned to Today. <a href="{{ panel.servers_url }}">Pin one on Servers</a>.</p>{% endif %}
+    {% else %}<p class="empty">No server is pinned to Today. <a id="servers-link" href="{{ panel.servers_url }}">Pin one on Servers</a>.</p>{% endif %}
   {% endcall %}
   {% endif %}
 

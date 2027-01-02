@@ -155,8 +155,12 @@ def _ordered(
     if by == ServerSort.SEEN:
 
         def latest(h: HostMetrics) -> tuple[bool, bool, float]:
+            """The ones that say "now" first, by name: each sends at its own second, and by that
+            they would trade places at every refresh."""
+            if h.reporting:
+                return (False, False, 0.0)
             at = h.last_at
-            return (not h.reporting, at is None, -at.timestamp() if at else 0.0)
+            return (True, at is None, -at.timestamp() if at else 0.0)
 
         return sorted(by_name, key=latest)
     return by_name
