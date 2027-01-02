@@ -17,7 +17,7 @@ The edge terminates TLS for the name and proxies plain HTTP to the pinned addres
 
 ## Image
 
-`<REGISTRY>/luxardolabs/luxtokens`: dev runs `:sha-<commit>` (pinned into `.env.dev` by `make dev-deploy`), prod runs `:<VERSION>` (CalVer, `make release`). Each image is built for linux/amd64 and linux/arm64 (`PLATFORMS`), and `make release-public` copies each release, rescanned, to `ghcr.io/luxardolabs/luxtokens:<VERSION>` and `:latest` for anyone to pull. Runs as uid 1000 with tini as PID 1, started as `python -m app.main` (the fleet's JSON logging, then uvicorn with its own log config off); no volumes; about 256 MB is enough.
+`<REGISTRY>/luxardolabs/luxtokens`: dev runs `:sha-<commit>` (pinned into `.env.dev` by `make dev-deploy`), prod runs `:<VERSION>` (CalVer, `make release`). Each image is built for linux/amd64 and linux/arm64 (`PLATFORMS`), and `make release-public` copies each release, rescanned, to `ghcr.io/luxardolabs/luxtokens:<VERSION>` and `:latest` for anyone to pull (refused for now: [Off-site backup](#off-site-backup)). Runs as uid 1000 with tini as PID 1, started as `python -m app.main` (the fleet's JSON logging, then uvicorn with its own log config off); no volumes; about 256 MB is enough.
 
 The database is TimescaleDB's public image, `timescale/timescaledb:2.32.2-pg18` in compose.yml, which the test stack and `make db-verify` run too. Its data lives in the named volume `luxtokens_timescaledb`, mounted at `/var/lib/postgresql` (PostgreSQL 18 keeps its cluster under `/var/lib/postgresql/18/`). It is Alpine: a database made on a Debian PostgreSQL image orders text differently, so it moves by dump and restore, never by a new image on its volume. Back it up with `docker exec luxtokens_db pg_dump -U luxtokens -Fc luxtokens > luxtokens-<date>.dump`. A major PostgreSQL upgrade is `luxarch --playbook postgres-major-upgrade`, never a tag change on the live volume. The app waits for the database at startup (the emitted db-wait, at most 90 s, inside the healthcheck's start period and retries) before anything else starts.
 
@@ -27,7 +27,7 @@ The page renders from one board: every view it can show (each breakdown with eac
 
 ## Runtime environment
 
-Kept in `.env.dev` (the dev host's checkout) and `.env.prod` (kept beside the Makefile, installed on `PROD_NODE` as `<PROD_DIR>/.env` by `make prod-deploy`), mode 600, never committed. Every key is in `.env.example` and described in [Settings](reference/settings.md). These differ between the two:
+Kept in `.env.dev` (the dev host's checkout) and `.env.prod` (kept beside the Makefile, installed on `PROD_NODE` as `<PROD_DIR>/.env` by `make prod-deploy`), mode 600, never committed. Every key is in `.env.example` and described in [Settings](reference/settings.md), the backup's in [Off-site backup](#off-site-backup). These differ between the two:
 
 | Key                                              | dev                                                                     | prod                          |
 | ------------------------------------------------ | ----------------------------------------------------------------------- | ----------------------------- |
@@ -148,7 +148,7 @@ In an issue's worktree, `make firmware-dev` builds the commit's firmware and kee
 
 Production's database leaves the server every 4 hours (a dump over 500 MB is not sent hourly): compose's `backup` service (`docker/backup/Dockerfile`, `scripts/backup.sh`, luxarch's emitted script, never edited) dumps it, encrypts the dump with age, signs it and sends it to a bucket whose copies nobody can delete for 30 days. The first dump of each day is restored inside the container and must match the live tables to the row. The standard is `luxarch --doc FLEET-BACKUP-STANDARD`.
 
-It is how we run our own production, not a feature of luxtokens: the public guides, the release notes and the public registry leave it out, and nobody else is offered it. It has a compose profile of its own, `backup`, which only our production names (`PROD_PROFILES`), and its image stays in our own registry (`make release-public` copies the app alone).
+It is how we run our own production, not a feature of luxtokens: the public guides, the release notes and the public registry leave it out, and nobody else is offered it. It has a compose profile of its own, `backup`, which only our production names (`PROD_PROFILES`), and its image stays in our own registry. `make release-public` would copy it to the public one with the app, so it refuses until the image block can leave one image out.
 
 Read by `compose.yml` for that profile alone:
 

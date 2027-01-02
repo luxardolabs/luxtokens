@@ -18,16 +18,20 @@ COMMIT := $(shell git -c safe.directory=$(CURDIR) rev-parse --short=12 HEAD 2>/d
 # image block below (`luxarch --emit image-block`); these lines name the repo's images: the app, and
 # the off-site backup of its database (docker/backup/, docs/HOSTING.md), built, scanned and released
 # together at one tag. The backup is our production's own and belongs in REGISTRY alone, and the image
-# block copies every image of IMAGES to PUBLIC_REGISTRY: so nothing is copied there until it can leave
-# one out.
+# block copies every image of IMAGES to PUBLIC_REGISTRY: so release-public is refused
+# (`public-copy-held`, its first step) until the block can leave one out.
 IMAGES := app backup
-$(if $(filter release-public,$(MAKECMDGOALS)),$(error REFUSING: release-public would publish luxtokens-backup, our own production's image, with the app: it waits for an image block that can keep one image private (LUXTOKENS-273)))
 app_IMAGE_NAME     := luxardolabs/luxtokens
 backup_IMAGE_NAME  := luxardolabs/luxtokens-backup
 backup_DOCKERFILE  := docker/backup/Dockerfile
 
 # Shared external docker network for the luxardolabs family.
 NETWORK := luxardolabs
+
+.PHONY: public-copy-held
+release-public: public-copy-held
+public-copy-held:
+	@echo "REFUSING: release-public would publish luxtokens-backup, our own production's image, with the app: it waits for an image block that can keep one image private (LUXTOKENS-273)"; exit 1
 
 # Build args. The image block passes OS_UPGRADE_DATE (today's UTC date) itself, so the Dockerfile's
 # apt-get upgrade layer re-runs daily (repo.os_packages_refreshed).

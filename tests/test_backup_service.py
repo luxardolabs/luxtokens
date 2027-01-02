@@ -49,20 +49,23 @@ def test_it_is_offered_to_nobody() -> None:
     pages = [p for p in (ROOT / "docs").rglob("*.md") if p.name != "HOSTING.md"]
     pages += [ROOT / "README.md", *(ROOT / "app/release_notes").glob("20*.md")]
     assert len(pages) > 40
-    offers = re.compile(r"profile backup|BACKUP_[A-Z]|ff-site backup|luxtokens-backup")
+    offers = re.compile(
+        r"profile backup|BACKUP_[A-Z]|ff-site backup|encrypted backup|luxtokens-backup"
+    )
     assert [p.name for p in pages if offers.search(p.read_text())] == []
     example = (ROOT / ".env.example").read_text()
     assert set(re.findall(r"^(?:BACKUP|S3)_\w+=(.*)$", example, re.MULTILINE)) == {""}
 
 
 def test_no_image_goes_to_the_public_registry_while_it_would_go_too() -> None:
-    """The image block copies every image of IMAGES there, so the goal stops as make reads the file,
-    before any recipe, for as long as the backup is one of them (the test image has no make)."""
+    """The image block copies every image of IMAGES there, so the goal's first step refuses for as long
+    as the backup is one of them (the test image has no make to run it with)."""
     makefile = (ROOT / "Makefile").read_text()
     assert re.findall(r"^IMAGES +:= (.+)$", makefile, re.MULTILINE) == ["app backup"]
-    stop = "$(if $(filter release-public,$(MAKECMDGOALS)),$(error REFUSING: "
-    assert makefile.count(f"\n{stop}") == 1
-    assert makefile.index(stop) < makefile.index("# luxarch:image-block asset")
+    assert "\nrelease-public: public-copy-held\n" in makefile
+    step = re.search(r"^public-copy-held:\n\t(.+)\n(?!\t)", makefile, re.MULTILINE)
+    assert step is not None
+    assert step[1].startswith('@echo "REFUSING: ') and step[1].endswith('"; exit 1')
 
 
 def test_it_dumps_with_the_databases_own_image() -> None:
